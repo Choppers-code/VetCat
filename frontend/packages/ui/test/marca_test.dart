@@ -10,11 +10,19 @@ void main() {
     ),
   );
 
-  testWidgets('el logo se pinta con el ancho pedido', (tester) async {
-    await mostrar(tester, const VetcatLogo(ancho: 100));
+  final dibujos = <String, Widget>{
+    'logo': const VetcatLogo(ancho: 100),
+    'perro': const VetcatPerro(tamano: 100),
+    'gato': const VetcatGato(tamano: 100),
+  };
 
-    expect(tester.takeException(), isNull);
-    expect(tester.getSize(find.byType(VetcatLogo)).width, 100);
+  dibujos.forEach((nombre, dibujo) {
+    testWidgets('$nombre se pinta con el ancho pedido', (tester) async {
+      await mostrar(tester, dibujo);
+
+      expect(tester.takeException(), isNull);
+      expect(tester.getSize(find.byWidget(dibujo)).width, 100);
+    });
   });
 
   testWidgets('el fondo de ondas muestra su contenido', (tester) async {

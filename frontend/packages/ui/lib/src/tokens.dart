@@ -93,3 +93,26 @@ abstract final class VetcatRadios {
 abstract final class VetcatElevacion {
   static const double tarjeta = 3;
 }
+
+/// Colores de las ilustraciones propias (#263). Solo para dibujos: no se usan
+/// en texto ni en controles.
+abstract final class VetcatIlustracion {
+  static const Color tinta = Color(0xFF2B2320);
+  static const Color brillo = Color(0xFFFFFFFF);
+
+  static const Color perroCuerpo = Color(0xFFE0A55C);
+  static const Color perroCabeza = Color(0xFFE9B26A);
+  static const Color perroOreja = Color(0xFFC98741);
+  static const Color perroClaro = Color(0xFFF8DFB6);
+  static const Color perroLengua = Color(0xFFF2737A);
+
+  static const Color gatoCuerpo = Color(0xFF9AA3A8);
+  static const Color gatoCabeza = Color(0xFFA3ACB1);
+  static const Color gatoOreja = Color(0xFF8D969B);
+  static const Color gatoRaya = Color(0xFF6C757A);
+  static const Color gatoClaro = Color(0xFFF4F5F5);
+  static const Color gatoRosa = Color(0xFFF6B7A8);
+  static const Color gatoOjo = Color(0xFFA8C94A);
+  static const Color gatoNariz = Color(0xFFE7877E);
+  static const Color gatoBoca = Color(0xFF4A5255);
+}
