@@ -19,7 +19,8 @@ public record PropietarioRequest(
         @Size(max = 30, message = "El teléfono admite hasta 30 caracteres")
         @Pattern(regexp = ".*[0-9].*", message = "El teléfono debe tener al menos un número")
         String telefono,
-    @Email(message = "El correo no es válido")
+    // Vacío vale porque es opcional; si viene, sin espacios y con un punto en el dominio.
+    @Email(regexp = "^$|[^\\s@]+@[^\\s@]+\\.[^\\s@]+", message = "El correo no es válido")
         @Size(max = 254, message = "El correo admite hasta 254 caracteres")
         String correo,
     String direccion,
