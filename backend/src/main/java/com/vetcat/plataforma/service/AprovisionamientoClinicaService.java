@@ -1,8 +1,10 @@
 package com.vetcat.plataforma.service;
 
 import com.vetcat.catalogo.entity.Clinica;
+import com.vetcat.catalogo.entity.Plan;
 import com.vetcat.catalogo.entity.UsuarioClinica;
 import com.vetcat.catalogo.repository.ClinicaRepository;
+import com.vetcat.catalogo.repository.PlanRepository;
 import com.vetcat.catalogo.repository.UsuarioClinicaRepository;
 import com.vetcat.plataforma.dto.AltaClinicaRequest;
 import com.vetcat.plataforma.dto.ClinicaResponse;
@@ -28,6 +30,7 @@ public class AprovisionamientoClinicaService {
   private static final Logger LOG = LoggerFactory.getLogger(AprovisionamientoClinicaService.class);
 
   private final ClinicaRepository clinicas;
+  private final PlanRepository planes;
   private final UsuarioClinicaRepository membresias;
   private final MigracionTenantRepository estados;
   private final EsquemaClinicaRepository esquemas;
@@ -36,12 +39,14 @@ public class AprovisionamientoClinicaService {
 
   public AprovisionamientoClinicaService(
       ClinicaRepository clinicas,
+      PlanRepository planes,
       UsuarioClinicaRepository membresias,
       MigracionTenantRepository estados,
       EsquemaClinicaRepository esquemas,
       MigradorTenant migrador,
       RegistroAdministrador administradores) {
     this.clinicas = clinicas;
+    this.planes = planes;
     this.membresias = membresias;
     this.estados = estados;
     this.esquemas = esquemas;
@@ -51,7 +56,12 @@ public class AprovisionamientoClinicaService {
 
   public ClinicaResponse aprovisionar(AltaClinicaRequest alta) {
     validar(alta);
-    Clinica nueva = clinicas.save(new Clinica(alta.nombre().strip(), alta.zonaHoraria()));
+    Plan plan = planDe(alta.planId());
+    Clinica nueva = new Clinica(alta.nombre().strip(), alta.zonaHoraria());
+    if (plan != null) {
+      nueva.setPlanId(plan.getId());
+    }
+    clinicas.save(nueva);
     // El esquema lo genera la base: se relee para no duplicar la regla en la aplicación.
     String esquema = clinicas.findById(nueva.getId()).orElseThrow().getEsquema();
     try {
@@ -66,6 +76,16 @@ public class AprovisionamientoClinicaService {
       deshacer(nueva.getId(), esquema);
       throw e;
     }
+  }
+
+  private Plan planDe(Long planId) {
+    if (planId == null) {
+      return null;
+    }
+    return planes
+        .findById(planId)
+        .filter(Plan::isActivo)
+        .orElseThrow(PlanNoDisponibleException::new);
   }
 
   private static void validar(AltaClinicaRequest alta) {
