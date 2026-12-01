@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:vetcat_ui/vetcat_ui.dart';
 
@@ -9,19 +10,44 @@ import 'controlador_de_sesion.dart';
 const mensajeDeAccesoFallido =
     'No pudimos iniciar sesión. Revisa tus datos e inténtalo de nuevo.';
 
-/// Elige la pantalla según la sesión. No apila rutas: al cerrar sesión no hay
-/// pantalla anterior a la que volver con el botón «atrás».
+/// Elige la pantalla según la sesión. Las [vistas] del router solo se montan
+/// con sesión y clínica: al cerrar sesión no queda ninguna a la que volver.
 class RaizDeSesion extends ConsumerWidget {
-  const RaizDeSesion({super.key});
+  const RaizDeSesion({
+    required this.ubicacion,
+    required this.vistas,
+    super.key,
+  });
+
+  final String ubicacion;
+  final Widget vistas;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return switch (ref.watch(sesionProvider)) {
-      Cargando() => const PantallaDeCarga(),
-      SinSesion(:final fallo) => PantallaDeAcceso(fallo: fallo),
-      ConSesion() => const RaizDeClinica(),
+      Cargando() => const SinVistas(PantallaDeCarga()),
+      SinSesion(:final fallo) => SinVistas(PantallaDeAcceso(fallo: fallo)),
+      ConSesion() => RaizDeClinica(ubicacion: ubicacion, vistas: vistas),
     };
   }
+}
+
+/// Envuelve las pantallas que se muestran sin las vistas montadas. En ellas
+/// «atrás» sale de la app: go_router fallaría al buscar un navegador que no
+/// existe.
+class SinVistas extends StatelessWidget {
+  const SinVistas(this.pantalla, {super.key});
+
+  final Widget pantalla;
+
+  @override
+  Widget build(BuildContext context) => BackButtonListener(
+    onBackButtonPressed: () async {
+      await SystemNavigator.pop();
+      return true;
+    },
+    child: pantalla,
+  );
 }
 
 class PantallaDeCarga extends StatelessWidget {

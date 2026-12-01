@@ -7,7 +7,7 @@ import 'vista.dart';
 
 enum _Accion { cambiarDeClinica, cambiarDeVista, cerrarSesion }
 
-/// Menú mínimo de la clínica activa. Lo reemplaza la navegación real (#184).
+/// Menú mínimo de la clínica activa.
 class MenuDeSesion extends ConsumerWidget {
   const MenuDeSesion({required this.estado, super.key});
 

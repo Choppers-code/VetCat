@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
+import '../../navegacion/destinos.dart';
 import '../../sesion/pantallas_de_sesion.dart';
-import '../propietarios/pantallas_de_propietarios.dart';
 import 'controlador_de_clinica.dart';
 import 'menu_de_sesion.dart';
 import 'pantallas_de_clinica.dart';
@@ -10,49 +11,77 @@ import 'vista.dart';
 
 /// Pantalla según el estado de la clínica, ya con la identidad abierta.
 class RaizDeClinica extends ConsumerWidget {
-  const RaizDeClinica({super.key});
+  const RaizDeClinica({
+    required this.ubicacion,
+    required this.vistas,
+    super.key,
+  });
+
+  final String ubicacion;
+  final Widget vistas;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return switch (ref.watch(clinicaProvider)) {
-      CargandoClinicas() => const PantallaDeCarga(),
-      SinClinicas() => const PantallaSinClinicas(),
-      ErrorDeCarga(:final mensaje) => PantallaErrorDeCarga(mensaje: mensaje),
-      final ElegirClinica e => PantallaDeClinicas(estado: e),
+      CargandoClinicas() => const SinVistas(PantallaDeCarga()),
+      SinClinicas() => const SinVistas(PantallaSinClinicas()),
+      ErrorDeCarga(:final mensaje) => SinVistas(
+        PantallaErrorDeCarga(mensaje: mensaje),
+      ),
+      final ElegirClinica e => SinVistas(PantallaDeClinicas(estado: e)),
       // La clave destruye el estado de los widgets de la clínica anterior.
       final EnClinica e => AreaDeClinica(
         key: ValueKey(e.sesion.clinicaId),
         estado: e,
+        ubicacion: ubicacion,
+        vistas: vistas,
       ),
     };
   }
 }
 
-/// Marco de la clínica activa. Aquí colgarán los módulos (#184).
-class AreaDeClinica extends ConsumerWidget {
-  const AreaDeClinica({required this.estado, super.key});
+/// Marco de la clínica activa. Antes de mostrar nada lleva el router al inicio
+/// de la vista actual, para que no aparezca una ruta de otra clínica, de otra
+/// sesión o de la otra vista.
+class AreaDeClinica extends ConsumerStatefulWidget {
+  const AreaDeClinica({
+    required this.estado,
+    required this.ubicacion,
+    required this.vistas,
+    super.key,
+  });
 
   final EnClinica estado;
+  final String ubicacion;
+  final Widget vistas;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final vista = ref.watch(vistaProvider);
+  ConsumerState<AreaDeClinica> createState() => _AreaDeClinicaState();
+}
+
+class _AreaDeClinicaState extends ConsumerState<AreaDeClinica> {
+  bool _situada = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final destino = ref.watch(vistaProvider) == Vista.profesional
+        ? Rutas.veterinario
+        : Rutas.cliente;
+    if (!_situada || !Rutas.pertenece(widget.ubicacion, destino)) {
+      // No se puede navegar mientras se construye.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        context.go(destino);
+        setState(() => _situada = true);
+      });
+      return const SinVistas(PantallaDeCarga());
+    }
     return Scaffold(
       appBar: AppBar(
-        title: Text(estado.sesion.nombre),
-        actions: [MenuDeSesion(estado: estado)],
+        title: Text(widget.estado.sesion.nombre),
+        actions: [MenuDeSesion(estado: widget.estado)],
       ),
-      body: vista == Vista.profesional
-          ? const Column(
-              children: [
-                Padding(
-                  padding: EdgeInsets.all(8),
-                  child: Text('Vista profesional'),
-                ),
-                Expanded(child: ModuloDePropietarios()),
-              ],
-            )
-          : const Center(child: Text('Vista de cliente')),
+      body: widget.vistas,
     );
   }
 }

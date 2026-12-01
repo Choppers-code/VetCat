@@ -6,7 +6,8 @@ import 'repositorio_de_propietarios.dart';
 
 /// Dónde está la persona dentro del módulo. Se navega por estado y no con
 /// `Navigator.push`: una ruta apilada sobreviviría al cierre de sesión y
-/// dejaría datos a la vista (IDA-004). #184 lo sustituirá por el router.
+/// dejaría datos a la vista (IDA-004). Pasarlo a rutas del router queda
+/// pendiente.
 sealed class Paso {
   const Paso();
 }

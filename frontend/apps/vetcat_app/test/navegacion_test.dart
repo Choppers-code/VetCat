@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -29,6 +30,9 @@ void main() {
     await tester.pumpAndSettle();
     return router;
   }
+
+  String ubicacion(WidgetTester tester) =>
+      GoRouter.of(tester.element(find.byType(Text).first)).state.uri.path;
 
   group('router', () {
     testWidgets('arranca en la vista de veterinario', (tester) async {
@@ -64,6 +68,84 @@ void main() {
       await abrirRouter(tester, crearRouter(redirect: (_, _) => Rutas.cliente));
 
       expect(find.text('Vista de cliente'), findsOneWidget);
+    });
+  });
+
+  group('en la app', () {
+    void dosRoles() => e.repositorio
+      ..lista = [
+        clinica(1, roles: const ['veterinario', 'cliente']),
+      ]
+      ..alAbrir[1] = sesionDe(1, roles: const ['veterinario', 'cliente']);
+
+    testWidgets('«atrás» no regresa a la otra vista', (tester) async {
+      dosRoles();
+      await e.entrar(tester);
+      await tocarMenu(tester, 'Cambiar de vista');
+      expect(ubicacion(tester), Rutas.cliente);
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+
+      expect(find.text('Vista de cliente'), findsOneWidget);
+      expect(find.text('Vista profesional'), findsNothing);
+    });
+
+    testWidgets('una ruta de la otra vista devuelve a la actual', (
+      tester,
+    ) async {
+      await e.entrar(tester);
+
+      GoRouter.of(tester.element(find.text('Vista profesional')))
+          .go(Rutas.cliente);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Vista de cliente'), findsNothing);
+      expect(ubicacion(tester), Rutas.veterinario);
+    });
+
+    testWidgets('volver a entrar empieza en la vista que toca', (tester) async {
+      dosRoles();
+      await e.entrar(tester);
+      await tocarMenu(tester, 'Cambiar de vista');
+      await tocarMenu(tester, 'Cerrar sesión');
+
+      await tester.tap(find.text('Iniciar sesión'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Vista profesional'), findsOneWidget);
+      expect(ubicacion(tester), Rutas.veterinario);
+    });
+
+    testWidgets('«atrás» en el acceso y en el selector sale de la app', (
+      tester,
+    ) async {
+      var salidas = 0;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (llamada) async {
+          if (llamada.method == 'SystemNavigator.pop') salidas++;
+          return null;
+        },
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
+      e.repositorio.lista = [clinica(1), clinica(2)];
+      await e.abrir(tester);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      await e.entrar(tester);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('Elige tu clínica'), findsOneWidget);
+      expect(salidas, 2);
     });
   });
 

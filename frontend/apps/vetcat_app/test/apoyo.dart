@@ -5,10 +5,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:vetcat_app/features/sesion/almacen_de_clinica.dart';
 import 'package:vetcat_app/features/sesion/controlador_de_clinica.dart';
 import 'package:vetcat_app/features/sesion/repositorio_de_sesion.dart';
+import 'package:vetcat_app/main.dart';
 import 'package:vetcat_app/sesion/almacen_de_tokens.dart';
 import 'package:vetcat_app/sesion/autenticador.dart';
 import 'package:vetcat_app/sesion/controlador_de_sesion.dart';
-import 'package:vetcat_app/sesion/pantallas_de_sesion.dart';
 import 'package:vetcat_app/sesion/tokens_de_identidad.dart';
 import 'package:vetcat_core/vetcat_core.dart';
 
@@ -148,10 +148,7 @@ class Entorno {
 
   Future<void> abrir(WidgetTester tester) async {
     await tester.pumpWidget(
-      ProviderScope(
-        overrides: overrides,
-        child: const MaterialApp(home: RaizDeSesion()),
-      ),
+      ProviderScope(overrides: overrides, child: const VetcatApp()),
     );
     await tester.pumpAndSettle();
   }
