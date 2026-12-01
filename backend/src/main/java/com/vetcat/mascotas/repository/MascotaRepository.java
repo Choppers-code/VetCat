@@ -10,6 +10,18 @@ import org.springframework.data.repository.query.Param;
 /** Mascotas de la clínica activa. */
 public interface MascotaRepository extends JpaRepository<Mascota, Long> {
 
+  /** Las bajas lógicas no cuentan para el límite del plan (PLA-003). */
+  long countByActivoTrue();
+
+  /**
+   * Serializa las altas de la clínica con un candado consultivo del esquema. El candado dura lo que
+   * la transacción del alta, así que dos peticiones no pueden contar a la vez y pasar del límite.
+   */
+  @Query(
+      value = "SELECT pg_advisory_xact_lock(hashtext(current_schema())::bigint)",
+      nativeQuery = true)
+  Object bloquearAltas();
+
   List<Mascota> findByPropietarioIdAndActivoTrueOrderByNombreAscIdAsc(Long propietarioId);
 
   List<Mascota> findByPropietarioIdInAndActivoTrueOrderByNombreAscIdAsc(
