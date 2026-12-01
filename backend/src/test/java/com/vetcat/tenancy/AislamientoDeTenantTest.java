@@ -172,11 +172,9 @@ class AislamientoDeTenantTest {
       Connection conexion = provider.getConnection(1L);
       String pidAntes = texto(conexion, "SELECT pg_backend_pid()");
 
-      // Una transacción abortada hace fallar el SET del restablecimiento.
-      conexion.setAutoCommit(false);
-      try (Statement s = conexion.createStatement()) {
-        assertThatThrownBy(() -> s.execute("SELECT 1/0")).isInstanceOf(SQLException.class);
-      }
+      // Una conexión física rota hace fallar el SET del restablecimiento. La transacción
+      // abortada ya no sirve para esto: el arreglo de #140 la revierte y el vaciado funciona.
+      conexion.abort(Runnable::run);
       provider.releaseConnection(1L, conexion);
 
       Connection nueva = provider.getAnyConnection();
