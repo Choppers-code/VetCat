@@ -17,7 +17,7 @@ Este archivo materializa el issue #213 y se actualiza en el mismo PR que abra o 
 | FAC — Facturación y caja | `011-facturacion` | 9 | Tony | #205 | Pendiente |
 | INV — Inventario | `012-inventario` | 9 | Raul | #207 | Pendiente |
 | REP — Reportes | `013-reportes` | 9 | Raul | #209 | Pendiente |
-| CON — Configuración y personal | `004-configuracion` | 3 | Raul | #211 | **Deuda**: el código ya existe |
+| CON — Configuración y personal | [`004-configuracion`](004-configuracion/spec.md) | 3 | Raul | #211 | **Fusionada** (retroactiva; ver su tabla de estado) |
 | PLA — Planes | [`002-planes`](002-planes/spec.md) | 3 | Anton | #212 | **Fusionada** |
 
 ## Sin spec, a propósito
