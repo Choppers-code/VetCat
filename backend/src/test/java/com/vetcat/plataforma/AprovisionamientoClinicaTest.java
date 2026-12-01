@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.vetcat.catalogo.repository.ClinicaRepository;
+import com.vetcat.catalogo.repository.PlanRepository;
 import com.vetcat.catalogo.repository.UsuarioClinicaRepository;
 import com.vetcat.plataforma.dto.AltaClinicaRequest;
 import com.vetcat.plataforma.dto.ClinicaResponse;
@@ -11,6 +12,7 @@ import com.vetcat.plataforma.repository.EsquemaClinicaRepository;
 import com.vetcat.plataforma.repository.MigracionTenantRepository;
 import com.vetcat.plataforma.service.AprovisionamientoClinicaService;
 import com.vetcat.plataforma.service.MigradorTenant;
+import com.vetcat.plataforma.service.PlanNoDisponibleException;
 import com.vetcat.plataforma.service.RegistroAdministrador;
 import java.sql.Connection;
 import java.sql.ResultSet;
@@ -91,6 +93,7 @@ class AprovisionamientoClinicaTest {
 
   @Autowired AprovisionamientoClinicaService servicio;
   @Autowired ClinicaRepository clinicas;
+  @Autowired PlanRepository planes;
   @Autowired UsuarioClinicaRepository membresias;
   @Autowired MigracionTenantRepository estados;
   @Autowired EsquemaClinicaRepository esquemas;
@@ -170,6 +173,7 @@ class AprovisionamientoClinicaTest {
     var servicioConMigracionRota =
         new AprovisionamientoClinicaService(
             clinicas,
+            planes,
             membresias,
             estados,
             esquemas,
@@ -200,5 +204,44 @@ class AprovisionamientoClinicaTest {
         .isInstanceOf(IllegalArgumentException.class);
 
     assertThat(cuenta("SELECT 1 FROM catalogo.clinica WHERE nombre = 'Zona mala'")).isEqualTo("0");
+  }
+
+  @Test
+  void el_alta_guarda_el_plan_activo_y_rechaza_el_inactivo() throws SQLException {
+    long activo =
+        Long.parseLong(
+            texto("INSERT INTO catalogo.plan (nombre) VALUES ('Alta activo') RETURNING id"));
+    long inactivo =
+        Long.parseLong(
+            texto(
+                "INSERT INTO catalogo.plan (nombre, activo)"
+                    + " VALUES ('Alta inactivo', false) RETURNING id"));
+
+    ClinicaResponse conPlan =
+        servicio.aprovisionar(
+            new AltaClinicaRequest(
+                "Con plan",
+                "c@vetcat.dev",
+                null,
+                "America/Mexico_City",
+                "Ana",
+                "ana@vetcat.dev",
+                activo));
+    assertThat(clinicas.findById(conPlan.id()).orElseThrow().getPlanId()).isEqualTo(activo);
+
+    assertThatThrownBy(
+            () ->
+                servicio.aprovisionar(
+                    new AltaClinicaRequest(
+                        "Con plan inactivo",
+                        "c@vetcat.dev",
+                        null,
+                        "America/Mexico_City",
+                        "Ana",
+                        "ana@vetcat.dev",
+                        inactivo)))
+        .isInstanceOf(PlanNoDisponibleException.class);
+    assertThat(cuenta("SELECT 1 FROM catalogo.clinica WHERE nombre = 'Con plan inactivo'"))
+        .isEqualTo("0");
   }
 }
