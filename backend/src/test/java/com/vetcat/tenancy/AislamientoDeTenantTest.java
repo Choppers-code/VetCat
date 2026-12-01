@@ -137,13 +137,10 @@ class AislamientoDeTenantTest {
   }
 
   /**
-   * La prueba que debe fallar con el código actual (#140). Con el pool en {@code autoCommit=false},
-   * el {@code SET} del vaciado corre dentro de una transacción que Hikari revierte al cerrar; la
-   * conexión vuelve al pool con el esquema de la clínica. Se pide directo al pool, sin pasar por el
-   * provider, para ver lo que quedó.
-   *
-   * <p>Arreglo pendiente en {@code SchemaMultiTenantConnectionProvider.vaciarSearchPath}: hacer
-   * rollback y volver a {@code autoCommit=true} antes del {@code SET}.
+   * Con el pool en {@code autoCommit=false}, el {@code SET} del vaciado corre dentro de una
+   * transacción que Hikari revierte al cerrar; sin el arreglo de #140 la conexión vuelve al pool
+   * con el esquema de la clínica. Se pide directo al pool, sin pasar por el provider, para ver lo
+   * que quedó.
    */
   @Test
   void no_conserva_el_search_path_con_auto_commit_desactivado() throws SQLException {
@@ -172,10 +169,26 @@ class AislamientoDeTenantTest {
       Connection conexion = provider.getConnection(1L);
       String pidAntes = texto(conexion, "SELECT pg_backend_pid()");
 
-      // Una conexión física rota hace fallar el SET del restablecimiento. La transacción
-      // abortada ya no sirve para esto: el arreglo de #140 la revierte y el vaciado funciona.
-      conexion.abort(Runnable::run);
-      provider.releaseConnection(1L, conexion);
+      // La conexión sigue viva; solo falla el Statement del vaciado. Así el descarte depende
+      // del provider y no de que el pool reemplace una conexión ya muerta.
+      Connection sinStatements =
+          (Connection)
+              java.lang.reflect.Proxy.newProxyInstance(
+                  getClass().getClassLoader(),
+                  new Class<?>[] {Connection.class},
+                  (proxy, metodo, argumentos) -> {
+                    if (metodo.getName().equals("createStatement")) {
+                      throw new SQLException("fallo simulado del vaciado");
+                    }
+                    try {
+                      return argumentos == null
+                          ? metodo.invoke(conexion)
+                          : metodo.invoke(conexion, argumentos);
+                    } catch (java.lang.reflect.InvocationTargetException e) {
+                      throw e.getCause();
+                    }
+                  });
+      provider.releaseConnection(1L, sinStatements);
 
       Connection nueva = provider.getAnyConnection();
       try {
