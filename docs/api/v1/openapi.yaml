@@ -571,6 +571,22 @@ paths:
         '422':
           $ref: '#/components/responses/EntradaInvalida'
 
+
+  /plataforma/planes:
+    get:
+      summary: Catálogo de planes de la plataforma.
+      description: >-
+        Solo el super_admin. Devuelve cada plan con sus funciones y límites
+        (PLA-001); el catálogo es la fuente de datos de la verificación.
+      operationId: listarPlanes
+      responses:
+        '200':
+          $ref: '#/components/responses/PlanesDePlataforma'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+
 components:
   securitySchemes:
     bearerAuth:
@@ -931,6 +947,28 @@ components:
         motivo: {type: string}
 
 
+    PlanResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        nombre:
+          type: string
+        descripcion:
+          type: string
+          nullable: true
+        activo:
+          type: boolean
+        funciones:
+          type: array
+          items:
+            type: string
+        limites:
+          type: object
+          additionalProperties:
+            type: integer
+
   responses:
     PropietarioFicha:
       description: Ficha del propietario.
@@ -1104,6 +1142,19 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/Error'
+    PlanesDePlataforma:
+      description: Catálogo de planes con sus funciones y límites.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Respuesta'
+              - type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PlanResponse'
     EntradaInvalida:
       description: La entrada no supera la validación.
       content:
