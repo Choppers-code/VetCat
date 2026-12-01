@@ -591,6 +591,16 @@ class PropietariosTest {
             .getResponse()
             .getContentAsString();
     long id = ((Number) JsonPath.read(respuesta, "$.data.id")).longValue();
+    String sinDireccion =
+        """
+        {"nombre": "Ana López", "telefono": "5511111111"}""";
+
+    como("recepcionista", clinicaA, conCuerpo(put(RUTA + "/" + id), sinDireccion))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.direccion").value("Calle 1"));
+    assertThat(
+            valor("SELECT direccion FROM " + clinicaA.esquema() + ".propietario WHERE id = " + id))
+        .isEqualTo("Calle 1");
 
     ejecuta(
         "DELETE FROM catalogo.plan_funcion WHERE plan_id = "
@@ -601,9 +611,6 @@ class PropietariosTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data.direccion").doesNotExist());
 
-    String sinDireccion =
-        """
-        {"nombre": "Ana López", "telefono": "5511111111"}""";
     como("recepcionista", clinicaA, conCuerpo(put(RUTA + "/" + id), sinDireccion))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data.direccion").doesNotExist());

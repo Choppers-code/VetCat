@@ -54,11 +54,16 @@ public class PropietarioService {
 
   public PropietarioResponse editar(long id, PropietarioRequest datos) {
     Propietario propietario = buscar(id);
-    String direccion = opcional(datos.direccion());
-    if (direccion != null) {
-      verificarDireccion(direccion);
-    } else if (!incluyeDireccion()) {
+    String direccion;
+    if (datos.direccion() == null) {
+      // Ausente no es lo mismo que vacío: un PUT sin el campo conserva la dirección. La app
+      // manda null porque el formulario todavía no expone el campo, y no debe borrarla.
       direccion = propietario.getDireccion();
+    } else {
+      direccion = opcional(datos.direccion());
+      if (direccion != null) {
+        verificarDireccion(direccion);
+      }
     }
     String telefono = datos.telefono().strip();
     // Mismo candado que el alta: dos fichas no pueden pasar a la vez al mismo teléfono.
