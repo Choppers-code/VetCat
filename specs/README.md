@@ -8,7 +8,7 @@ Este archivo materializa el issue #213 y se actualiza en el mismo PR que abra o 
 
 | Módulo | Carpeta | Fase | Dueño | Issue | Estado |
 |---|---|---|---|---|---|
-| PRO — Propietarios y mascotas | [`005-propietarios-mascotas`](005-propietarios-mascotas/spec.md) | 4 | Raul | #134 | **Fusionada** |
+| PRO — Propietarios y mascotas | [`005-propietarios-mascotas`](005-propietarios-mascotas/spec.md) | 4 | Raul | #115 | **Fusionada** |
 | AGE — Agenda | [`006-agenda`](006-agenda/spec.md) | 5 | Tony | #203 | **Fusionada** |
 | EXP — Expediente | `007-expediente` | 6 | Raul | #204 | Pendiente |
 | VAC — Vacunas | `008-vacunas` | 7 | Tony | #206 | Pendiente |
