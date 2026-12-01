@@ -8,15 +8,18 @@ import com.vetcat.propietarios.service.PropietarioNoEncontradoException;
 import com.vetcat.propietarios.service.TelefonoDuplicadoException;
 import com.vetcat.security.TokenTenantInvalidoException;
 import com.vetcat.sesion.SinAccesoALaClinicaException;
+import jakarta.validation.ConstraintViolationException;
 import java.util.Comparator;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 /**
  * Todo error sale por aquí con el sobre y sin filtrar trazas ni nombres internos.
@@ -92,6 +95,16 @@ public class ApiExceptionHandler {
   @ExceptionHandler(HttpMessageNotReadableException.class)
   @ResponseStatus(HttpStatus.UNPROCESSABLE_CONTENT)
   public Sobre<Void> cuerpoIlegible(HttpMessageNotReadableException excepcion) {
+    return Sobre.error("La entrada no es válida");
+  }
+
+  @ExceptionHandler({
+    ConstraintViolationException.class,
+    MethodArgumentTypeMismatchException.class,
+    MissingServletRequestParameterException.class
+  })
+  @ResponseStatus(HttpStatus.UNPROCESSABLE_CONTENT)
+  public Sobre<Void> parametroInvalido(Exception excepcion) {
     return Sobre.error("La entrada no es válida");
   }
 

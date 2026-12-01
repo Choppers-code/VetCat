@@ -61,7 +61,8 @@ Estados: `PENDIENTE`, `CONFIRMADA`, `ATENDIDA`, `NO_ASISTIO`, `CANCELADA`, con `
 | `POST /api/v1/citas/solicitudes` | cliente | 201; límite de 3 pendientes |
 | `POST /api/v1/citas/{id}/solicitud-cancelacion` | cliente | 200 si hay 5 horas |
 | `GET/POST/PUT /api/v1/consultorios` y `/horarios` | admin; lectura para recepción y veterinario | catálogo |
-| `GET/POST /api/v1/bloqueos` | veterinario (los suyos), admin | bloqueos |
+| `GET/POST /api/v1/bloqueos`; `DELETE /api/v1/bloqueos/{id}` | GET: admin y recepción (clínica), veterinario (propios); POST/DELETE: admin (cualquiera), veterinario (propios) | Alta, consulta y baja lógica |
+| `GET /api/v1/disponibilidad?fecha=&veterinarioId=&consultorioId=&duracionMinutos=` | Admin, recepción y veterinario | Franjas libres según horario, citas y bloqueos |
 
 ## Decisiones de diseño
 
