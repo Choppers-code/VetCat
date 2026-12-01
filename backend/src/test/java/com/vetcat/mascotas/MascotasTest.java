@@ -2,6 +2,7 @@ package com.vetcat.mascotas;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -119,6 +120,12 @@ class MascotasTest {
           "INSERT INTO %s.propietario (nombre, telefono) VALUES ('Ana', '5511111111')"
               .formatted(clinica.esquema()));
     }
+    ejecuta(
+        "UPDATE catalogo.clinica SET plan_id = NULL WHERE id IN ("
+            + clinicaA.id()
+            + ","
+            + clinicaB.id()
+            + ")");
   }
 
   private static AltaClinicaRequest alta(String nombre, String correo) {
@@ -143,6 +150,21 @@ class MascotasTest {
 
   private static long cuenta(ClinicaResponse clinica) throws SQLException {
     return Long.parseLong(valor("SELECT count(*) FROM " + clinica.esquema() + ".mascota"));
+  }
+
+  private static long planConLimite(String nombre, String recurso, int maximo) throws SQLException {
+    long plan =
+        Long.parseLong(
+            valor("INSERT INTO catalogo.plan (nombre) VALUES ('" + nombre + "') RETURNING id"));
+    ejecuta(
+        "INSERT INTO catalogo.plan_limite (plan_id, recurso, maximo) VALUES ("
+            + plan
+            + ", '"
+            + recurso
+            + "', "
+            + maximo
+            + ")");
+    return plan;
   }
 
   private ResultActions como(
@@ -425,5 +447,26 @@ class MascotasTest {
             conCuerpo(post(RUTA), "{\"nombre\": \"Luna\", \"especie\": \"GATO\"}"))
         .andExpect(status().is(422))
         .andExpect(jsonPath("$.message").value("El propietario es obligatorio"));
+  }
+
+  @Test
+  void rechaza_la_mascota_que_supera_el_limite_y_lo_relee_al_cambiar_el_plan() throws Exception {
+    long plan = planConLimite("Mascotas " + System.nanoTime(), "mascotas", 1);
+    ejecuta("UPDATE catalogo.clinica SET plan_id = " + plan + " WHERE id = " + clinicaA.id());
+    registra(clinicaA, "Luna");
+
+    como("veterinario", clinicaA, conCuerpo(post(RUTA), nueva(1, "Otra")))
+        .andExpect(status().is(422))
+        .andExpect(jsonPath("$.success").value(false))
+        .andExpect(jsonPath("$.message", containsString("1 mascotas")));
+    assertThat(cuenta(clinicaA)).isEqualTo(1);
+
+    ejecuta(
+        "UPDATE catalogo.plan_limite SET maximo = 2 WHERE plan_id = "
+            + plan
+            + " AND recurso = 'mascotas'");
+
+    registra(clinicaA, "Otra");
+    assertThat(cuenta(clinicaA)).isEqualTo(2);
   }
 }

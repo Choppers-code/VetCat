@@ -5,7 +5,10 @@ import com.vetcat.mascotas.dto.MascotaRequest;
 import com.vetcat.mascotas.dto.MascotaResponse;
 import com.vetcat.mascotas.entity.Mascota;
 import com.vetcat.mascotas.repository.MascotaRepository;
+import com.vetcat.planes.service.VerificadorDePlan;
 import com.vetcat.propietarios.service.PropietarioFachada;
+import com.vetcat.tenancy.TenantAusenteException;
+import com.vetcat.tenancy.TenantContext;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -16,13 +19,18 @@ public class MascotaService {
 
   private final MascotaRepository mascotas;
   private final PropietarioFachada propietarios;
+  private final VerificadorDePlan planes;
 
-  public MascotaService(MascotaRepository mascotas, PropietarioFachada propietarios) {
+  public MascotaService(
+      MascotaRepository mascotas, PropietarioFachada propietarios, VerificadorDePlan planes) {
     this.mascotas = mascotas;
     this.propietarios = propietarios;
+    this.planes = planes;
   }
 
   public MascotaResponse registrar(MascotaRequest datos) {
+    long clinicaId = TenantContext.actual().orElseThrow(TenantAusenteException::new);
+    planes.exigirLimite(clinicaId, "mascotas", mascotas.countByActivoTrue());
     propietarios.retenerActivo(datos.propietarioId());
     Mascota nueva = new Mascota(datos.propietarioId());
     nueva.editar(

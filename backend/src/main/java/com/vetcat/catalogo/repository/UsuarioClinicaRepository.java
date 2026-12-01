@@ -32,6 +32,13 @@ public interface UsuarioClinicaRepository extends JpaRepository<UsuarioClinica, 
 
   long countByClinicaIdAndRolAndEstado(Long clinicaId, String rol, String estado);
 
+  /** Personas activas del personal, sin contar dos veces a quien tiene varios roles. */
+  @Query(
+      "select count(distinct u.keycloakId) from UsuarioClinica u"
+          + " where u.clinicaId = :clinicaId and u.rol in :roles and u.estado = 'ACTIVO'")
+  long contarPersonasActivas(
+      @Param("clinicaId") Long clinicaId, @Param("roles") Collection<String> roles);
+
   /** Todas las membresías del usuario, para el selector de clínica (IDA-002). */
   List<UsuarioClinica> findByKeycloakId(UUID keycloakId);
 
