@@ -23,6 +23,6 @@ public record PropietarioRequest(
     @Email(regexp = "^$|[^\\s@]+@[^\\s@]+\\.[^\\s@]+", message = "El correo no es válido")
         @Size(max = 254, message = "El correo admite hasta 254 caracteres")
         String correo,
-    String direccion,
+    @Size(max = 300, message = "La dirección admite hasta 300 caracteres") String direccion,
     // Envoltorio y no primitivo: el contrato lo hace opcional.
     Boolean confirmarDuplicado) {}

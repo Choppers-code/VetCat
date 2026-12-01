@@ -2,6 +2,7 @@ package com.vetcat.propietarios.service;
 
 import com.vetcat.mascotas.dto.MascotaResponse;
 import com.vetcat.mascotas.service.MascotaFachada;
+import com.vetcat.planes.service.VerificadorDePlan;
 import com.vetcat.propietarios.dto.BusquedaRequest;
 import com.vetcat.propietarios.dto.PropietarioResponse;
 import com.vetcat.propietarios.dto.ResultadoBusquedaResponse;
@@ -9,6 +10,8 @@ import com.vetcat.propietarios.entity.Propietario;
 import com.vetcat.propietarios.repository.BusquedaRepository;
 import com.vetcat.propietarios.repository.PropietarioRepository;
 import com.vetcat.shared.PaginaResponse;
+import com.vetcat.tenancy.TenantAusenteException;
+import com.vetcat.tenancy.TenantContext;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -33,12 +36,17 @@ public class BusquedaService {
   private final PropietarioRepository propietarios;
   private final BusquedaRepository busquedas;
   private final MascotaFachada mascotas;
+  private final VerificadorDePlan planes;
 
   public BusquedaService(
-      PropietarioRepository propietarios, BusquedaRepository busquedas, MascotaFachada mascotas) {
+      PropietarioRepository propietarios,
+      BusquedaRepository busquedas,
+      MascotaFachada mascotas,
+      VerificadorDePlan planes) {
     this.propietarios = propietarios;
     this.busquedas = busquedas;
     this.mascotas = mascotas;
+    this.planes = planes;
   }
 
   public PaginaResponse<ResultadoBusquedaResponse> buscar(BusquedaRequest peticion) {
@@ -47,6 +55,7 @@ public class BusquedaService {
     boolean inactivos = peticion.incluirInactivos();
     int tamano = peticion.size();
     long desde = (long) peticion.page() * tamano;
+    boolean incluirDireccion = incluyeDireccion();
 
     long totalPropietarios = busquedas.contarCoincidencias(texto, digitos, inactivos);
     long totalMascotas = mascotas.contarCoincidencias(texto, inactivos);
@@ -59,7 +68,7 @@ public class BusquedaService {
             : mascotas.coincidencias(
                 texto, inactivos, Math.max(0, desde - totalPropietarios), libres);
 
-    Map<Long, PropietarioResponse> fichas = fichas(hallados, pacientes);
+    Map<Long, PropietarioResponse> fichas = fichas(hallados, pacientes, incluirDireccion);
     List<ResultadoBusquedaResponse> contenido = new ArrayList<>();
     hallados.forEach(
         p -> contenido.add(new ResultadoBusquedaResponse(fichas.get(p.getId()), null)));
@@ -71,14 +80,25 @@ public class BusquedaService {
 
   /** Fichas de los propietarios de la página, en dos consultas y no una por fila. */
   private Map<Long, PropietarioResponse> fichas(
-      List<Propietario> hallados, List<MascotaResponse> pacientes) {
+      List<Propietario> hallados, List<MascotaResponse> pacientes, boolean incluirDireccion) {
     Set<Long> ids = new LinkedHashSet<>();
     hallados.forEach(p -> ids.add(p.getId()));
     pacientes.forEach(m -> ids.add(m.propietarioId()));
     Map<Long, List<MascotaResponse>> activas = mascotas.activasDe(ids);
     return propietarios.findAllById(ids).stream()
-        .map(p -> PropietarioService.aFicha(p, activas.getOrDefault(p.getId(), List.of())))
+        .map(
+            p ->
+                PropietarioService.aFicha(
+                    p, activas.getOrDefault(p.getId(), List.of()), incluirDireccion))
         .collect(Collectors.toMap(PropietarioResponse::id, Function.identity()));
+  }
+
+  private boolean incluyeDireccion() {
+    return planes.incluyeFuncion(clinicaId(), "visitas_domicilio");
+  }
+
+  private static long clinicaId() {
+    return TenantContext.actual().orElseThrow(TenantAusenteException::new);
   }
 
   private static String digitosDe(String texto) {
