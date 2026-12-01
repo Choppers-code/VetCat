@@ -2,9 +2,9 @@
 
 Plan semanal del proyecto completo, sin corte de MVP, desde el Sprint 1 (domingo 1 de noviembre de 2026). Cada sprint es un periodo fijo de una semana (domingo a sábado) con un conjunto de issues del tablero; el sprint no es un release (ver [`Flujo_de_trabajo.md`](Flujo_de_trabajo.md) §8 y [`Scrum.md`](Scrum.md)).
 
-**Plazo: 30 de noviembre de 2026.** El proyecto completo no cabe en esa fecha: el plan completo dura 31 sprints. Lo que se compromete para el 30 de noviembre son los **cimientos** (sección 2); el resto del plan sigue después, sin cambios de alcance.
+**Plazo: 30 de noviembre de 2026.** El proyecto completo no cabe en esa fecha: el plan completo dura 31 sprints. Lo que se compromete para el 30 de noviembre son los **cimientos** (sección 2); el resto del plan sigue después, sin cambios de alcance. **Al 30 de noviembre el plazo se cumplió y se superó**: la ejecución va por delante del calendario y el detalle está en [`bitacora/2026-11-23_2026-11-27.md`](bitacora/2026-11-23_2026-11-27.md).
 
-**Estado: propuesto.** Parte de los requerimientos de [`requerimientos/`](requerimientos/README.md) y del reparto de áreas propuesto para [`Equipo_responsabilidades.md`](Equipo_responsabilidades.md). Debe confirmarlo el equipo; lo marcado como *supuesto* se corrige en el primer sprint en el que se compruebe.
+**Estado: confirmado y en ejecución.** Parte de los requerimientos de [`requerimientos/`](requerimientos/README.md) y del reparto de áreas propuesto para [`Equipo_responsabilidades.md`](Equipo_responsabilidades.md). Lo marcado como *supuesto* se corrigió en el sprint en que se comprobó. Al 30 de noviembre la ejecución va adelantada respecto a las fechas de la sección 5.
 
 ## 1. Cómo se lee
 
@@ -28,7 +28,21 @@ El plazo cubre el Sprint 4 (22 – 28 nov) y los dos primeros días del Sprint 5
 | 6 | Convención del sobre de respuesta y OpenAPI base (#18), y tema del design system (#60) | `Raul-Rolu`, `Nacho-Nacho3` | 4 |
 | 7 | Revisión del Sprint 4 y planificación del Sprint 5, con el modelo del catálogo de tenancy iniciado | todos | 4 y 5 |
 
-**No entra en el plazo:** el código de multi-tenancy, la autenticación, los planes y cualquier módulo funcional. Empiezan en el Sprint 5 y siguen la secuencia de las dependencias duras del Roadmap: multi-tenancy primero.
+### Estado real al 30 de noviembre de 2026
+
+| Entregable comprometido | Estado |
+|---|---|
+| Documentación alineada y PR de documentación | Cumplido |
+| Spec Kit con constitución, plantillas y la especificación de agenda | Cumplido; además, planes (#222, #214) |
+| Plan de sprints aprobado | Cumplido |
+| Stack local sin RustFS y con Mailpit | Cumplido |
+| Esqueleto del backend, CI y spike del stack | Cumplido; CI con checks obligatorios |
+| Sobre, OpenAPI base y tema del design system | Cumplido; contrato de propietarios y agenda |
+| Revisión y planificación | Cumplido |
+
+**Además entraron en el plazo, por delante del plan:** multi-tenancy y aprovisionamiento, identidad completa (fase 3), propietarios y mascotas con búsqueda (fase 4), la base de la agenda (fase 5: esquema, contrato, consultorios y horarios, y crear cita con el 409 de empalme) y la app hasta alta y edición de propietarios, con el rediseño visual.
+
+**Previsión original, superada.** El plan preveía que el código de multi-tenancy, la autenticación, los planes y cualquier módulo funcional **no** entraran en el plazo. En la ejecución sí entraron los tres primeros bloques y la base de la agenda. Siguen fuera: los planes verificados (#156, #157, #158), expediente, vacunas, portal, notificaciones, ventas y caja, inventario y reportes.
 
 **Cuello de botella conocido.** Los 11 PR de documentación y los 5 de Spec Kit y sprints piden la aprobación del equipo `arquitectura`, y `Raul-Rolu` es autor de todos, así que la revisión recae en `Anton-code-sp`. Para llegar al 30 de noviembre hay que revisarlos en lotes durante el Sprint 4.
 
@@ -80,6 +94,8 @@ Reglas que el plan respeta:
 | 22 – 25 | 28 mar – 24 abr | 9 | **H5** (v1.2) |
 | 26 – 28 | 25 abr – 15 may | 10 | (v1.3) |
 | 29 – 31 | 16 may – 5 jun | 11 | **H6** (v2.0) |
+
+**Lectura al 30 de noviembre de 2026.** El calendario es una estimación. A esa fecha las fases 3 y 4 están cerradas y la 5 en curso, por delante de las fechas de los sprints 7 a 9; se recalcula al cerrar la fase 5. El detalle de la semana está en [`bitacora/2026-11-23_2026-11-27.md`](bitacora/2026-11-23_2026-11-27.md).
 
 El plan completo dura **31 sprints**, hasta el 5 de junio de 2027. Es una estimación: se recalcula al cerrar cada fase con la velocidad real.
 

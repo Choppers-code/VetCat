@@ -17,6 +17,18 @@ Cada fase termina con algo ejecutable y demostrable. Las versiones marcan cortes
 | 10 | Consola de plataforma con planes, pagos y vigencia | v1.3 |
 | 11 | Endurecimiento: respaldos, CI/CD, firma de APK y publicación en Play Store | v2.0 |
 
+## Estado al 30 de noviembre de 2026
+
+| Fase | Estado |
+|---|---|
+| 0 – 2 | Cerradas: repositorio, stack local y multi-tenancy con esquema por clínica |
+| 3 | Cerrada en identidad, sesión y roles; los planes verificados siguen en #156, #157 y #158 |
+| 4 | Cerrada: propietarios, mascotas y búsqueda |
+| 5 | En curso: esquema, contrato, consultorios y horarios, y crear cita con 409; faltan bloqueos, estados, solicitudes y reprogramación (#251) |
+| 6 – 11 | Pendientes |
+
+La **v1.0** (fases 4 a 7) tiene la 4 cerrada, la 5 en curso, y expediente y vacunas pendientes. La bitácora del corte está en [`bitacora/2026-11-23_2026-11-27.md`](bitacora/2026-11-23_2026-11-27.md).
+
 ## Dependencias duras
 
 1. **Multi-tenancy antes que cualquier módulo.** Un error de aislamiento compromete todos los datos de la plataforma. Se implementa y se prueba con dos clínicas antes de la fase 4.
