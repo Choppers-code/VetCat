@@ -77,6 +77,7 @@ VetCat/
 | Una entidad de negocio | `backend/.../com/vetcat/<módulo>/entity` |
 | Un endpoint | `backend/.../com/vetcat/<módulo>/controller` y su contrato en `docs/api/v1` |
 | Una pantalla de la app | `frontend/apps/vetcat_app/lib/features/<módulo>`; las vistas por rol van en `features/veterinario/` y `features/cliente/` |
+| El router y las rutas comunes de la app | `frontend/apps/vetcat_app/lib/navegacion`; cada vista declara sus rutas en su carpeta |
 | Una pantalla de la consola web | `frontend/apps/vetcat_admin/lib/features/<módulo>`, en el área de la clínica o en la de la plataforma |
 | Un widget reutilizable | `frontend/packages/ui` |
 | Una llamada a la API | `frontend/packages/core` |
