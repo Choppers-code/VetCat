@@ -361,9 +361,10 @@ class PersonalClinicaTest {
     planConLimite(clinica, "usuarios", 1);
     UUID a = UUID.randomUUID();
     UUID b = UUID.randomUUID();
-    personal.agregar(clinica, ACTOR, a, ADMIN);
+    Set<String> recepcion = Set.of("recepcionista");
+    personal.agregar(clinica, ACTOR, a, recepcion);
     personal.desactivar(clinica, a);
-    personal.agregar(clinica, ACTOR, b, ADMIN);
+    personal.agregar(clinica, ACTOR, b, recepcion);
 
     assertThatThrownBy(() -> personal.reactivar(clinica, a))
         .isInstanceOf(LimiteDePlanException.class)
