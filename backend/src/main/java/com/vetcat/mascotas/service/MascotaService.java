@@ -30,6 +30,7 @@ public class MascotaService {
 
   public MascotaResponse registrar(MascotaRequest datos) {
     long clinicaId = TenantContext.actual().orElseThrow(TenantAusenteException::new);
+    mascotas.bloquearAltas();
     planes.exigirLimite(clinicaId, "mascotas", mascotas.countByActivoTrue());
     propietarios.retenerActivo(datos.propietarioId());
     Mascota nueva = new Mascota(datos.propietarioId());

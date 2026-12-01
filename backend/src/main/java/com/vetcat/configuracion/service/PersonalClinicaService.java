@@ -107,6 +107,17 @@ public class PersonalClinicaService {
     if (filas.isEmpty()) {
       throw new MiembroNoEncontradoException();
     }
+    boolean estabaActivo = filas.stream().anyMatch(f -> ACTIVO.equals(f.getEstado()));
+    if (ACTIVO.equals(estado) && !estabaActivo) {
+      planes.exigirLimite(
+          clinicaId, "usuarios", membresias.contarPersonasActivas(clinicaId, ROLES_DE_PERSONAL));
+      if (filas.stream().anyMatch(f -> VETERINARIO.equals(f.getRol()))) {
+        planes.exigirLimite(
+            clinicaId,
+            "veterinarios",
+            membresias.countByClinicaIdAndRolAndEstado(clinicaId, VETERINARIO, ACTIVO));
+      }
+    }
     filas.forEach(f -> f.setEstado(estado));
     membresias.saveAllAndFlush(filas);
     exigirAdministrador(clinicaId, administradoresAntes);

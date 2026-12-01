@@ -22,6 +22,7 @@ import java.sql.Statement;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -447,6 +448,42 @@ class MascotasTest {
             conCuerpo(post(RUTA), "{\"nombre\": \"Luna\", \"especie\": \"GATO\"}"))
         .andExpect(status().is(422))
         .andExpect(jsonPath("$.message").value("El propietario es obligatorio"));
+  }
+
+  @Test
+  void dos_altas_simultaneas_respetan_el_limite() throws Exception {
+    long plan = planConLimite("Simultaneas " + System.nanoTime(), "mascotas", 1);
+    ejecuta("UPDATE catalogo.clinica SET plan_id = " + plan + " WHERE id = " + clinicaA.id());
+
+    ExecutorService ejecutor = Executors.newFixedThreadPool(2);
+    CountDownLatch salida = new CountDownLatch(1);
+    List<Future<Integer>> tareas =
+        List.of(
+            ejecutor.submit(
+                () -> {
+                  salida.await();
+                  return como("veterinario", clinicaA, conCuerpo(post(RUTA), nueva(1, "Uno")))
+                      .andReturn()
+                      .getResponse()
+                      .getStatus();
+                }),
+            ejecutor.submit(
+                () -> {
+                  salida.await();
+                  return como("veterinario", clinicaA, conCuerpo(post(RUTA), nueva(1, "Dos")))
+                      .andReturn()
+                      .getResponse()
+                      .getStatus();
+                }));
+    salida.countDown();
+    List<Integer> estados = new java.util.ArrayList<>();
+    for (Future<Integer> tarea : tareas) {
+      estados.add(tarea.get(30, TimeUnit.SECONDS));
+    }
+    ejecutor.shutdown();
+
+    assertThat(estados).containsExactlyInAnyOrder(201, 422);
+    assertThat(cuenta(clinicaA)).isEqualTo(1);
   }
 
   @Test
