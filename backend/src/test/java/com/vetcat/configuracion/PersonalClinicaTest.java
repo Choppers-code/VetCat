@@ -341,6 +341,36 @@ class PersonalClinicaTest {
   }
 
   @Test
+  void reactivar_no_supera_el_limite_de_veterinarios() {
+    long clinica = nuevaClinica();
+    planConLimite(clinica, "veterinarios", 1);
+    UUID a = UUID.randomUUID();
+    UUID b = UUID.randomUUID();
+    personal.agregar(clinica, ACTOR, a, Set.of("veterinario"));
+    personal.desactivar(clinica, a);
+    personal.agregar(clinica, ACTOR, b, Set.of("veterinario"));
+
+    assertThatThrownBy(() -> personal.reactivar(clinica, a))
+        .isInstanceOf(LimiteDePlanException.class)
+        .hasMessageContaining("1 veterinarios");
+  }
+
+  @Test
+  void reactivar_no_supera_el_limite_de_usuarios() {
+    long clinica = nuevaClinica();
+    planConLimite(clinica, "usuarios", 1);
+    UUID a = UUID.randomUUID();
+    UUID b = UUID.randomUUID();
+    personal.agregar(clinica, ACTOR, a, ADMIN);
+    personal.desactivar(clinica, a);
+    personal.agregar(clinica, ACTOR, b, ADMIN);
+
+    assertThatThrownBy(() -> personal.reactivar(clinica, a))
+        .isInstanceOf(LimiteDePlanException.class)
+        .hasMessageContaining("1 usuarios");
+  }
+
+  @Test
   void el_limite_de_veterinarios_bloquea_el_segundo() {
     long clinica = nuevaClinica();
     planConLimite(clinica, "veterinarios", 1);
