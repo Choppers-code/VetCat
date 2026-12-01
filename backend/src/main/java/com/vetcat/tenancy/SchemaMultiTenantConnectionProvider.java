@@ -92,6 +92,13 @@ public class SchemaMultiTenantConnectionProvider implements MultiTenantConnectio
   }
 
   private static void vaciarSearchPath(Connection connection) throws SQLException {
+    // El SET es transaccional: con el pool en autoCommit=false, un rollback al devolver la
+    // conexión lo revertiría y el esquema de la clínica quedaría en el pool. Se cierra la
+    // transacción antes de vaciar, sin depender de cómo esté configurado Hikari (#140).
+    if (!connection.getAutoCommit()) {
+      connection.rollback();
+      connection.setAutoCommit(true);
+    }
     try (Statement s = connection.createStatement()) {
       s.execute("SET search_path TO ''");
     }

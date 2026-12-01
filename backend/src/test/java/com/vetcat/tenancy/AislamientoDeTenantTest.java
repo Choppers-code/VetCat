@@ -55,6 +55,10 @@ class AislamientoDeTenantTest {
   }
 
   private static HikariDataSource nuevoPool(int tamano) {
+    return nuevoPool(tamano, true);
+  }
+
+  private static HikariDataSource nuevoPool(int tamano, boolean autoCommit) {
     HikariConfig config = new HikariConfig();
     config.setJdbcUrl(POSTGRES.getJdbcUrl());
     config.setUsername(POSTGRES.getUsername());
@@ -62,6 +66,7 @@ class AislamientoDeTenantTest {
     config.setMaximumPoolSize(tamano);
     config.setMinimumIdle(tamano);
     config.setConnectionTimeout(10_000);
+    config.setAutoCommit(autoCommit);
     return new HikariDataSource(config);
   }
 
@@ -131,6 +136,32 @@ class AislamientoDeTenantTest {
     }
   }
 
+  /**
+   * Con el pool en {@code autoCommit=false}, el {@code SET} del vaciado corre dentro de una
+   * transacción que Hikari revierte al cerrar; sin el arreglo de #140 la conexión vuelve al pool
+   * con el esquema de la clínica. Se pide directo al pool, sin pasar por el provider, para ver lo
+   * que quedó.
+   */
+  @Test
+  void no_conserva_el_search_path_con_auto_commit_desactivado() throws SQLException {
+    try (HikariDataSource unico = nuevoPool(1, false)) {
+      var provider = new SchemaMultiTenantConnectionProvider(unico);
+      Connection conexion = provider.getConnection(1L);
+      try (Statement s = conexion.createStatement()) {
+        s.execute("SELECT 1");
+      }
+      // El SET del tenant queda confirmado; el vaciado del release, no.
+      conexion.commit();
+      provider.releaseConnection(1L, conexion);
+
+      try (Connection fisica = unico.getConnection()) {
+        assertThat(texto(fisica, "SHOW search_path"))
+            .as("search_path al devolver con autoCommit=false")
+            .isEqualTo("\"\"");
+      }
+    }
+  }
+
   @Test
   void descarta_la_conexion_si_no_se_puede_restablecer_el_search_path() throws SQLException {
     try (HikariDataSource unico = nuevoPool(1)) {
@@ -138,12 +169,26 @@ class AislamientoDeTenantTest {
       Connection conexion = provider.getConnection(1L);
       String pidAntes = texto(conexion, "SELECT pg_backend_pid()");
 
-      // Una transacción abortada hace fallar el SET del restablecimiento.
-      conexion.setAutoCommit(false);
-      try (Statement s = conexion.createStatement()) {
-        assertThatThrownBy(() -> s.execute("SELECT 1/0")).isInstanceOf(SQLException.class);
-      }
-      provider.releaseConnection(1L, conexion);
+      // La conexión sigue viva; solo falla el Statement del vaciado. Así el descarte depende
+      // del provider y no de que el pool reemplace una conexión ya muerta.
+      Connection sinStatements =
+          (Connection)
+              java.lang.reflect.Proxy.newProxyInstance(
+                  getClass().getClassLoader(),
+                  new Class<?>[] {Connection.class},
+                  (proxy, metodo, argumentos) -> {
+                    if (metodo.getName().equals("createStatement")) {
+                      throw new SQLException("fallo simulado del vaciado");
+                    }
+                    try {
+                      return argumentos == null
+                          ? metodo.invoke(conexion)
+                          : metodo.invoke(conexion, argumentos);
+                    } catch (java.lang.reflect.InvocationTargetException e) {
+                      throw e.getCause();
+                    }
+                  });
+      provider.releaseConnection(1L, sinStatements);
 
       Connection nueva = provider.getAnyConnection();
       try {
