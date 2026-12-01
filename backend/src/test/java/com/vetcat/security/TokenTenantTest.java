@@ -9,6 +9,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -35,7 +36,8 @@ class TokenTenantTest {
 
   @BeforeEach
   void prepara() {
-    propiedades = new TokenTenantProperties("vetcat-api", Duration.ofMinutes(15), CLAVE, "dev-1");
+    propiedades =
+        new TokenTenantProperties("vetcat-api", Duration.ofMinutes(15), CLAVE, "dev-1", Map.of());
     TokenTenantConfig configuracion = new TokenTenantConfig();
     codificador = configuracion.codificadorDeTokenTenant(propiedades);
     servicio =
@@ -88,7 +90,8 @@ class TokenTenantTest {
   @Test
   void rechaza_un_token_firmado_con_otra_clave() {
     TokenTenantProperties otras =
-        new TokenTenantProperties("vetcat-api", Duration.ofMinutes(15), OTRA_CLAVE, "dev-1");
+        new TokenTenantProperties(
+            "vetcat-api", Duration.ofMinutes(15), OTRA_CLAVE, "dev-1", Map.of());
     TokenTenantConfig configuracion = new TokenTenantConfig();
     TokenTenantService ajeno =
         new TokenTenantService(
@@ -105,7 +108,7 @@ class TokenTenantTest {
   @Test
   void rechaza_un_token_de_otro_emisor() {
     TokenTenantProperties otroEmisorProps =
-        new TokenTenantProperties("otra-api", Duration.ofMinutes(15), CLAVE, "dev-1");
+        new TokenTenantProperties("otra-api", Duration.ofMinutes(15), CLAVE, "dev-1", Map.of());
     TokenTenantConfig configuracion = new TokenTenantConfig();
     TokenTenantService otroEmisor =
         new TokenTenantService(
@@ -156,5 +159,76 @@ class TokenTenantTest {
   void no_emite_un_token_sin_roles() {
     assertThatThrownBy(() -> servicio.emitir(USUARIO, 1L, List.of()))
         .isInstanceOf(TokenTenantInvalidoException.class);
+  }
+
+  @Test
+  void acepta_un_token_firmado_con_la_clave_anterior() {
+    Map<String, String> claves = Map.of("actual", CLAVE, "anterior", OTRA_CLAVE);
+    TokenTenantService actual = servicioConClaves(claves, "actual");
+    TokenTenantService anterior = servicioConClaves(claves, "anterior");
+
+    String token = anterior.emitir(USUARIO, 7L, List.of("veterinario"));
+
+    assertThat(actual.validar(token).clinicaId()).isEqualTo(7L);
+  }
+
+  @Test
+  void rechaza_un_token_con_un_kid_desconocido() {
+    TokenTenantService actual = servicioConClaves(Map.of("actual", CLAVE), "actual");
+    TokenTenantService ajeno = servicioConClaves(Map.of("otro", OTRA_CLAVE), "otro");
+    String token = ajeno.emitir(USUARIO, 1L, List.of("cliente"));
+
+    assertThatThrownBy(() -> actual.validar(token))
+        .isInstanceOf(TokenTenantInvalidoException.class);
+  }
+
+  @Test
+  void rechaza_un_token_sin_exp() {
+    JwtClaimsSet sinExp =
+        JwtClaimsSet.builder()
+            .issuer(propiedades.emisor())
+            .subject(USUARIO)
+            .issuedAt(AHORA)
+            .id(UUID.randomUUID().toString())
+            .claim("tenant_id", 1L)
+            .claim("roles", List.of("cliente"))
+            .build();
+    String token = firmar(sinExp);
+
+    assertThatThrownBy(() -> servicio.validar(token))
+        .isInstanceOf(TokenTenantInvalidoException.class);
+  }
+
+  @Test
+  void rechaza_un_token_sin_iat() {
+    JwtClaimsSet sinIat =
+        JwtClaimsSet.builder()
+            .issuer(propiedades.emisor())
+            .subject(USUARIO)
+            .expiresAt(AHORA.plus(Duration.ofMinutes(15)))
+            .id(UUID.randomUUID().toString())
+            .claim("tenant_id", 1L)
+            .claim("roles", List.of("cliente"))
+            .build();
+    String token = firmar(sinIat);
+
+    assertThatThrownBy(() -> servicio.validar(token))
+        .isInstanceOf(TokenTenantInvalidoException.class);
+  }
+
+  private String firmar(JwtClaimsSet reclamaciones) {
+    JwsHeader cabecera = JwsHeader.with(MacAlgorithm.HS256).keyId(propiedades.kid()).build();
+    return codificador.encode(JwtEncoderParameters.from(cabecera, reclamaciones)).getTokenValue();
+  }
+
+  private static TokenTenantService servicioConClaves(Map<String, String> claves, String kid) {
+    TokenTenantProperties props =
+        new TokenTenantProperties("vetcat-api", Duration.ofMinutes(15), null, kid, claves);
+    TokenTenantConfig configuracion = new TokenTenantConfig();
+    return new TokenTenantService(
+        props,
+        configuracion.codificadorDeTokenTenant(props),
+        configuracion.decodificadorDeTokenTenant(props),
+        Clock.fixed(AHORA, ZoneOffset.UTC));
   }
 }
