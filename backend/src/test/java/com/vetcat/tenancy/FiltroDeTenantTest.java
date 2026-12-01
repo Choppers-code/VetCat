@@ -101,7 +101,8 @@ class FiltroDeTenantTest {
             "http://keycloak-de-prueba/realms/vetcat",
             java.time.Duration.ofMinutes(15),
             "clave-de-prueba-con-mas-de-32-bytes-para-hmac",
-            "dev-1");
+            "dev-1",
+            java.util.Map.of());
     TokenTenantConfig configuracion = new TokenTenantConfig();
     TokenTenantService emisorDeIdentidad =
         new TokenTenantService(
