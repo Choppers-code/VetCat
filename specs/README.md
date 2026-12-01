@@ -12,7 +12,7 @@ Este archivo materializa el issue #213 y se actualiza en el mismo PR que abra o 
 | AGE — Agenda | [`006-agenda`](006-agenda/spec.md) | 5 | Tony | #203 | **Fusionada** |
 | EXP — Expediente | `007-expediente` | 6 | Raul | #204 | Pendiente |
 | VAC — Vacunas | `008-vacunas` | 7 | Tony | #206 | Pendiente |
-| POR — Portal del cliente | `009-portal` | 8 | Raul | #208 | Pendiente |
+| POR — Portal del cliente | [`009-portal`](009-portal/spec.md) | 8 | Raul | #208 | **Fusionada** |
 | NOT — Notificaciones | `010-notificaciones` | 8 | Tony | #210 | Pendiente |
 | FAC — Facturación y caja | `011-facturacion` | 9 | Tony | #205 | Pendiente |
 | INV — Inventario | `012-inventario` | 9 | Raul | #207 | Pendiente |
