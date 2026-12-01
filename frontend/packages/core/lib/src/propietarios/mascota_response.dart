@@ -21,6 +21,18 @@ enum Especie {
   final String etiqueta;
 }
 
+enum Sexo {
+  @JsonValue('MACHO')
+  macho('Macho'),
+  @JsonValue('HEMBRA')
+  hembra('Hembra'),
+  @JsonValue('DESCONOCIDO')
+  desconocido('Desconocido');
+
+  const Sexo(this.etiqueta);
+  final String etiqueta;
+}
+
 /// Mascota tal como la devuelve la API (`MascotaResponse` del contrato).
 @freezed
 abstract class MascotaResponse with _$MascotaResponse {
@@ -31,6 +43,10 @@ abstract class MascotaResponse with _$MascotaResponse {
     required Especie especie,
     required bool activo,
     String? raza,
+    Sexo? sexo,
+    DateTime? fechaNacimiento,
+    num? pesoKg,
+    String? notas,
   }) = _MascotaResponse;
 
   factory MascotaResponse.fromJson(Map<String, Object?> json) =>
