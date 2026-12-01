@@ -654,7 +654,10 @@ components:
       properties:
         nombre: {type: string, maxLength: 150}
         telefono: {type: string, maxLength: 30}
-        correo: {type: string, format: email}
+        correo:
+          type: string
+          format: email
+          description: Opcional. Si viene, sin espacios y con al menos un punto en el dominio.
         direccion:
           type: string
           maxLength: 300

@@ -478,6 +478,7 @@ class PropietariosTest {
         "{\"nombre\": \"Ana\", \"telefono\": \"sin número\"}",
         "{\"nombre\": \"Ana\", \"telefono\": \"1234567890123456789012345678901\"}",
         "{\"nombre\": \"Ana\", \"telefono\": \"5511111111\", \"correo\": \"no-es-correo\"}",
+        "{\"nombre\": \"Ana\", \"telefono\": \"5511111111\", \"correo\": \"correo@prueba\"}",
         "{\"nombre\": "
       })
   void una_entrada_invalida_responde_422_con_el_sobre(String cuerpo) throws Exception {
@@ -487,6 +488,38 @@ class PropietariosTest {
         .andExpect(jsonPath("$.message").isNotEmpty());
 
     assertThat(cuenta(clinicaA)).isZero();
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "",
+        ", \"correo\": null",
+        ", \"correo\": \"\"",
+        ", \"correo\": \"ana@correo.mx\"",
+        ", \"correo\": \"ana.lopez@clinica.com.mx\""
+      })
+  void el_correo_es_opcional_y_uno_con_dominio_completo_se_acepta(String campo) throws Exception {
+    String cuerpo = "{\"nombre\": \"Ana\", \"telefono\": \"5511111111\"" + campo + "}";
+
+    como("recepcionista", clinicaA, conCuerpo(post(RUTA), cuerpo)).andExpect(status().isCreated());
+  }
+
+  @Test
+  void editar_con_un_correo_sin_dominio_completo_responde_422_y_no_cambia_nada() throws Exception {
+    long id = registra(clinicaA, "Ana", "5511111111");
+    String cuerpo =
+        """
+        {"nombre": "Ana López", "telefono": "5511111111", "correo": "correo@prueba"}""";
+
+    como("recepcionista", clinicaA, conCuerpo(put(RUTA + "/" + id), cuerpo))
+        .andExpect(status().is(422))
+        .andExpect(jsonPath("$.success").value(false))
+        .andExpect(jsonPath("$.message").value("El correo no es válido"));
+
+    como("recepcionista", clinicaA, get(RUTA + "/" + id))
+        .andExpect(jsonPath("$.data.nombre").value("Ana"))
+        .andExpect(jsonPath("$.data.correo").doesNotExist());
   }
 
   @Test
