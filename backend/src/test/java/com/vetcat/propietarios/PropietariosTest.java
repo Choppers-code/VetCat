@@ -576,4 +576,55 @@ class PropietariosTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data.direccion").value("Calle 1"));
   }
+
+  @Test
+  void la_direccion_se_conserva_si_el_plan_la_pierde_y_no_viaja_sin_la_funcion() throws Exception {
+    long plan = planConFuncion("Visitas " + System.nanoTime(), "visitas_domicilio");
+    ejecuta("UPDATE catalogo.clinica SET plan_id = " + plan + " WHERE id = " + clinicaA.id());
+    String conDireccion =
+        """
+        {"nombre": "Ana", "telefono": "5511111111", "direccion": "Calle 1"}""";
+    String respuesta =
+        como("recepcionista", clinicaA, conCuerpo(post(RUTA), conDireccion))
+            .andExpect(status().isCreated())
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+    long id = ((Number) JsonPath.read(respuesta, "$.data.id")).longValue();
+
+    ejecuta(
+        "DELETE FROM catalogo.plan_funcion WHERE plan_id = "
+            + plan
+            + " AND funcion = 'visitas_domicilio'");
+
+    como("recepcionista", clinicaA, get(RUTA + "/" + id))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.direccion").doesNotExist());
+
+    String sinDireccion =
+        """
+        {"nombre": "Ana López", "telefono": "5511111111"}""";
+    como("recepcionista", clinicaA, conCuerpo(put(RUTA + "/" + id), sinDireccion))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.direccion").doesNotExist());
+    assertThat(
+            valor("SELECT direccion FROM " + clinicaA.esquema() + ".propietario WHERE id = " + id))
+        .isEqualTo("Calle 1");
+
+    ejecuta(
+        "INSERT INTO catalogo.plan_funcion (plan_id, funcion) VALUES ("
+            + plan
+            + ", 'visitas_domicilio')");
+    como("recepcionista", clinicaA, get(RUTA + "/" + id))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.direccion").value("Calle 1"));
+
+    String larga =
+        """
+        {"nombre": "Ana", "telefono": "5511111111", "direccion": "%s"}"""
+            .formatted("x".repeat(301));
+    como("recepcionista", clinicaA, conCuerpo(post(RUTA), larga))
+        .andExpect(status().is(422))
+        .andExpect(jsonPath("$.message").value("La dirección admite hasta 300 caracteres"));
+  }
 }

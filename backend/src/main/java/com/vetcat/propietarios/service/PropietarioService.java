@@ -55,7 +55,11 @@ public class PropietarioService {
   public PropietarioResponse editar(long id, PropietarioRequest datos) {
     Propietario propietario = buscar(id);
     String direccion = opcional(datos.direccion());
-    verificarDireccion(direccion);
+    if (direccion != null) {
+      verificarDireccion(direccion);
+    } else if (!incluyeDireccion()) {
+      direccion = propietario.getDireccion();
+    }
     String telefono = datos.telefono().strip();
     // Mismo candado que el alta: dos fichas no pueden pasar a la vez al mismo teléfono.
     propietarios.bloquearTelefono(telefono);
@@ -72,27 +76,34 @@ public class PropietarioService {
   }
 
   private PropietarioResponse aFicha(Propietario propietario) {
-    return aFicha(propietario, mascotas.activasDe(propietario.getId()));
+    return aFicha(propietario, mascotas.activasDe(propietario.getId()), incluyeDireccion());
   }
 
-  static PropietarioResponse aFicha(Propietario propietario, List<MascotaResponse> activas) {
+  static PropietarioResponse aFicha(
+      Propietario propietario, List<MascotaResponse> activas, boolean incluirDireccion) {
     return new PropietarioResponse(
         propietario.getId(),
         propietario.getNombre(),
         propietario.getTelefono(),
         propietario.getCorreo(),
-        propietario.getDireccion(),
+        incluirDireccion ? propietario.getDireccion() : null,
         propietario.isActivo(),
         activas);
   }
 
   /** La dirección exige la función {@code visitas_domicilio} del plan (PRO-003, PLA-004). */
   private void verificarDireccion(String direccion) {
-    if (direccion == null) {
-      return;
+    if (direccion != null) {
+      planes.exigirFuncion(clinicaId(), "visitas_domicilio");
     }
-    long clinicaId = TenantContext.actual().orElseThrow(TenantAusenteException::new);
-    planes.exigirFuncion(clinicaId, "visitas_domicilio");
+  }
+
+  private boolean incluyeDireccion() {
+    return planes.incluyeFuncion(clinicaId(), "visitas_domicilio");
+  }
+
+  private static long clinicaId() {
+    return TenantContext.actual().orElseThrow(TenantAusenteException::new);
   }
 
   /** Un opcional en blanco se guarda como ausente. */

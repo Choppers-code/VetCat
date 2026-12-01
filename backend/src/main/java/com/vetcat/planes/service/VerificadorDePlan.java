@@ -92,4 +92,23 @@ public class VerificadorDePlan {
               }
             });
   }
+
+  /** Indica si el plan incluye la función y sus requisitos, sin lanzar excepción. */
+  @Transactional(value = "catalogoTransactionManager", readOnly = true)
+  public boolean incluyeFuncion(long clinicaId, String funcion) {
+    Optional<PlanDeClinica> leido = planDe(clinicaId);
+    if (leido.isEmpty()) {
+      return false;
+    }
+    PlanDeClinica plan = leido.get();
+    if (!plan.incluye(funcion)) {
+      return false;
+    }
+    for (String requisito : REQUISITOS.getOrDefault(funcion, Set.of())) {
+      if (!plan.incluye(requisito)) {
+        return false;
+      }
+    }
+    return true;
+  }
 }
