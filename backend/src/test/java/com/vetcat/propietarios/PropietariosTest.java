@@ -114,6 +114,12 @@ class PropietariosTest {
           "TRUNCATE %1$s.mascota, %1$s.propietario RESTART IDENTITY CASCADE"
               .formatted(clinica.esquema()));
     }
+    ejecuta(
+        "UPDATE catalogo.clinica SET plan_id = NULL WHERE id IN ("
+            + clinicaA.id()
+            + ","
+            + clinicaB.id()
+            + ")");
   }
 
   private static AltaClinicaRequest alta(String nombre, String correo) {
@@ -127,14 +133,30 @@ class PropietariosTest {
     }
   }
 
-  private static long cuenta(ClinicaResponse clinica) throws SQLException {
+  private static String valor(String sql) throws SQLException {
     try (Connection c = POSTGRES.createConnection("");
         Statement s = c.createStatement();
-        ResultSet rs =
-            s.executeQuery("SELECT count(*) FROM " + clinica.esquema() + ".propietario")) {
+        ResultSet rs = s.executeQuery(sql)) {
       rs.next();
-      return rs.getLong(1);
+      return rs.getString(1);
     }
+  }
+
+  private static long cuenta(ClinicaResponse clinica) throws SQLException {
+    return Long.parseLong(valor("SELECT count(*) FROM " + clinica.esquema() + ".propietario"));
+  }
+
+  private static long planConFuncion(String nombre, String funcion) throws SQLException {
+    long plan =
+        Long.parseLong(
+            valor("INSERT INTO catalogo.plan (nombre) VALUES ('" + nombre + "') RETURNING id"));
+    ejecuta(
+        "INSERT INTO catalogo.plan_funcion (plan_id, funcion) VALUES ("
+            + plan
+            + ", '"
+            + funcion
+            + "')");
+    return plan;
   }
 
   private ResultActions como(
@@ -523,7 +545,7 @@ class PropietariosTest {
   }
 
   @Test
-  void la_direccion_se_rechaza_mientras_no_se_verifique_el_plan() throws Exception {
+  void la_direccion_se_rechaza_si_el_plan_no_incluye_visitas_domicilio() throws Exception {
     String cuerpo =
         """
         {"nombre": "Ana", "telefono": "5511111111", "direccion": "Calle 1"}""";
@@ -531,5 +553,27 @@ class PropietariosTest {
     como("recepcionista", clinicaA, conCuerpo(post(RUTA), cuerpo)).andExpect(status().is(422));
 
     assertThat(cuenta(clinicaA)).isZero();
+  }
+
+  @Test
+  void la_direccion_se_acepta_si_el_plan_incluye_visitas_domicilio() throws Exception {
+    long plan = planConFuncion("Visitas " + System.nanoTime(), "visitas_domicilio");
+    ejecuta("UPDATE catalogo.clinica SET plan_id = " + plan + " WHERE id = " + clinicaA.id());
+    String cuerpo =
+        """
+        {"nombre": "Ana", "telefono": "5511111111", "direccion": "Calle 1"}""";
+
+    String respuesta =
+        como("recepcionista", clinicaA, conCuerpo(post(RUTA), cuerpo))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.data.direccion").value("Calle 1"))
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+    long id = ((Number) JsonPath.read(respuesta, "$.data.id")).longValue();
+
+    como("recepcionista", clinicaA, get(RUTA + "/" + id))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.direccion").value("Calle 1"));
   }
 }

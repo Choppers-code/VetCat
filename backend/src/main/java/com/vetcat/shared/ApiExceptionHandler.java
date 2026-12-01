@@ -3,7 +3,8 @@ package com.vetcat.shared;
 import com.vetcat.configuracion.service.AutoasignacionDeRolesException;
 import com.vetcat.configuracion.service.MiembroExistenteException;
 import com.vetcat.mascotas.service.MascotaNoEncontradaException;
-import com.vetcat.propietarios.service.DireccionNoDisponibleException;
+import com.vetcat.planes.service.FuncionNoDisponibleException;
+import com.vetcat.planes.service.LimiteDePlanException;
 import com.vetcat.propietarios.service.PropietarioNoEncontradoException;
 import com.vetcat.propietarios.service.TelefonoDuplicadoException;
 import com.vetcat.security.TokenTenantInvalidoException;
@@ -56,9 +57,15 @@ public class ApiExceptionHandler {
     return Sobre.error(excepcion.getMessage());
   }
 
-  @ExceptionHandler(DireccionNoDisponibleException.class)
+  @ExceptionHandler(FuncionNoDisponibleException.class)
   @ResponseStatus(HttpStatus.UNPROCESSABLE_CONTENT)
-  public Sobre<Void> direccionNoDisponible(DireccionNoDisponibleException excepcion) {
+  public Sobre<Void> funcionNoDisponible(FuncionNoDisponibleException excepcion) {
+    return Sobre.error(excepcion.getMessage());
+  }
+
+  @ExceptionHandler(LimiteDePlanException.class)
+  @ResponseStatus(HttpStatus.UNPROCESSABLE_CONTENT)
+  public Sobre<Void> limiteDePlan(LimiteDePlanException excepcion) {
     return Sobre.error(excepcion.getMessage());
   }
 

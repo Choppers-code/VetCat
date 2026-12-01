@@ -2,10 +2,13 @@ package com.vetcat.propietarios.service;
 
 import com.vetcat.mascotas.dto.MascotaResponse;
 import com.vetcat.mascotas.service.MascotaFachada;
+import com.vetcat.planes.service.VerificadorDePlan;
 import com.vetcat.propietarios.dto.PropietarioRequest;
 import com.vetcat.propietarios.dto.PropietarioResponse;
 import com.vetcat.propietarios.entity.Propietario;
 import com.vetcat.propietarios.repository.PropietarioRepository;
+import com.vetcat.tenancy.TenantAusenteException;
+import com.vetcat.tenancy.TenantContext;
 import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,10 +20,13 @@ public class PropietarioService {
 
   private final PropietarioRepository propietarios;
   private final MascotaFachada mascotas;
+  private final VerificadorDePlan planes;
 
-  public PropietarioService(PropietarioRepository propietarios, MascotaFachada mascotas) {
+  public PropietarioService(
+      PropietarioRepository propietarios, MascotaFachada mascotas, VerificadorDePlan planes) {
     this.propietarios = propietarios;
     this.mascotas = mascotas;
+    this.planes = planes;
   }
 
   /**
@@ -28,14 +34,16 @@ public class PropietarioService {
    * confirmar no pueda comprobar el teléfono mientras otra todavía no ha terminado de guardarlo.
    */
   public PropietarioResponse registrar(PropietarioRequest datos) {
-    rechazarDireccion(datos);
+    String direccion = opcional(datos.direccion());
+    verificarDireccion(direccion);
     String telefono = datos.telefono().strip();
     propietarios.bloquearTelefono(telefono);
     if (!Boolean.TRUE.equals(datos.confirmarDuplicado())
         && propietarios.existeConTelefono(telefono)) {
       throw new TelefonoDuplicadoException();
     }
-    Propietario nuevo = new Propietario(datos.nombre().strip(), telefono, opcional(datos.correo()));
+    Propietario nuevo =
+        new Propietario(datos.nombre().strip(), telefono, opcional(datos.correo()), direccion);
     return aFicha(propietarios.saveAndFlush(nuevo));
   }
 
@@ -46,7 +54,8 @@ public class PropietarioService {
 
   public PropietarioResponse editar(long id, PropietarioRequest datos) {
     Propietario propietario = buscar(id);
-    rechazarDireccion(datos);
+    String direccion = opcional(datos.direccion());
+    verificarDireccion(direccion);
     String telefono = datos.telefono().strip();
     // Mismo candado que el alta: dos fichas no pueden pasar a la vez al mismo teléfono.
     propietarios.bloquearTelefono(telefono);
@@ -54,7 +63,7 @@ public class PropietarioService {
         && propietarios.cambiaAlTelefonoDeOtro(id, telefono)) {
       throw new TelefonoDuplicadoException();
     }
-    propietario.editar(datos.nombre().strip(), telefono, opcional(datos.correo()));
+    propietario.editar(datos.nombre().strip(), telefono, opcional(datos.correo()), direccion);
     return aFicha(propietarios.saveAndFlush(propietario));
   }
 
@@ -72,14 +81,18 @@ public class PropietarioService {
         propietario.getNombre(),
         propietario.getTelefono(),
         propietario.getCorreo(),
+        propietario.getDireccion(),
         propietario.isActivo(),
         activas);
   }
 
-  private static void rechazarDireccion(PropietarioRequest datos) {
-    if (opcional(datos.direccion()) != null) {
-      throw new DireccionNoDisponibleException();
+  /** La dirección exige la función {@code visitas_domicilio} del plan (PRO-003, PLA-004). */
+  private void verificarDireccion(String direccion) {
+    if (direccion == null) {
+      return;
     }
+    long clinicaId = TenantContext.actual().orElseThrow(TenantAusenteException::new);
+    planes.exigirFuncion(clinicaId, "visitas_domicilio");
   }
 
   /** Un opcional en blanco se guarda como ausente. */

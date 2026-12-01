@@ -7,7 +7,7 @@ import java.util.List;
 /**
  * Ficha de un propietario con sus mascotas activas. Los opcionales vacíos no se envían.
  *
- * <p>La dirección se incorpora con la verificación de funciones del plan (PRO-003).
+ * <p>La dirección solo viaja si el plan incluye {@code visitas_domicilio} (PRO-003).
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record PropietarioResponse(
@@ -15,5 +15,6 @@ public record PropietarioResponse(
     String nombre,
     String telefono,
     String correo,
+    String direccion,
     boolean activo,
     List<MascotaResponse> mascotas) {}

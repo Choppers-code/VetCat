@@ -27,6 +27,8 @@ public class Propietario {
 
   private String correo;
 
+  private String direccion;
+
   private boolean activo;
 
   @Column(name = "actualizado_en")
@@ -34,16 +36,17 @@ public class Propietario {
 
   protected Propietario() {}
 
-  public Propietario(String nombre, String telefono, String correo) {
+  public Propietario(String nombre, String telefono, String correo, String direccion) {
     this.activo = true;
-    editar(nombre, telefono, correo);
+    editar(nombre, telefono, correo, direccion);
   }
 
   /** Reemplaza los datos de contacto. */
-  public void editar(String nombre, String telefono, String correo) {
+  public void editar(String nombre, String telefono, String correo, String direccion) {
     this.nombre = nombre;
     this.telefono = telefono;
     this.correo = correo;
+    this.direccion = direccion;
     this.actualizadoEn = Instant.now();
   }
 
@@ -61,6 +64,10 @@ public class Propietario {
 
   public String getCorreo() {
     return correo;
+  }
+
+  public String getDireccion() {
+    return direccion;
   }
 
   public boolean isActivo() {
