@@ -55,6 +55,10 @@ class AislamientoDeTenantTest {
   }
 
   private static HikariDataSource nuevoPool(int tamano) {
+    return nuevoPool(tamano, true);
+  }
+
+  private static HikariDataSource nuevoPool(int tamano, boolean autoCommit) {
     HikariConfig config = new HikariConfig();
     config.setJdbcUrl(POSTGRES.getJdbcUrl());
     config.setUsername(POSTGRES.getUsername());
@@ -62,6 +66,7 @@ class AislamientoDeTenantTest {
     config.setMaximumPoolSize(tamano);
     config.setMinimumIdle(tamano);
     config.setConnectionTimeout(10_000);
+    config.setAutoCommit(autoCommit);
     return new HikariDataSource(config);
   }
 
@@ -127,6 +132,35 @@ class AislamientoDeTenantTest {
         assertThat(texto(reutilizada, "SHOW search_path")).isEqualTo("\"\"");
       } finally {
         provider.releaseAnyConnection(reutilizada);
+      }
+    }
+  }
+
+  /**
+   * La prueba que debe fallar con el código actual (#140). Con el pool en {@code autoCommit=false},
+   * el {@code SET} del vaciado corre dentro de una transacción que Hikari revierte al cerrar; la
+   * conexión vuelve al pool con el esquema de la clínica. Se pide directo al pool, sin pasar por el
+   * provider, para ver lo que quedó.
+   *
+   * <p>Arreglo pendiente en {@code SchemaMultiTenantConnectionProvider.vaciarSearchPath}: hacer
+   * rollback y volver a {@code autoCommit=true} antes del {@code SET}.
+   */
+  @Test
+  void no_conserva_el_search_path_con_auto_commit_desactivado() throws SQLException {
+    try (HikariDataSource unico = nuevoPool(1, false)) {
+      var provider = new SchemaMultiTenantConnectionProvider(unico);
+      Connection conexion = provider.getConnection(1L);
+      try (Statement s = conexion.createStatement()) {
+        s.execute("SELECT 1");
+      }
+      // El SET del tenant queda confirmado; el vaciado del release, no.
+      conexion.commit();
+      provider.releaseConnection(1L, conexion);
+
+      try (Connection fisica = unico.getConnection()) {
+        assertThat(texto(fisica, "SHOW search_path"))
+            .as("search_path al devolver con autoCommit=false")
+            .isEqualTo("\"\"");
       }
     }
   }
