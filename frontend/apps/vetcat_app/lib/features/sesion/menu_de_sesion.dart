@@ -15,9 +15,10 @@ class MenuDeSesion extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final clinica = estado.clinicas.firstWhere(
-      (c) => c.id == estado.sesion.clinicaId,
-    );
+    // Las opciones salen de los roles del token de la clínica, no de la lista.
+    final clinica = estado.clinicas
+        .firstWhere((c) => c.id == estado.sesion.clinicaId)
+        .copyWith(roles: estado.sesion.roles);
     return PopupMenuButton<_Accion>(
       onSelected: (accion) => switch (accion) {
         _Accion.cambiarDeClinica =>

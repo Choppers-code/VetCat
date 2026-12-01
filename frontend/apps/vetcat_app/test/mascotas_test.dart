@@ -148,7 +148,7 @@ void main() {
         .go(Rutas.mascota(9));
     await tester.pumpAndSettle();
 
-    expect(find.text('Vista de cliente'), findsOneWidget);
+    expect(find.text('No tienes permiso'), findsOneWidget);
     expect(mascotas.consultas, isEmpty);
   });
 }

@@ -213,9 +213,11 @@ void main() {
     testWidgets('cliente y veterinario: alterna sin cerrar sesión', (
       tester,
     ) async {
-      e.repositorio.lista = [
-        clinica(1, roles: ['veterinario', 'cliente']),
-      ];
+      e.repositorio
+        ..lista = [
+          clinica(1, roles: ['veterinario', 'cliente']),
+        ]
+        ..alAbrir[1] = sesionDe(1, roles: ['veterinario', 'cliente']);
       await e.entrar(tester);
       expect(find.text('Vista profesional'), findsOneWidget);
 
