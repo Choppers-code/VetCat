@@ -10,6 +10,9 @@ import org.springframework.data.repository.query.Param;
 /** Mascotas de la clínica activa. */
 public interface MascotaRepository extends JpaRepository<Mascota, Long> {
 
+  /** Las bajas lógicas no cuentan para el límite del plan (PLA-003). */
+  long countByActivoTrue();
+
   List<Mascota> findByPropietarioIdAndActivoTrueOrderByNombreAscIdAsc(Long propietarioId);
 
   List<Mascota> findByPropietarioIdInAndActivoTrueOrderByNombreAscIdAsc(
