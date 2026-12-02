@@ -14,7 +14,7 @@ Este archivo materializa el issue #213 y se actualiza en el mismo PR que abra o 
 | VAC - Vacunas | [`008-vacunas`](008-vacunas/spec.md) | 7 | Tony | #206 | **Fusionada** |
 | POR — Portal del cliente | [`009-portal`](009-portal/spec.md) | 8 | Raul | #208 | **Fusionada** |
 | NOT - Notificaciones | [`010-notificaciones`](010-notificaciones/spec.md) | 8 | Tony | #210 | **Fusionada** |
-| FAC — Facturación y caja | `011-facturacion` | 9 | Tony | #205 | Pendiente |
+| FAC - Facturación y caja | [`011-facturacion`](011-facturacion/spec.md) | 9 | Tony | #205 | **Fusionada** |
 | INV — Inventario | [`012-inventario`](012-inventario/spec.md) | 9 | Raul | #207 | **Fusionada** |
 | REP - Reportes | [`013-reportes`](013-reportes/spec.md) | 9 | Raul | #209 | **Fusionada** |
 | CON — Configuración y personal | [`004-configuracion`](004-configuracion/spec.md) | 3 | Raul | #211 | **Fusionada** (retroactiva; ver su tabla de estado) |
