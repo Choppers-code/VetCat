@@ -9,7 +9,6 @@ import com.vetcat.planes.service.FuncionNoDisponibleException;
 import com.vetcat.planes.service.LimiteDePlanException;
 import com.vetcat.planes.service.PagoPlanInvalidoException;
 import com.vetcat.planes.service.PlanInvalidoException;
-import com.vetcat.planes.service.PlanNombreDuplicadoException;
 import com.vetcat.plataforma.service.ClinicaNoEncontradaException;
 import com.vetcat.plataforma.service.PlanNoDisponibleException;
 import com.vetcat.propietarios.service.PropietarioNoEncontradoException;
