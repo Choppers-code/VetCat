@@ -20,10 +20,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class VerificadorDePlan {
 
-  /** Funciones que dejan de estar disponibles si falta su requisito (PLA-004). */
-  private static final Map<String, Set<String>> REQUISITOS =
-      Map.of("turno_caja", Set.of("ventas"), "inventario", Set.of("ventas"));
-
   private final ClinicaRepository clinicas;
 
   public VerificadorDePlan(ClinicaRepository clinicas) {
@@ -65,7 +61,7 @@ public class VerificadorDePlan {
     if (!plan.incluye(funcion)) {
       throw new FuncionNoDisponibleException(funcion, plan.nombre(), null);
     }
-    for (String requisito : REQUISITOS.getOrDefault(funcion, Set.of())) {
+    for (String requisito : ReglasDePlan.REQUISITOS.getOrDefault(funcion, Set.of())) {
       if (!plan.incluye(requisito)) {
         throw new FuncionNoDisponibleException(funcion, plan.nombre(), requisito);
       }
@@ -104,7 +100,7 @@ public class VerificadorDePlan {
     if (!plan.incluye(funcion)) {
       return false;
     }
-    for (String requisito : REQUISITOS.getOrDefault(funcion, Set.of())) {
+    for (String requisito : ReglasDePlan.REQUISITOS.getOrDefault(funcion, Set.of())) {
       if (!plan.incluye(requisito)) {
         return false;
       }

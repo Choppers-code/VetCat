@@ -19,7 +19,7 @@ import java.util.Set;
 /**
  * Plan del catálogo global ({@code catalogo.plan}, PLA-001).
  *
- * <p>Las funciones y los límites son datos, no código; el catálogo los lee y la verificación los
+ * <p>Las funciones y los límites son datos, no código; el catálogo los edita y la verificación los
  * aplica. Un plan en uso no se borra: se marca inactivo.
  */
 @Entity
@@ -54,6 +54,43 @@ public class Plan {
   private Map<String, Integer> limites = new HashMap<>();
 
   protected Plan() {}
+
+  public Plan(
+      String nombre,
+      String descripcion,
+      boolean activo,
+      Set<String> funciones,
+      Map<String, Integer> limites) {
+    this.nombre = nombre;
+    this.descripcion = descripcion;
+    this.activo = activo;
+    reemplazarFunciones(funciones);
+    reemplazarLimites(limites);
+  }
+
+  /** Reemplaza todos los datos del plan. */
+  public void editar(
+      String nombre,
+      String descripcion,
+      boolean activo,
+      Set<String> funciones,
+      Map<String, Integer> limites) {
+    this.nombre = nombre;
+    this.descripcion = descripcion;
+    this.activo = activo;
+    reemplazarFunciones(funciones);
+    reemplazarLimites(limites);
+  }
+
+  private void reemplazarFunciones(Set<String> nuevas) {
+    funciones.clear();
+    funciones.addAll(nuevas);
+  }
+
+  private void reemplazarLimites(Map<String, Integer> nuevos) {
+    limites.clear();
+    limites.putAll(nuevos);
+  }
 
   public Long getId() {
     return id;

@@ -718,7 +718,57 @@ paths:
           $ref: '#/components/responses/NoAutenticado'
         '403':
           $ref: '#/components/responses/Prohibido'
+      post:
+        summary: Crear un plan del catálogo.
+        description: Solo super_admin (PLA-001).
+        operationId: crearPlan
+        requestBody:
+          required: true
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlanRequest'
+        responses:
+          '201':
+            $ref: '#/components/responses/PlanFicha'
+          '401':
+            $ref: '#/components/responses/NoAutenticado'
+          '403':
+            $ref: '#/components/responses/Prohibido'
+          '409':
+            $ref: '#/components/responses/Conflicto'
+          '422':
+            $ref: '#/components/responses/EntradaInvalida'
 
+  /plataforma/planes/{id}:
+    put:
+      summary: Editar un plan del catálogo.
+      description: Solo super_admin (PLA-001). Un plan en uso conserva sus clínicas.
+      operationId: editarPlan
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlanRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/PlanFicha'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+        '409':
+          $ref: '#/components/responses/Conflicto'
+        '422':
+          $ref: '#/components/responses/EntradaInvalida'
 
   /plataforma/clinicas/{clinicaId}/plan:
     put:
@@ -1225,6 +1275,28 @@ components:
         planNombre:
           type: string
 
+    PlanRequest:
+      type: object
+      required: [nombre]
+      properties:
+        nombre:
+          type: string
+          maxLength: 100
+        descripcion:
+          type: string
+          maxLength: 500
+          nullable: true
+        activo:
+          type: boolean
+        funciones:
+          type: array
+          items:
+            type: string
+        limites:
+          type: object
+          additionalProperties:
+            type: integer
+
   responses:
     PropietarioFicha:
       description: Ficha del propietario.
@@ -1452,6 +1524,17 @@ components:
                 properties:
                   data:
                     $ref: '#/components/schemas/PlanAsignadoResponse'
+    PlanFicha:
+      description: Plan creado o actualizado.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Respuesta'
+              - type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PlanResponse'
     EntradaInvalida:
       description: La entrada no supera la validación.
       content:
