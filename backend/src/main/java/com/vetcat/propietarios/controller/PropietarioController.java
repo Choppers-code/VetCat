@@ -49,4 +49,16 @@ public class PropietarioController {
       @PathVariable long id, @Valid @RequestBody PropietarioRequest datos) {
     return Sobre.ok(propietarios.editar(id, datos));
   }
+
+  @PostMapping("/{id}/baja")
+  @PreAuthorize("hasRole('clinica_admin')")
+  public Sobre<PropietarioResponse> darDeBaja(@PathVariable long id) {
+    return Sobre.ok(propietarios.darDeBaja(id));
+  }
+
+  @PostMapping("/{id}/reactivar")
+  @PreAuthorize("hasRole('clinica_admin')")
+  public Sobre<PropietarioResponse> reactivar(@PathVariable long id) {
+    return Sobre.ok(propietarios.reactivar(id));
+  }
 }

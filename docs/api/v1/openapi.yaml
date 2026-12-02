@@ -579,9 +579,9 @@ paths:
       summary: Consultar bloqueos de agenda.
       description: >-
         Roles: clinica_admin, recepcionista y veterinario. La recepción ve los
-        bloqueos de toda la clínica; el veterinario solo los suyos: si omite
-        veterinarioId se filtra a su agenda, y si lo envía debe coincidir con su
-        identidad o se responde 403.
+        bloqueos activos de toda la clínica; el veterinario solo los bloqueos
+        dirigidos a su propia agenda. Los bloqueos de consultorio y los de otros
+        veterinarios no se exponen al veterinario.
       operationId: consultarBloqueos
       parameters:
         - name: desde
@@ -606,8 +606,8 @@ paths:
           in: query
           required: false
           description: >-
-            Filtro de clinica_admin y recepción. Para veterinario debe coincidir
-            con su identidad; nunca permite consultar a otro.
+            Filtro para clinica_admin y recepción. Si lo indica un veterinario,
+            debe coincidir con su identidad o se responde 403.
           schema:
             type: integer
             format: int64
@@ -637,6 +637,28 @@ paths:
               $ref: '#/components/schemas/BloqueoRequest'
       responses:
         '201':
+          $ref: '#/components/responses/BloqueoFicha'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+        '404':
+          $ref: '#/components/responses/NoEncontrado'
+        '422':
+          $ref: '#/components/responses/EntradaInvalida'
+
+  /bloqueos/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    delete:
+      summary: Dar de baja lógicamente un bloqueo (AGE-003).
+      description: >-
+        Roles: clinica_admin y veterinario. El veterinario solo puede dar de
+        baja un bloqueo dirigido a su agenda. La baja no borra el registro ni
+        modifica citas existentes.
+      operationId: darDeBajaBloqueo
+      responses:
+        '200':
           $ref: '#/components/responses/BloqueoFicha'
         '401':
           $ref: '#/components/responses/NoAutenticado'
@@ -1150,7 +1172,7 @@ components:
 
     BloqueoResponse:
       type: object
-      required: [id, inicio, fin, motivo]
+      required: [id, inicio, fin, motivo, activo]
       properties:
         id: {type: integer, format: int64}
         veterinarioId: {type: integer, format: int64}
@@ -1158,7 +1180,7 @@ components:
         inicio: {type: string, format: date-time}
         fin: {type: string, format: date-time}
         motivo: {type: string}
-
+        activo: {type: boolean}
 
     PlanResponse:
       type: object

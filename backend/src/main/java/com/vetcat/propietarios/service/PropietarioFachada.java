@@ -23,6 +23,20 @@ public class PropietarioFachada {
    */
   @Transactional(value = "tenantTransactionManager", propagation = Propagation.MANDATORY)
   public void retenerActivo(long propietarioId) {
-    propietarios.compartirActivo(propietarioId).orElseThrow(PropietarioNoEncontradoException::new);
+    if (!retenerSiActivo(propietarioId)) {
+      throw new PropietarioNoEncontradoException();
+    }
+  }
+
+  /** Como {@link #retenerActivo}, para quien responde de otra forma ante un inactivo. */
+  @Transactional(value = "tenantTransactionManager", propagation = Propagation.MANDATORY)
+  public boolean retenerSiActivo(long propietarioId) {
+    return propietarios.compartirActivo(propietarioId).isPresent();
+  }
+
+  /** Candado exclusivo del propietario, para dar de baja algo suyo. */
+  @Transactional(value = "tenantTransactionManager", propagation = Propagation.MANDATORY)
+  public void bloquear(long propietarioId) {
+    propietarios.bloquear(propietarioId).orElseThrow(PropietarioNoEncontradoException::new);
   }
 }

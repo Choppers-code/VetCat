@@ -31,6 +31,9 @@ public class BloqueoAgenda {
   @Column(nullable = false, columnDefinition = "text")
   private String motivo;
 
+  @Column(nullable = false)
+  private boolean activo = true;
+
   @Column(name = "creado_en", insertable = false, updatable = false)
   private Instant creadoEn;
 
@@ -69,7 +72,15 @@ public class BloqueoAgenda {
     return motivo;
   }
 
+  public boolean isActivo() {
+    return activo;
+  }
+
   public Instant getCreadoEn() {
     return creadoEn;
+  }
+
+  public void desactivar() {
+    activo = false;
   }
 }

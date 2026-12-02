@@ -3,11 +3,15 @@ package com.vetcat.mascotas.service;
 import com.vetcat.mascotas.dto.MascotaResponse;
 import com.vetcat.mascotas.entity.Mascota;
 import com.vetcat.mascotas.repository.MascotaRepository;
+import java.time.Clock;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** Puerta del módulo de mascotas para los demás módulos: nadie usa su repositorio. */
@@ -16,9 +20,33 @@ import org.springframework.transaction.annotation.Transactional;
 public class MascotaFachada {
 
   private final MascotaRepository mascotas;
+  private final VerificacionDeCitas citas;
+  private final Clock reloj;
 
-  public MascotaFachada(MascotaRepository mascotas) {
+  public MascotaFachada(MascotaRepository mascotas, VerificacionDeCitas citas, Clock reloj) {
     this.mascotas = mascotas;
+    this.citas = citas;
+    this.reloj = reloj;
+  }
+
+  /**
+   * Da de baja las mascotas activas de un propietario, dentro de la transacción que lo tiene
+   * bloqueado (PRO-004).
+   *
+   * @throws CitasFuturasException si alguna tiene citas por venir; no cambia ninguna
+   */
+  @Transactional(value = "tenantTransactionManager", propagation = Propagation.MANDATORY)
+  public void darDeBajaDe(long propietarioId) {
+    Set<Long> activas =
+        mascotas.findByPropietarioIdAndActivoTrueOrderByNombreAscIdAsc(propietarioId).stream()
+            .map(Mascota::getId)
+            .collect(Collectors.toSet());
+    if (activas.isEmpty()) {
+      return;
+    }
+    citas.exigirNinguna(activas);
+    Instant ahora = reloj.instant();
+    activas.forEach(id -> mascotas.cambiarActivo(id, false, ahora));
   }
 
   /** Mascota activa de la clínica actual, sin exponer el repositorio a otros módulos. */
