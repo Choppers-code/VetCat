@@ -704,4 +704,52 @@ class PropietariosTest {
     assertThat(valor("SELECT nombre FROM " + clinicaA.esquema() + ".propietario WHERE id = " + id))
         .isEqualTo("Ana");
   }
+
+  @Test
+  void la_funcion_de_una_clinica_no_abre_la_direccion_de_la_otra() throws Exception {
+    long plan = planConFuncion("Visitas " + System.nanoTime(), "visitas_domicilio");
+    ejecuta("UPDATE catalogo.clinica SET plan_id = " + plan + " WHERE id = " + clinicaA.id());
+    String conDireccion =
+        """
+        {"nombre": "Ana", "telefono": "5511111111", "direccion": "Calle 1"}""";
+    String sinDireccion =
+        """
+        {"nombre": "Beto", "telefono": "5522222222"}""";
+
+    como("recepcionista", clinicaA, conCuerpo(post(RUTA), conDireccion))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.data.direccion").value("Calle 1"));
+
+    como("recepcionista", clinicaB, conCuerpo(post(RUTA), conDireccion))
+        .andExpect(status().is(422));
+    assertThat(cuenta(clinicaB)).as("B no guardó nada").isZero();
+
+    String respuesta =
+        como("recepcionista", clinicaB, conCuerpo(post(RUTA), sinDireccion))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.data.direccion").doesNotExist())
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+    long idB = ((Number) JsonPath.read(respuesta, "$.data.id")).longValue();
+    como("recepcionista", clinicaB, conCuerpo(put(RUTA + "/" + idB), conDireccion))
+        .andExpect(status().is(422));
+
+    // Quitar la función a A no cambia nada en B, y B sigue sin poder guardar dirección.
+    ejecuta(
+        "DELETE FROM catalogo.plan_funcion WHERE plan_id = "
+            + plan
+            + " AND funcion = 'visitas_domicilio'");
+    como(
+            "recepcionista",
+            clinicaA,
+            conCuerpo(post(RUTA), conDireccion.replace("5511111111", "5533333333")))
+        .andExpect(status().is(422));
+    como("recepcionista", clinicaB, get(RUTA + "/" + idB))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.direccion").doesNotExist());
+    assertThat(
+            valor("SELECT direccion FROM " + clinicaB.esquema() + ".propietario WHERE id = " + idB))
+        .isNull();
+  }
 }
