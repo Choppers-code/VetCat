@@ -287,7 +287,9 @@ class PagoPlanHttpTest {
         .perform(
             post(RUTA.formatted(clinica))
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"monto\":10}")
+                .content(
+                    """
+                    {"monto":10,"periodoDesde":"2026-12-01","periodoHasta":"2027-01-01"}""")
                 .header("Authorization", "Bearer " + token("veterinario")))
         .andExpect(status().isForbidden());
   }
