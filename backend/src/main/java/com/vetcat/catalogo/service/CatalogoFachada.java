@@ -4,6 +4,7 @@ import com.vetcat.catalogo.entity.UsuarioClinica;
 import com.vetcat.catalogo.repository.ClinicaRepository;
 import com.vetcat.catalogo.repository.UsuarioClinicaRepository;
 import java.time.ZoneId;
+import java.util.Collection;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
@@ -28,6 +29,21 @@ public class CatalogoFachada {
         .findById(clinicaId)
         .filter(clinica -> "ACTIVA".equals(clinica.getEstado()))
         .map(clinica -> ZoneId.of(clinica.getZonaHoraria()));
+  }
+
+  /**
+   * Personas de personal activas: el uso del límite \`usuarios\` (PLA-003). Los roles llegan del
+   * módulo que los define, para que el uso y el límite cuenten lo mismo.
+   */
+  @Transactional(value = "catalogoTransactionManager", readOnly = true)
+  public long contarPersonalActivo(long clinicaId, Collection<String> roles) {
+    return membresias.contarPersonasActivas(clinicaId, roles);
+  }
+
+  /** Veterinarios activos: el uso del límite \`veterinarios\` (PLA-003). */
+  @Transactional(value = "catalogoTransactionManager", readOnly = true)
+  public long contarVeterinariosActivos(long clinicaId) {
+    return membresias.countByClinicaIdAndRolAndEstado(clinicaId, "veterinario", "ACTIVO");
   }
 
   @Transactional(value = "catalogoTransactionManager", readOnly = true)
