@@ -7,6 +7,7 @@ import com.vetcat.mascotas.service.MascotaNoEncontradaException;
 import com.vetcat.mascotas.service.PropietarioInactivoException;
 import com.vetcat.planes.service.FuncionNoDisponibleException;
 import com.vetcat.planes.service.LimiteDePlanException;
+import com.vetcat.planes.service.PagoPlanInvalidoException;
 import com.vetcat.plataforma.service.ClinicaNoEncontradaException;
 import com.vetcat.plataforma.service.PlanNoDisponibleException;
 import com.vetcat.propietarios.service.PropietarioNoEncontradoException;
@@ -97,6 +98,12 @@ public class ApiExceptionHandler {
   @ExceptionHandler(PlanNoDisponibleException.class)
   @ResponseStatus(HttpStatus.UNPROCESSABLE_CONTENT)
   public Sobre<Void> planNoDisponible(PlanNoDisponibleException excepcion) {
+    return Sobre.error(excepcion.getMessage());
+  }
+
+  @ExceptionHandler(PagoPlanInvalidoException.class)
+  @ResponseStatus(HttpStatus.UNPROCESSABLE_CONTENT)
+  public Sobre<Void> pagoInvalido(PagoPlanInvalidoException excepcion) {
     return Sobre.error(excepcion.getMessage());
   }
 

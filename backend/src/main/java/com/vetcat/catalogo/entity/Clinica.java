@@ -84,6 +84,10 @@ public class Clinica {
     this.planId = planId;
   }
 
+  public void setEstado(String estado) {
+    this.estado = estado;
+  }
+
   public Instant getCreadaEn() {
     return creadaEn;
   }
