@@ -61,7 +61,7 @@ public class DisponibilidadService {
         || duracionMinutos < 1
         || duracionMinutos > 1440) {
       throw error(
-          HttpStatus.UNPROCESSABLE_ENTITY,
+          HttpStatus.UNPROCESSABLE_CONTENT,
           "Indica fecha, veterinario, consultorio y duración válidos");
     }
 
@@ -80,7 +80,7 @@ public class DisponibilidadService {
             .findById(consultorioId)
             .orElseThrow(() -> error(HttpStatus.NOT_FOUND, "No se encontró el consultorio"));
     if (!consultorio.isActivo()) {
-      throw error(HttpStatus.UNPROCESSABLE_ENTITY, "El consultorio está dado de baja");
+      throw error(HttpStatus.UNPROCESSABLE_CONTENT, "El consultorio está dado de baja");
     }
 
     List<HorarioConsultorio> efectivos =
