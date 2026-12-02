@@ -9,11 +9,14 @@ import com.vetcat.propietarios.entity.Propietario;
 import com.vetcat.propietarios.repository.PropietarioRepository;
 import com.vetcat.tenancy.TenantAusenteException;
 import com.vetcat.tenancy.TenantContext;
+import java.time.Clock;
 import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Registro, edición y ficha de los propietarios de la clínica activa (PRO-001 y PRO-002). */
+/**
+ * Registro, edición y ficha de los propietarios de la clínica activa (PRO-001, PRO-002 y PRO-004).
+ */
 @Service
 @Transactional("tenantTransactionManager")
 public class PropietarioService {
@@ -22,11 +25,17 @@ public class PropietarioService {
   private final MascotaFachada mascotas;
   private final VerificadorDePlan planes;
 
+  private final Clock reloj;
+
   public PropietarioService(
-      PropietarioRepository propietarios, MascotaFachada mascotas, VerificadorDePlan planes) {
+      PropietarioRepository propietarios,
+      MascotaFachada mascotas,
+      VerificadorDePlan planes,
+      Clock reloj) {
     this.propietarios = propietarios;
     this.mascotas = mascotas;
     this.planes = planes;
+    this.reloj = reloj;
   }
 
   /**
@@ -74,6 +83,26 @@ public class PropietarioService {
     }
     propietario.editar(datos.nombre().strip(), telefono, opcional(datos.correo()), direccion);
     return aFicha(propietarios.saveAndFlush(propietario));
+  }
+
+  /** Baja lógica del propietario y de sus mascotas en una sola transacción (PRO-004). */
+  public PropietarioResponse darDeBaja(long id) {
+    // El candado va antes de leer las mascotas: un alta en curso termina primero y también cae.
+    bloquear(id);
+    mascotas.darDeBajaDe(id);
+    propietarios.cambiarActivo(id, false, reloj.instant());
+    return consultar(id);
+  }
+
+  /** Reactiva solo al propietario: sus mascotas se reactivan una por una. */
+  public PropietarioResponse reactivar(long id) {
+    bloquear(id);
+    propietarios.cambiarActivo(id, true, reloj.instant());
+    return consultar(id);
+  }
+
+  private void bloquear(long id) {
+    propietarios.bloquear(id).orElseThrow(PropietarioNoEncontradoException::new);
   }
 
   private Propietario buscar(long id) {

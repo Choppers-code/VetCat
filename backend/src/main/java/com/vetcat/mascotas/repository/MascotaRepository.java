@@ -1,9 +1,11 @@
 package com.vetcat.mascotas.repository;
 
 import com.vetcat.mascotas.entity.Mascota;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -26,6 +28,15 @@ public interface MascotaRepository extends JpaRepository<Mascota, Long> {
 
   List<Mascota> findByPropietarioIdInAndActivoTrueOrderByNombreAscIdAsc(
       Collection<Long> propietarioIds);
+
+  @Modifying(flushAutomatically = true, clearAutomatically = true)
+  @Query(
+      """
+      UPDATE Mascota m SET m.activo = :activo, m.actualizadoEn = :ahora
+      WHERE m.id = :id AND m.activo <> :activo
+      """)
+  void cambiarActivo(
+      @Param("id") long id, @Param("activo") boolean activo, @Param("ahora") Instant ahora);
 
   /** Nombre que contiene el texto, sin acentos ni mayúsculas y sin comodines. */
   String COINCIDE =

@@ -1,8 +1,10 @@
 package com.vetcat.propietarios.repository;
 
 import com.vetcat.propietarios.entity.Propietario;
+import java.time.Instant;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -59,4 +61,20 @@ public interface PropietarioRepository extends JpaRepository<Propietario, Long> 
       value = "SELECT id FROM propietario WHERE id = :id AND activo FOR SHARE",
       nativeQuery = true)
   Optional<Long> compartirActivo(@Param("id") long id);
+
+  /**
+   * Id del propietario, activo o no, con un candado exclusivo hasta el fin de la transacción:
+   * espera a quien lo retenga con {@link #compartirActivo} y le hace esperar.
+   */
+  @Query(value = "SELECT id FROM propietario WHERE id = :id FOR UPDATE", nativeQuery = true)
+  Optional<Long> bloquear(@Param("id") long id);
+
+  @Modifying(flushAutomatically = true, clearAutomatically = true)
+  @Query(
+      """
+      UPDATE Propietario p SET p.activo = :activo, p.actualizadoEn = :ahora
+      WHERE p.id = :id AND p.activo <> :activo
+      """)
+  void cambiarActivo(
+      @Param("id") long id, @Param("activo") boolean activo, @Param("ahora") Instant ahora);
 }

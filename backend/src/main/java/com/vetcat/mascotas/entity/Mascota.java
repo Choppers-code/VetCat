@@ -47,6 +47,8 @@ public class Mascota {
 
   private String notas;
 
+  /** La baja y la reactivación van por consulta: una edición simultánea no puede deshacerlas. */
+  @Column(updatable = false)
   private boolean activo;
 
   @Column(name = "actualizado_en")
