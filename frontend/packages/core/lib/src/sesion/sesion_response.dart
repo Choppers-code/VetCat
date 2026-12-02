@@ -12,6 +12,10 @@ abstract class SesionResponse with _$SesionResponse {
     required int clinicaId,
     required String nombre,
     required List<String> roles,
+
+    /// Funciones del plan que la clínica puede usar, ya filtradas por sus
+    /// requisitos (PLA-004). Vacía si la sesión no las trae o no hay plan.
+    @Default(<String>[]) List<String> funciones,
   }) = _SesionResponse;
 
   factory SesionResponse.fromJson(Map<String, Object?> json) =>

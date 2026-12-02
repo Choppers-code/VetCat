@@ -37,11 +37,15 @@ SesionResponse sesionDe(
   int id, {
   String token = 'token-clinica',
   List<String> roles = const ['veterinario'],
+  // Por defecto el plan incluye el portal: las pruebas de la vista de cliente
+  // no tienen que repetirlo. Las del plan sin portal lo vacían.
+  List<String> funciones = const ['portal_cliente'],
 }) => SesionResponse(
   token: token,
   clinicaId: id,
   nombre: 'Clínica $id',
   roles: roles,
+  funciones: funciones,
 );
 
 ErrorDeApi errorDeApi(int estado, String mensaje) => ErrorDeApi(

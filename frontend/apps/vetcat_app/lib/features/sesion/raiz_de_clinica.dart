@@ -5,8 +5,10 @@ import 'package:go_router/go_router.dart';
 import '../../navegacion/destinos.dart';
 import '../../navegacion/permisos.dart';
 import '../../navegacion/sin_permiso.dart';
+import '../../navegacion/sin_portal.dart';
 import '../../sesion/pantallas_de_sesion.dart';
 import 'controlador_de_clinica.dart';
+import 'funciones.dart';
 import 'menu_de_sesion.dart';
 import 'pantallas_de_clinica.dart';
 import 'vista.dart';
@@ -71,6 +73,11 @@ class _AreaDeClinicaState extends ConsumerState<AreaDeClinica> {
         ? Rutas.veterinario
         : Rutas.cliente;
     final permitida = puedeVer(widget.estado.sesion.roles, widget.ubicacion);
+    // Sin la función del portal, la vista de cliente no se abre (POR-001).
+    final sinPortal =
+        permitida &&
+        Rutas.pertenece(widget.ubicacion, Rutas.cliente) &&
+        !portalDisponible(ref.watch(funcionesProvider));
     // Una ruta permitida de la otra vista se cambia por el inicio de la actual.
     if (!_situada ||
         (permitida && !Rutas.pertenece(widget.ubicacion, destino))) {
@@ -87,7 +94,11 @@ class _AreaDeClinicaState extends ConsumerState<AreaDeClinica> {
         title: Text(widget.estado.sesion.nombre),
         actions: [MenuDeSesion(estado: widget.estado)],
       ),
-      body: permitida ? widget.vistas : _sinPermiso(destino),
+      body: sinPortal
+          ? const PantallaSinPortal()
+          : permitida
+          ? widget.vistas
+          : _sinPermiso(destino),
     );
   }
 
