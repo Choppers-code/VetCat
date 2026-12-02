@@ -15,7 +15,7 @@ Este archivo materializa el issue #213 y se actualiza en el mismo PR que abra o 
 | POR — Portal del cliente | [`009-portal`](009-portal/spec.md) | 8 | Raul | #208 | **Fusionada** |
 | NOT — Notificaciones | `010-notificaciones` | 8 | Tony | #210 | Pendiente |
 | FAC — Facturación y caja | `011-facturacion` | 9 | Tony | #205 | Pendiente |
-| INV — Inventario | `012-inventario` | 9 | Raul | #207 | Pendiente |
+| INV — Inventario | [`012-inventario`](012-inventario/spec.md) | 9 | Raul | #207 | **Fusionada** |
 | REP — Reportes | `013-reportes` | 9 | Raul | #209 | Pendiente |
 | CON — Configuración y personal | `004-configuracion` | 3 | Raul | #211 | **Deuda**: el código ya existe |
 | PLA — Planes | [`002-planes`](002-planes/spec.md) | 3 | Anton | #212 | **Fusionada** |
