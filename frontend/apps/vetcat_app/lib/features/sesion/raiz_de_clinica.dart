@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../navegacion/destinos.dart';
+import '../../navegacion/permisos.dart';
+import '../../navegacion/sin_permiso.dart';
 import '../../sesion/pantallas_de_sesion.dart';
 import 'controlador_de_clinica.dart';
 import 'menu_de_sesion.dart';
@@ -42,7 +44,8 @@ class RaizDeClinica extends ConsumerWidget {
 
 /// Marco de la clínica activa. Antes de mostrar nada lleva el router al inicio
 /// de la vista actual, para que no aparezca una ruta de otra clínica, de otra
-/// sesión o de la otra vista.
+/// sesión o de la otra vista. Después, una ruta que los roles no permiten
+/// muestra «No tienes permiso» (#148).
 class AreaDeClinica extends ConsumerStatefulWidget {
   const AreaDeClinica({
     required this.estado,
@@ -67,7 +70,10 @@ class _AreaDeClinicaState extends ConsumerState<AreaDeClinica> {
     final destino = ref.watch(vistaProvider) == Vista.profesional
         ? Rutas.veterinario
         : Rutas.cliente;
-    if (!_situada || !Rutas.pertenece(widget.ubicacion, destino)) {
+    final permitida = puedeVer(widget.estado.sesion.roles, widget.ubicacion);
+    // Una ruta permitida de la otra vista se cambia por el inicio de la actual.
+    if (!_situada ||
+        (permitida && !Rutas.pertenece(widget.ubicacion, destino))) {
       // No se puede navegar mientras se construye.
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
@@ -81,7 +87,21 @@ class _AreaDeClinicaState extends ConsumerState<AreaDeClinica> {
         title: Text(widget.estado.sesion.nombre),
         actions: [MenuDeSesion(estado: widget.estado)],
       ),
-      body: widget.vistas,
+      body: permitida ? widget.vistas : _sinPermiso(destino),
     );
   }
+
+  /// Sin las vistas montadas, «atrás» no puede quedar en manos de go_router:
+  /// cierra el menú si está abierto y, si no, vuelve al inicio.
+  Widget _sinPermiso(String destino) => BackButtonListener(
+    onBackButtonPressed: () async {
+      if (ModalRoute.of(context)?.isCurrent ?? true) {
+        context.go(destino);
+      } else {
+        Navigator.of(context).pop();
+      }
+      return true;
+    },
+    child: PantallaSinPermiso(alVolver: () => context.go(destino)),
+  );
 }

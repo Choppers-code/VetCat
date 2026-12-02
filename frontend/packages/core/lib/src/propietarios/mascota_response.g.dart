@@ -14,6 +14,12 @@ _MascotaResponse _$MascotaResponseFromJson(Map<String, dynamic> json) =>
       especie: $enumDecode(_$EspecieEnumMap, json['especie']),
       activo: json['activo'] as bool,
       raza: json['raza'] as String?,
+      sexo: $enumDecodeNullable(_$SexoEnumMap, json['sexo']),
+      fechaNacimiento: json['fechaNacimiento'] == null
+          ? null
+          : DateTime.parse(json['fechaNacimiento'] as String),
+      pesoKg: json['pesoKg'] as num?,
+      notas: json['notas'] as String?,
     );
 
 Map<String, dynamic> _$MascotaResponseToJson(_MascotaResponse instance) =>
@@ -24,6 +30,10 @@ Map<String, dynamic> _$MascotaResponseToJson(_MascotaResponse instance) =>
       'especie': _$EspecieEnumMap[instance.especie]!,
       'activo': instance.activo,
       'raza': instance.raza,
+      'sexo': _$SexoEnumMap[instance.sexo],
+      'fechaNacimiento': instance.fechaNacimiento?.toIso8601String(),
+      'pesoKg': instance.pesoKg,
+      'notas': instance.notas,
     };
 
 const _$EspecieEnumMap = {
@@ -33,4 +43,10 @@ const _$EspecieEnumMap = {
   Especie.roedor: 'ROEDOR',
   Especie.reptil: 'REPTIL',
   Especie.otra: 'OTRA',
+};
+
+const _$SexoEnumMap = {
+  Sexo.macho: 'MACHO',
+  Sexo.hembra: 'HEMBRA',
+  Sexo.desconocido: 'DESCONOCIDO',
 };

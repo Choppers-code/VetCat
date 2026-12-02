@@ -7,4 +7,24 @@ public record AltaClinicaRequest(
     String telefonoContacto,
     String zonaHoraria,
     String nombreAdministrador,
-    String correoAdministrador) {}
+    String correoAdministrador,
+    Long planId) {
+
+  /** Compatibilidad con las altas anteriores al plan obligatorio (PLA-002). */
+  public AltaClinicaRequest(
+      String nombre,
+      String correoContacto,
+      String telefonoContacto,
+      String zonaHoraria,
+      String nombreAdministrador,
+      String correoAdministrador) {
+    this(
+        nombre,
+        correoContacto,
+        telefonoContacto,
+        zonaHoraria,
+        nombreAdministrador,
+        correoAdministrador,
+        null);
+  }
+}

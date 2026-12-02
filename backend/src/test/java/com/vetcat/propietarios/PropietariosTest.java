@@ -1,6 +1,7 @@
 package com.vetcat.propietarios;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -633,5 +634,122 @@ class PropietariosTest {
     como("recepcionista", clinicaA, conCuerpo(post(RUTA), larga))
         .andExpect(status().is(422))
         .andExpect(jsonPath("$.message").value("La dirección admite hasta 300 caracteres"));
+  }
+
+  /**
+   * PLA-004 (#157): los tres roles del personal pueden registrar y editar propietarios, pero con un
+   * plan que no incluye {@code visitas_domicilio} ninguno puede guardar la dirección. Al añadir la
+   * función al mismo plan, el mismo rol sí puede, en la petición siguiente: lo que decide es el
+   * plan, no el rol.
+   */
+  @ParameterizedTest
+  @ValueSource(strings = {"clinica_admin", "recepcionista", "veterinario"})
+  void la_direccion_la_decide_el_plan_aunque_el_rol_pueda_registrar(String rol) throws Exception {
+    String nombrePlan = "Sin visitas " + System.nanoTime();
+    long plan = planConFuncion(nombrePlan, "ventas");
+    ejecuta("UPDATE catalogo.clinica SET plan_id = " + plan + " WHERE id = " + clinicaA.id());
+    String conDireccion =
+        """
+        {"nombre": "Ana María", "telefono": "5511111111", "direccion": "Calle 1"}""";
+
+    como(rol, clinicaA, conCuerpo(post(RUTA), conDireccion))
+        .andExpect(status().is(422))
+        .andExpect(jsonPath("$.success").value(false))
+        .andExpect(jsonPath("$.data").doesNotExist())
+        .andExpect(jsonPath("$.message", containsString("visitas_domicilio")))
+        .andExpect(jsonPath("$.message", containsString(nombrePlan)));
+    assertThat(cuenta(clinicaA)).isZero();
+
+    long id = registra(clinicaA, "Ana", "5511111111");
+    como(rol, clinicaA, conCuerpo(put(RUTA + "/" + id), conDireccion))
+        .andExpect(status().is(422))
+        .andExpect(jsonPath("$.success").value(false));
+    assertThat(valor("SELECT nombre FROM " + clinicaA.esquema() + ".propietario WHERE id = " + id))
+        .isEqualTo("Ana");
+    assertThat(
+            valor("SELECT direccion FROM " + clinicaA.esquema() + ".propietario WHERE id = " + id))
+        .isNull();
+
+    ejecuta(
+        "INSERT INTO catalogo.plan_funcion (plan_id, funcion) VALUES ("
+            + plan
+            + ", 'visitas_domicilio')");
+    como(rol, clinicaA, conCuerpo(put(RUTA + "/" + id), conDireccion))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.direccion").value("Calle 1"));
+  }
+
+  /**
+   * El rol se comprueba antes que el plan (#157): un rol que no puede registrar propietarios recibe
+   * 403 aunque el plan tampoco incluya la función, y no 422, que le diría qué funciones faltan.
+   */
+  @ParameterizedTest
+  @ValueSource(strings = {"cliente", "super_admin"})
+  void un_rol_sin_permiso_recibe_403_y_no_el_422_del_plan(String rol) throws Exception {
+    long plan = planConFuncion("Sin visitas " + System.nanoTime(), "ventas");
+    ejecuta("UPDATE catalogo.clinica SET plan_id = " + plan + " WHERE id = " + clinicaA.id());
+    long id = registra(clinicaA, "Ana", "5511111111");
+    String conDireccion =
+        """
+        {"nombre": "Ana María", "telefono": "5511111111", "direccion": "Calle 1"}""";
+
+    como(rol, clinicaA, conCuerpo(post(RUTA), conDireccion))
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.success").value(false));
+    como(rol, clinicaA, conCuerpo(put(RUTA + "/" + id), conDireccion))
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.success").value(false));
+
+    assertThat(cuenta(clinicaA)).isEqualTo(1);
+    assertThat(valor("SELECT nombre FROM " + clinicaA.esquema() + ".propietario WHERE id = " + id))
+        .isEqualTo("Ana");
+  }
+
+  @Test
+  void la_funcion_de_una_clinica_no_abre_la_direccion_de_la_otra() throws Exception {
+    long plan = planConFuncion("Visitas " + System.nanoTime(), "visitas_domicilio");
+    ejecuta("UPDATE catalogo.clinica SET plan_id = " + plan + " WHERE id = " + clinicaA.id());
+    String conDireccion =
+        """
+        {"nombre": "Ana", "telefono": "5511111111", "direccion": "Calle 1"}""";
+    String sinDireccion =
+        """
+        {"nombre": "Beto", "telefono": "5522222222"}""";
+
+    como("recepcionista", clinicaA, conCuerpo(post(RUTA), conDireccion))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.data.direccion").value("Calle 1"));
+
+    como("recepcionista", clinicaB, conCuerpo(post(RUTA), conDireccion))
+        .andExpect(status().is(422));
+    assertThat(cuenta(clinicaB)).as("B no guardó nada").isZero();
+
+    String respuesta =
+        como("recepcionista", clinicaB, conCuerpo(post(RUTA), sinDireccion))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.data.direccion").doesNotExist())
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+    long idB = ((Number) JsonPath.read(respuesta, "$.data.id")).longValue();
+    como("recepcionista", clinicaB, conCuerpo(put(RUTA + "/" + idB), conDireccion))
+        .andExpect(status().is(422));
+
+    // Quitar la función a A no cambia nada en B, y B sigue sin poder guardar dirección.
+    ejecuta(
+        "DELETE FROM catalogo.plan_funcion WHERE plan_id = "
+            + plan
+            + " AND funcion = 'visitas_domicilio'");
+    como(
+            "recepcionista",
+            clinicaA,
+            conCuerpo(post(RUTA), conDireccion.replace("5511111111", "5533333333")))
+        .andExpect(status().is(422));
+    como("recepcionista", clinicaB, get(RUTA + "/" + idB))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.direccion").doesNotExist());
+    assertThat(
+            valor("SELECT direccion FROM " + clinicaB.esquema() + ".propietario WHERE id = " + idB))
+        .isNull();
   }
 }
