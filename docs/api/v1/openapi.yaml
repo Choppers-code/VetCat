@@ -801,6 +801,39 @@ paths:
           $ref: '#/components/responses/NoEncontrado'
         '422':
           $ref: '#/components/responses/EntradaInvalida'
+  /plataforma/clinicas/{clinicaId}/pagos:
+    post:
+      summary: Registrar un pago del plan y extender la vigencia.
+      description: >-
+        Solo super_admin (PLA-006). Si el pago llega antes del vencimiento, el
+        periodo se suma al anterior; un pago sobre una clínica suspendida la
+        reactiva.
+      operationId: registrarPagoPlan
+      parameters:
+        - name: clinicaId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PagoPlanRequest'
+      responses:
+        '201':
+          $ref: '#/components/responses/PagoPlanFicha'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+        '404':
+          $ref: '#/components/responses/NoEncontrado'
+        '422':
+          $ref: '#/components/responses/EntradaInvalida'
+
 
 components:
   securitySchemes:
@@ -1296,6 +1329,40 @@ components:
           type: object
           additionalProperties:
             type: integer
+    PagoPlanRequest:
+      type: object
+      required: [monto, periodoDesde, periodoHasta]
+      properties:
+        monto:
+          type: number
+          minimum: 0
+        periodoDesde:
+          type: string
+          format: date
+        periodoHasta:
+          type: string
+          format: date
+    PagoPlanResponse:
+      type: object
+      properties:
+        clinicaId:
+          type: integer
+          format: int64
+        monto:
+          type: number
+        periodoDesde:
+          type: string
+          format: date
+        periodoHasta:
+          type: string
+          format: date
+        vigenteHasta:
+          type: string
+          format: date
+        reactivada:
+          type: boolean
+
+  responses:
 
   responses:
     PropietarioFicha:
@@ -1535,6 +1602,17 @@ components:
                 properties:
                   data:
                     $ref: '#/components/schemas/PlanResponse'
+    PagoPlanFicha:
+      description: Pago registrado y vigencia resultante.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Respuesta'
+              - type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PagoPlanResponse'
     EntradaInvalida:
       description: La entrada no supera la validación.
       content:
