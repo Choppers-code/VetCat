@@ -20,7 +20,9 @@ import jakarta.persistence.PersistenceException;
 import java.sql.SQLException;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -142,16 +144,35 @@ public class CitasService {
   }
 
   private void validarHorario(Long consultorioId, Instant inicio, Instant fin, ZoneId zona) {
-    var inicioLocal = inicio.atZone(zona);
-    var finLocal = fin.atZone(zona);
+    ZonedDateTime inicioLocal = inicio.atZone(zona);
+    ZonedDateTime finLocal = fin.atZone(zona);
+    LocalDate fecha = inicioLocal.toLocalDate();
+    List<HorarioConsultorio> activos =
+        horarios.findByConsultorioIdOrderById(consultorioId).stream()
+            .filter(HorarioConsultorio::isActivo)
+            .toList();
+    List<HorarioConsultorio> excepciones =
+        activos.stream().filter(horario -> fecha.equals(horario.getFechaExcepcion())).toList();
     List<HorarioConsultorio> efectivos =
-        HorarioAgenda.efectivos(
-            horarios.findByConsultorioIdOrderById(consultorioId), inicioLocal.toLocalDate());
+        excepciones.isEmpty()
+            ? activos.stream()
+                .filter(horario -> horario.getDiaSemana() != null)
+                .filter(horario -> horario.getDiaSemana() == fecha.getDayOfWeek().getValue())
+                .toList()
+            : excepciones;
 
-    if (HorarioAgenda.cerrado(efectivos)) {
+    if (efectivos.stream().anyMatch(HorarioConsultorio::isEsCierre)) {
       throw error(HttpStatus.UNPROCESSABLE_CONTENT, "El consultorio está cerrado en esa fecha");
     }
-    if (!HorarioAgenda.contiene(efectivos, inicioLocal, finLocal)) {
+    boolean dentro =
+        inicioLocal.toLocalDate().equals(finLocal.toLocalDate())
+            && efectivos.stream()
+                .anyMatch(
+                    horario ->
+                        !horario.isEsCierre()
+                            && !inicioLocal.toLocalTime().isBefore(horario.getInicio())
+                            && !finLocal.toLocalTime().isAfter(horario.getFin()));
+    if (!dentro) {
       throw error(
           HttpStatus.UNPROCESSABLE_CONTENT,
           "La cita está fuera del horario efectivo del consultorio");

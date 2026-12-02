@@ -823,7 +823,7 @@ class EsquemaAgendaTest {
   }
 
   @Test
-  void lectura_de_bloqueos_y_disponibilidad_respeta_roles_y_tenant() throws Exception {
+  void lectura_de_bloqueos_respeta_roles_y_tenant() throws Exception {
     EscenarioCita escenario = escenarioCita();
     String tokenAdmin = tokenAdmin();
     String tokenRecepcion = tokens.emitir("recepcion", clinicaId, List.of("recepcionista"));
@@ -923,87 +923,6 @@ class EsquemaAgendaTest {
     assertThat(texto("SELECT count(*) FROM " + esquema + ".bloqueo_agenda WHERE activo"))
         .isEqualTo("1");
     assertThat(texto("SELECT count(*) FROM " + otroEsquema + ".bloqueo_agenda")).isEqualTo("0");
-
-    mockMvc
-        .perform(
-            get("/api/v1/disponibilidad")
-                .param("fecha", escenario.fecha().toString())
-                .param("veterinarioId", Long.toString(veterinarioId))
-                .param("consultorioId", Long.toString(escenario.consultorioId()))
-                .param("duracionMinutos", "30")
-                .header("Authorization", "Bearer " + tokenRecepcion))
-        .andExpect(status().isOk());
-    mockMvc
-        .perform(
-            get("/api/v1/disponibilidad")
-                .param("fecha", escenario.fecha().toString())
-                .param("veterinarioId", Long.toString(veterinarioId))
-                .param("consultorioId", Long.toString(escenario.consultorioId()))
-                .param("duracionMinutos", "0")
-                .header("Authorization", "Bearer " + tokenRecepcion))
-        .andExpect(status().isUnprocessableEntity())
-        .andExpect(jsonPath("$.success").value(false));
-  }
-
-  @Test
-  void disponibilidad_excluye_citas_bloqueos_de_veterinario_y_consultorio() throws Exception {
-    EscenarioCita escenario = escenarioCita();
-    String token = tokenAdmin();
-    mockMvc
-        .perform(
-            post("/api/v1/bloqueos")
-                .header("Authorization", "Bearer " + token)
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(
-                    solicitudBloqueo(
-                        veterinarioId,
-                        null,
-                        escenario.inicio(10, 0),
-                        escenario.inicio(10, 30),
-                        "Capacitación")))
-        .andExpect(status().isCreated());
-    mockMvc
-        .perform(
-            post("/api/v1/bloqueos")
-                .header("Authorization", "Bearer " + token)
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(
-                    solicitudBloqueo(
-                        null,
-                        escenario.consultorioId(),
-                        escenario.inicio(11, 0),
-                        escenario.inicio(11, 30),
-                        "Mantenimiento")))
-        .andExpect(status().isCreated());
-    mockMvc
-        .perform(
-            post("/api/v1/citas")
-                .header("Authorization", "Bearer " + token)
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(
-                    solicitudCita(
-                        1, veterinarioId, escenario.consultorioId(), escenario.inicio(12, 0))))
-        .andExpect(status().isCreated());
-
-    String respuesta =
-        mockMvc
-            .perform(
-                get("/api/v1/disponibilidad")
-                    .param("fecha", escenario.fecha().toString())
-                    .param("veterinarioId", Long.toString(veterinarioId))
-                    .param("consultorioId", Long.toString(escenario.consultorioId()))
-                    .param("duracionMinutos", "30")
-                    .header("Authorization", "Bearer " + token))
-            .andExpect(status().isOk())
-            .andExpect(jsonPath("$.success").value(true))
-            .andReturn()
-            .getResponse()
-            .getContentAsString();
-    List<String> inicios = JsonPath.read(respuesta, "$.data[*].inicio");
-    assertThat(inicios).hasSize(13);
-    assertThat(inicios).noneMatch(inicio -> inicio.contains("T10:00"));
-    assertThat(inicios).noneMatch(inicio -> inicio.contains("T11:00"));
-    assertThat(inicios).noneMatch(inicio -> inicio.contains("T12:00"));
   }
 
   @Test

@@ -559,56 +559,6 @@ paths:
         '422':
           $ref: '#/components/responses/EntradaInvalida'
 
-  /disponibilidad:
-    get:
-      summary: Consultar franjas disponibles (AGE-013).
-      description: >-
-        Roles: clinica_admin, recepcionista y veterinario. Usa el horario activo
-        del consultorio en la zona horaria de la clínica y excluye las citas no
-        canceladas y los bloqueos activos del veterinario o consultorio. Devuelve
-        franjas consecutivas de duracionMinutos, empezando en la apertura del
-        horario; una reserva posterior puede cambiar el resultado.
-      operationId: consultarDisponibilidad
-      parameters:
-        - name: fecha
-          in: query
-          required: true
-          schema:
-            type: string
-            format: date
-        - name: veterinarioId
-          in: query
-          required: true
-          schema:
-            type: integer
-            format: int64
-            minimum: 1
-        - name: consultorioId
-          in: query
-          required: true
-          schema:
-            type: integer
-            format: int64
-            minimum: 1
-        - name: duracionMinutos
-          in: query
-          required: true
-          schema:
-            type: integer
-            minimum: 1
-            maximum: 1440
-      responses:
-        '200':
-          $ref: '#/components/responses/FranjasDisponibles'
-        '401':
-          $ref: '#/components/responses/NoAutenticado'
-        '403':
-          $ref: '#/components/responses/Prohibido'
-        '404':
-          $ref: '#/components/responses/NoEncontrado'
-        '422':
-          $ref: '#/components/responses/EntradaInvalida'
-
   /busqueda:
     get:
       summary: Buscar propietarios y mascotas sin acentos ni mayúsculas (PRO-009).
@@ -1003,20 +953,6 @@ components:
         motivo: {type: string}
         activo: {type: boolean}
 
-    FranjaDisponibleResponse:
-      type: object
-      required: [inicio, fin]
-      properties:
-        inicio:
-          type: string
-          format: date-time
-          description: Inicio de la franja en la zona horaria de la clínica.
-        fin:
-          type: string
-          format: date-time
-          description: Fin exclusivo de la franja en la zona horaria de la clínica.
-
-
   responses:
     PropietarioFicha:
       description: Ficha del propietario.
@@ -1154,19 +1090,6 @@ components:
                 properties:
                   data:
                     $ref: '#/components/schemas/BloqueoResponse'
-    FranjasDisponibles:
-      description: Franjas disponibles de la duración solicitada.
-      content:
-        application/json:
-          schema:
-            allOf:
-              - $ref: '#/components/schemas/Respuesta'
-              - type: object
-                properties:
-                  data:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/FranjaDisponibleResponse'
     NoEncontrado:
       description: No existe en la clínica del token (también si es de otra clínica).
       content:

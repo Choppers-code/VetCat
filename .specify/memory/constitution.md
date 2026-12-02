@@ -25,7 +25,7 @@ Las pruebas usan JUnit 6 y Testcontainers 2 contra PostgreSQL real, una clase po
 El due├▒o del m├│dulo escribe el contrato OpenAPI antes de la pantalla. La API vive en `/api/v1/...` con un sobre uniforme `{"success": bool, "message": str, "data": ...}` tanto en ├®xito como en error. Un contrato publicado no se rompe: los clientes m├│viles instalados no se actualizan al instante.
 
 ### VI. Cambios peque├▒os y trazables
-Sin issue no hay rama, sin rama no hay PR. Un PR atiende un solo issue y no supera 800 l├¡neas efectivas (a├▒adidas m├ís borradas). Si pasa de ah├¡, se parte. Una decisi├│n de arquitectura nueva se registra en un ADR antes de implementarse.
+Sin issue no hay rama, sin rama no hay PR. Un PR atiende un solo issue y no supera 400 l├¡neas efectivas (a├▒adidas m├ís borradas). Si pasa de ah├¡, se parte. Una decisi├│n de arquitectura nueva se registra en un ADR antes de implementarse.
 
 ### VII. Nada nuevo sin decidirlo
 No se a├▒ade una librer├¡a, un patr├│n ni un esquema de nombres que los documentos de `docs/` no contemplen. Si hace falta, se abre un issue para arquitectura; no se decide dentro de un PR de funcionalidad.
