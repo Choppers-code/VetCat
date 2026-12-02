@@ -14,6 +14,7 @@ import com.vetcat.configuracion.service.MiembroNoEncontradoException;
 import com.vetcat.configuracion.service.PersonalClinicaService;
 import com.vetcat.configuracion.service.PersonalInvalidoException;
 import com.vetcat.configuracion.service.UltimoAdministradorException;
+import com.vetcat.planes.service.LimiteDePlanException;
 import com.vetcat.sesion.SinAccesoALaClinicaException;
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -31,6 +32,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.junit.jupiter.Container;
@@ -76,9 +78,24 @@ class PersonalClinicaTest {
   @Autowired PersonalClinicaService personal;
   @Autowired ClinicaRepository clinicas;
   @Autowired UsuarioClinicaRepository membresias;
+  @Autowired JdbcTemplate jdbc;
 
   private long nuevaClinica() {
     return clinicas.save(new Clinica("Clínica", "UTC")).getId();
+  }
+
+  private void planConLimite(long clinica, String recurso, int maximo) {
+    Long plan =
+        jdbc.queryForObject(
+            "INSERT INTO catalogo.plan (nombre) VALUES (?) RETURNING id",
+            Long.class,
+            "Plan " + System.nanoTime());
+    jdbc.update(
+        "INSERT INTO catalogo.plan_limite (plan_id, recurso, maximo) VALUES (?, ?, ?)",
+        plan,
+        recurso,
+        maximo);
+    jdbc.update("UPDATE catalogo.clinica SET plan_id = ? WHERE id = ?", plan, clinica);
   }
 
   private static final Set<String> ADMIN = Set.of("clinica_admin");
@@ -307,5 +324,64 @@ class PersonalClinicaTest {
     assertThat(exitos).isEqualTo(1);
     assertThat(membresias.countByClinicaIdAndRolAndEstado(clinica, "clinica_admin", "ACTIVO"))
         .isEqualTo(1);
+  }
+
+  @Test
+  void el_limite_de_usuarios_bloquea_la_siguiente_alta() {
+    long clinica = nuevaClinica();
+    planConLimite(clinica, "usuarios", 2);
+
+    personal.agregar(clinica, ACTOR, UUID.randomUUID(), ADMIN);
+    personal.agregar(clinica, ACTOR, UUID.randomUUID(), ADMIN);
+
+    assertThatThrownBy(() -> personal.agregar(clinica, ACTOR, UUID.randomUUID(), ADMIN))
+        .isInstanceOf(LimiteDePlanException.class)
+        .hasMessageContaining("2 usuarios");
+    assertThat(personal.listar(clinica)).hasSize(2);
+  }
+
+  @Test
+  void reactivar_no_supera_el_limite_de_veterinarios() {
+    long clinica = nuevaClinica();
+    planConLimite(clinica, "veterinarios", 1);
+    UUID a = UUID.randomUUID();
+    UUID b = UUID.randomUUID();
+    personal.agregar(clinica, ACTOR, a, Set.of("veterinario"));
+    personal.desactivar(clinica, a);
+    personal.agregar(clinica, ACTOR, b, Set.of("veterinario"));
+
+    assertThatThrownBy(() -> personal.reactivar(clinica, a))
+        .isInstanceOf(LimiteDePlanException.class)
+        .hasMessageContaining("1 veterinarios");
+  }
+
+  @Test
+  void reactivar_no_supera_el_limite_de_usuarios() {
+    long clinica = nuevaClinica();
+    planConLimite(clinica, "usuarios", 1);
+    UUID a = UUID.randomUUID();
+    UUID b = UUID.randomUUID();
+    Set<String> recepcion = Set.of("recepcionista");
+    personal.agregar(clinica, ACTOR, a, recepcion);
+    personal.desactivar(clinica, a);
+    personal.agregar(clinica, ACTOR, b, recepcion);
+
+    assertThatThrownBy(() -> personal.reactivar(clinica, a))
+        .isInstanceOf(LimiteDePlanException.class)
+        .hasMessageContaining("1 usuarios");
+  }
+
+  @Test
+  void el_limite_de_veterinarios_bloquea_el_segundo() {
+    long clinica = nuevaClinica();
+    planConLimite(clinica, "veterinarios", 1);
+    Set<String> veterinario = Set.of("veterinario");
+
+    personal.agregar(clinica, ACTOR, UUID.randomUUID(), veterinario);
+
+    assertThatThrownBy(() -> personal.agregar(clinica, ACTOR, UUID.randomUUID(), veterinario))
+        .isInstanceOf(LimiteDePlanException.class)
+        .hasMessageContaining("1 veterinarios");
+    assertThat(personal.listar(clinica)).hasSize(1);
   }
 }

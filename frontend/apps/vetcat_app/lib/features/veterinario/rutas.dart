@@ -1,6 +1,7 @@
 import 'package:go_router/go_router.dart';
 
 import '../../navegacion/destinos.dart';
+import '../mascotas/ficha_de_mascota.dart';
 import 'inicio.dart';
 
 /// Árbol de la vista de veterinario (y del resto del personal). Los destinos de
@@ -11,6 +12,15 @@ final rutasDeVeterinario = ShellRoute(
     GoRoute(
       path: Rutas.veterinario,
       builder: (context, state) => const InicioDeVeterinario(),
+      routes: [
+        GoRoute(
+          path: 'mascotas/:id',
+          // Un id que no es número no existe: el backend responde 404.
+          builder: (context, state) => FichaDeMascota(
+            id: int.tryParse(state.pathParameters['id']!) ?? 0,
+          ),
+        ),
+      ],
     ),
   ],
 );
