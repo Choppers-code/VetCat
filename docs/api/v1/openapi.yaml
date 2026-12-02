@@ -76,7 +76,11 @@ paths:
       description: >-
         Roles: clinica_admin, recepcionista, veterinario. Devuelve 409 si el
         teléfono nuevo ya es de otro propietario y la petición no trae
-        confirmarDuplicado.
+        confirmarDuplicado. Sobre direccion: si se omite o viene null, se
+        conserva la guardada; si trae texto, solo se acepta con
+        visitas_domicilio (422 en caso contrario); si viene vacía, se borra.
+        Sin la función, la respuesta no incluye la dirección, pero el dato
+        guardado se conserva y vuelve a verse si el plan la recupera.
       operationId: editarPropietario
       requestBody:
         required: true
@@ -587,6 +591,39 @@ paths:
         '403':
           $ref: '#/components/responses/Prohibido'
 
+
+  /plataforma/clinicas/{clinicaId}/plan:
+    put:
+      summary: Asignar o cambiar el plan de una clínica.
+      description: >-
+        Solo super_admin. El plan debe existir y estar activo; la acción queda
+        en la auditoría de plataforma con plan anterior y nuevo (PLA-002).
+      operationId: asignarPlan
+      parameters:
+        - name: clinicaId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AsignarPlanRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/PlanAsignado'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+        '404':
+          $ref: '#/components/responses/NoEncontrado'
+        '422':
+          $ref: '#/components/responses/EntradaInvalida'
+
 components:
   securitySchemes:
     bearerAuth:
@@ -969,6 +1006,27 @@ components:
           additionalProperties:
             type: integer
 
+    AsignarPlanRequest:
+      type: object
+      required: [planId]
+      properties:
+        planId:
+          type: integer
+          format: int64
+    PlanAsignadoResponse:
+      type: object
+      properties:
+        clinicaId:
+          type: integer
+          format: int64
+        clinicaNombre:
+          type: string
+        planId:
+          type: integer
+          format: int64
+        planNombre:
+          type: string
+
   responses:
     PropietarioFicha:
       description: Ficha del propietario.
@@ -1155,6 +1213,17 @@ components:
                     type: array
                     items:
                       $ref: '#/components/schemas/PlanResponse'
+    PlanAsignado:
+      description: Plan asignado y auditado.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Respuesta'
+              - type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PlanAsignadoResponse'
     EntradaInvalida:
       description: La entrada no supera la validación.
       content:

@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:vetcat_core/vetcat_core.dart';
+import 'package:vetcat_ui/vetcat_ui.dart';
 
+import '../../navegacion/destinos.dart';
 import 'estado_de_propietarios.dart';
 import 'formulario_de_propietario.dart';
 
@@ -66,18 +69,18 @@ class _Lista extends ConsumerWidget {
           Expanded(
             child: resultados.when(
               loading: () => const Center(child: CircularProgressIndicator()),
-              error: (e, _) => _Mensaje(
+              error: (e, _) => VetcatMensaje(
                 textoDeError(e),
                 alReintentar: () => ref.invalidate(resultadosProvider),
               ),
               data: (pagina) {
                 if (pagina == null) {
-                  return const _Mensaje(
+                  return const VetcatMensaje(
                     'Escribe al menos $minimoDeLetras letras y busca.',
                   );
                 }
                 if (pagina.contenido.isEmpty) {
-                  return const _Mensaje('Sin resultados.');
+                  return const VetcatMensaje('Sin resultados.');
                 }
                 return ListView(
                   children: [
@@ -117,7 +120,7 @@ class _Ficha extends ConsumerWidget {
         .watch(fichaProvider(id))
         .when(
           loading: () => const Center(child: CircularProgressIndicator()),
-          error: (e, _) => _Mensaje(
+          error: (e, _) => VetcatMensaje(
             textoDeError(e),
             alReintentar: () => ref.invalidate(fichaProvider(id)),
           ),
@@ -140,6 +143,7 @@ class _Ficha extends ConsumerWidget {
                   ListTile(
                     title: Text(m.nombre),
                     subtitle: Text([m.especie.etiqueta, ?m.raza].join(' · ')),
+                    onTap: () => context.go(Rutas.mascota(m.id)),
                   ),
               ],
             ),
@@ -153,31 +157,4 @@ class _Ficha extends ConsumerWidget {
           ),
         );
   }
-}
-
-class _Mensaje extends StatelessWidget {
-  const _Mensaje(this.texto, {this.alReintentar});
-
-  final String texto;
-  final VoidCallback? alReintentar;
-
-  @override
-  Widget build(BuildContext context) => Center(
-    child: Padding(
-      padding: const EdgeInsets.all(24),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(texto, textAlign: TextAlign.center),
-          if (alReintentar != null) ...[
-            const SizedBox(height: 12),
-            OutlinedButton(
-              onPressed: alReintentar,
-              child: const Text('Reintentar'),
-            ),
-          ],
-        ],
-      ),
-    ),
-  );
 }

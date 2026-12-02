@@ -14,8 +14,13 @@ final vistaProvider = NotifierProvider.autoDispose<VistaActiva, Vista>(
 class VistaActiva extends Notifier<Vista> {
   @override
   Vista build() {
-    // Al cambiar de clínica se vuelve a calcular la vista inicial.
+    // Al cambiar de clínica o de roles se vuelve a calcular la vista inicial.
     ref.watch(clinicaIdProvider);
+    ref.watch(
+      clinicaProvider.select(
+        (e) => e is EnClinica ? ([...e.sesion.roles]..sort()).join(' ') : null,
+      ),
+    );
     final estado = ref.read(clinicaProvider);
     final roles = estado is EnClinica ? estado.sesion.roles : const <String>[];
     return roles.any(ClinicaDelUsuario.rolesDePersonal.contains)

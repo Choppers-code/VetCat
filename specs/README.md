@@ -10,7 +10,7 @@ Este archivo materializa el issue #213 y se actualiza en el mismo PR que abra o 
 |---|---|---|---|---|---|
 | PRO — Propietarios y mascotas | [`005-propietarios-mascotas`](005-propietarios-mascotas/spec.md) | 4 | Raul | #115 | **Fusionada** |
 | AGE — Agenda | [`006-agenda`](006-agenda/spec.md) | 5 | Tony | #203 | **Fusionada** |
-| EXP — Expediente | `007-expediente` | 6 | Raul | #204 | Pendiente |
+| EXP — Expediente | [`007-expediente`](007-expediente/spec.md) | 6 | Raul | #204 | **Fusionada** |
 | VAC — Vacunas | `008-vacunas` | 7 | Tony | #206 | Pendiente |
 | POR — Portal del cliente | [`009-portal`](009-portal/spec.md) | 8 | Raul | #208 | **Fusionada** |
 | NOT — Notificaciones | `010-notificaciones` | 8 | Tony | #210 | Pendiente |

@@ -34,6 +34,9 @@ public class Clinica {
 
   private String estado;
 
+  @Column(name = "plan_id")
+  private Long planId;
+
   @Column(name = "creada_en", insertable = false, updatable = false)
   private Instant creadaEn;
 
@@ -71,6 +74,14 @@ public class Clinica {
 
   public String getEstado() {
     return estado;
+  }
+
+  public Long getPlanId() {
+    return planId;
+  }
+
+  public void setPlanId(Long planId) {
+    this.planId = planId;
   }
 
   public Instant getCreadaEn() {
