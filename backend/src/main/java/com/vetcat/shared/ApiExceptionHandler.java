@@ -7,6 +7,8 @@ import com.vetcat.mascotas.service.MascotaNoEncontradaException;
 import com.vetcat.mascotas.service.PropietarioInactivoException;
 import com.vetcat.planes.service.FuncionNoDisponibleException;
 import com.vetcat.planes.service.LimiteDePlanException;
+import com.vetcat.planes.service.PlanInvalidoException;
+import com.vetcat.planes.service.PlanNombreDuplicadoException;
 import com.vetcat.plataforma.service.ClinicaNoEncontradaException;
 import com.vetcat.plataforma.service.PlanNoDisponibleException;
 import com.vetcat.propietarios.service.PropietarioNoEncontradoException;
@@ -97,6 +99,18 @@ public class ApiExceptionHandler {
   @ExceptionHandler(PlanNoDisponibleException.class)
   @ResponseStatus(HttpStatus.UNPROCESSABLE_CONTENT)
   public Sobre<Void> planNoDisponible(PlanNoDisponibleException excepcion) {
+    return Sobre.error(excepcion.getMessage());
+  }
+
+  @ExceptionHandler(PlanInvalidoException.class)
+  @ResponseStatus(HttpStatus.UNPROCESSABLE_CONTENT)
+  public Sobre<Void> planInvalido(PlanInvalidoException excepcion) {
+    return Sobre.error(excepcion.getMessage());
+  }
+
+  @ExceptionHandler(PlanNombreDuplicadoException.class)
+  @ResponseStatus(HttpStatus.CONFLICT)
+  public Sobre<Void> planDuplicado(PlanNombreDuplicadoException excepcion) {
     return Sobre.error(excepcion.getMessage());
   }
 
