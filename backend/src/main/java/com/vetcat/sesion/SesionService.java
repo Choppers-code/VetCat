@@ -4,6 +4,7 @@ import com.vetcat.catalogo.entity.Clinica;
 import com.vetcat.catalogo.entity.UsuarioClinica;
 import com.vetcat.catalogo.repository.ClinicaRepository;
 import com.vetcat.catalogo.repository.UsuarioClinicaRepository;
+import com.vetcat.planes.service.VerificadorDePlan;
 import com.vetcat.security.TokenTenantService;
 import java.util.Comparator;
 import java.util.List;
@@ -28,12 +29,17 @@ public class SesionService {
   private final UsuarioClinicaRepository usuarios;
   private final ClinicaRepository clinicas;
   private final TokenTenantService tokens;
+  private final VerificadorDePlan planes;
 
   public SesionService(
-      UsuarioClinicaRepository usuarios, ClinicaRepository clinicas, TokenTenantService tokens) {
+      UsuarioClinicaRepository usuarios,
+      ClinicaRepository clinicas,
+      TokenTenantService tokens,
+      VerificadorDePlan planes) {
     this.usuarios = usuarios;
     this.clinicas = clinicas;
     this.tokens = tokens;
+    this.planes = planes;
   }
 
   /**
@@ -83,7 +89,23 @@ public class SesionService {
         membresias.stream().map(UsuarioClinica::getRol).distinct().sorted().toList();
     String token = tokens.emitir(keycloakId.toString(), clinicaId, roles);
 
-    return new SesionResponse(token, clinicaId, clinica.getNombre(), roles);
+    return new SesionResponse(token, clinicaId, clinica.getNombre(), roles, funciones(clinicaId));
+  }
+
+  /**
+   * Funciones del plan que la clínica tiene de verdad: las que cumplen sus requisitos. Sin plan no
+   * hay funciones, igual que en la verificación de cada petición.
+   */
+  private List<String> funciones(Long clinicaId) {
+    return planes
+        .planDe(clinicaId)
+        .map(
+            plan ->
+                plan.funciones().stream()
+                    .filter(funcion -> planes.incluyeFuncion(clinicaId, funcion))
+                    .sorted()
+                    .toList())
+        .orElse(List.of());
   }
 
   private static ClinicaDelUsuario aClinicaDelUsuario(Clinica clinica, List<String> roles) {

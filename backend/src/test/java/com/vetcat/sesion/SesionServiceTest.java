@@ -15,6 +15,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.junit.jupiter.Container;
@@ -36,6 +37,8 @@ class SesionServiceTest {
   private static UUID conDosClinicas;
   private static Long clinicaActiva;
   private static Long clinicaSuspendida;
+  private static Long planConVentas;
+  private static Long planSoloInventario;
 
   @DynamicPropertySource
   static void conexion(DynamicPropertyRegistry registro) {
@@ -81,7 +84,27 @@ class SesionServiceTest {
               + "', "
               + clinicaSuspendida
               + ", 'recepcionista', 'INACTIVO')");
+      planConVentas = insertaPlan(s, "Plan con ventas", "ventas", "turno_caja");
+      planSoloInventario = insertaPlan(s, "Plan solo inventario", "inventario");
     }
+  }
+
+  /** Plan de prueba con sus funciones; los nombres salen del CHECK de `catalogo.plan_funcion`. */
+  private static Long insertaPlan(Statement s, String nombre, String... funciones)
+      throws SQLException {
+    var rs =
+        s.executeQuery("INSERT INTO catalogo.plan (nombre) VALUES ('" + nombre + "') RETURNING id");
+    rs.next();
+    Long id = rs.getLong(1);
+    for (String funcion : funciones) {
+      s.execute(
+          "INSERT INTO catalogo.plan_funcion (plan_id, funcion) VALUES ("
+              + id
+              + ", '"
+              + funcion
+              + "')");
+    }
+    return id;
   }
 
   private static Long insertaClinica(Statement s, String nombre, String estado)
@@ -99,6 +122,7 @@ class SesionServiceTest {
 
   @Autowired SesionService sesion;
   @Autowired TokenTenantService tokens;
+  @Autowired JdbcTemplate jdbc;
 
   @Test
   void lista_solo_las_clinicas_con_membresia_activa() {
@@ -119,6 +143,35 @@ class SesionServiceTest {
     assertThat(leido.clinicaId()).isEqualTo(clinicaActiva);
     assertThat(leido.roles()).containsExactly("clinica_admin", "veterinario");
     assertThat(respuesta.roles()).containsExactly("clinica_admin", "veterinario");
+  }
+
+  @Test
+  void abre_la_sesion_con_las_funciones_efectivas_del_plan() {
+    jdbc.update(
+        "UPDATE catalogo.clinica SET plan_id = ? WHERE id = ?", planConVentas, clinicaActiva);
+
+    SesionResponse respuesta = sesion.abrir(conDosClinicas, clinicaActiva);
+
+    assertThat(respuesta.funciones()).containsExactly("turno_caja", "ventas");
+  }
+
+  @Test
+  void una_funcion_sin_su_requisito_no_llega_a_la_app() {
+    jdbc.update(
+        "UPDATE catalogo.clinica SET plan_id = ? WHERE id = ?", planSoloInventario, clinicaActiva);
+
+    SesionResponse respuesta = sesion.abrir(conDosClinicas, clinicaActiva);
+
+    assertThat(respuesta.funciones()).isEmpty();
+  }
+
+  @Test
+  void sin_plan_la_sesion_no_trae_funciones() {
+    jdbc.update("UPDATE catalogo.clinica SET plan_id = NULL WHERE id = ?", clinicaActiva);
+
+    SesionResponse respuesta = sesion.abrir(conDosClinicas, clinicaActiva);
+
+    assertThat(respuesta.funciones()).isEmpty();
   }
 
   @Test
