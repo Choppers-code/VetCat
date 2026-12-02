@@ -5,8 +5,8 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Punto de extensión de la agenda (PRO-004 y PRO-007): citas activas todavía por venir. La agenda
- * aporta su implementación como otro bean, sin tocar este módulo.
+ * Citas activas todavía por venir de unas mascotas (PRO-004 y PRO-007). La implementa la agenda
+ * ({@code CitasFuturasDeAgenda}); este módulo solo depende de la interfaz.
  */
 public interface ConsultaCitasFuturas {
 

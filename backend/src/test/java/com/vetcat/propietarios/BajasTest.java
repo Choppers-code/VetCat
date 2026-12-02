@@ -2,16 +2,12 @@ package com.vetcat.propietarios;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.vetcat.mascotas.service.ConsultaCitasFuturas;
-import com.vetcat.mascotas.service.ConsultaCitasFuturas.CitaFutura;
 import com.vetcat.plataforma.dto.AltaClinicaRequest;
 import com.vetcat.plataforma.dto.ClinicaResponse;
 import com.vetcat.plataforma.service.AprovisionamientoClinicaService;
@@ -24,9 +20,7 @@ import java.sql.Statement;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
-import java.time.temporal.ChronoUnit;
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -114,7 +108,6 @@ class BajasTest {
   @Autowired MockMvc mockMvc;
   @Autowired TokenTenantService tokens;
   @Autowired AprovisionamientoClinicaService aprovisionamiento;
-  @MockitoBean ConsultaCitasFuturas citas;
   @MockitoBean Clock reloj;
 
   /** Cada clínica empieza con el propietario 1 y sus mascotas 1 y 2, todo activo. */
@@ -129,7 +122,7 @@ class BajasTest {
     for (ClinicaResponse clinica : List.of(clinicaA, clinicaB)) {
       ejecuta(
           """
-          TRUNCATE %1$s.mascota, %1$s.propietario RESTART IDENTITY CASCADE;
+          TRUNCATE %1$s.mascota, %1$s.propietario, %1$s.consultorio RESTART IDENTITY CASCADE;
           INSERT INTO %1$s.propietario (nombre, telefono) VALUES ('Ana', '5511111111');
           INSERT INTO %1$s.mascota (propietario_id, nombre, especie)
               VALUES (1, 'Luna', 'GATO'), (1, 'Max', 'PERRO')
@@ -239,26 +232,56 @@ class BajasTest {
     assertThat(estado(clinicaA)).isEqualTo("0-00");
   }
 
+  /**
+   * Citas reales de la agenda: la 1 y la 2 son de Luna y siguen por venir; las demás no cuentan.
+   */
+  private static void citasDeLuna(ClinicaResponse clinica) throws SQLException {
+    ejecuta(
+        """
+        INSERT INTO %1$s.consultorio (nombre) VALUES ('Sala 1');
+        INSERT INTO %1$s.cita (mascota_id, veterinario_id, consultorio_id, tipo, inicio, fin, estado)
+        VALUES
+            (1, 1, 1, 'CONSULTORIO', '2031-01-15T16:00:00Z', '2031-01-15T17:00:00Z', 'PENDIENTE'),
+            (1, 1, 1, 'CONSULTORIO', '2031-01-16T16:00:00Z', '2031-01-16T17:00:00Z', 'CONFIRMADA'),
+            (2, 1, 1, 'CONSULTORIO', '2020-01-15T16:00:00Z', '2020-01-15T17:00:00Z', 'ATENDIDA');
+        INSERT INTO %1$s.cita (mascota_id, veterinario_id, consultorio_id, tipo, inicio, fin,
+            estado, cancelada_por, motivo_cancelacion)
+        VALUES (2, 1, 1, 'CONSULTORIO', '2031-01-17T16:00:00Z', '2031-01-17T17:00:00Z',
+            'CANCELADA', 1, 'Cambio de planes')
+        """
+            .formatted(clinica.esquema()));
+  }
+
   @Test
   void con_citas_futuras_las_lista_y_no_da_de_baja() throws Exception {
-    Instant ahora = Instant.now().truncatedTo(ChronoUnit.SECONDS);
-    when(reloj.instant()).thenReturn(ahora);
-    Instant inicio = Instant.parse("2030-01-15T16:00:00Z");
-    when(citas.deMascotas(any(), any())).thenReturn(List.of(new CitaFutura(7, 1, inicio)));
-    String mensaje =
-        "Hay citas futuras; cancélalas antes de dar de baja: cita 7 (2030-01-15T16:00:00Z)";
+    citasDeLuna(clinicaA);
 
     admin(BAJA_PROPIETARIO)
         .andExpect(status().isConflict())
-        .andExpect(jsonPath("$.message").value(mensaje));
-    verify(citas).deMascotas(Set.of(1L, 2L), ahora);
-
+        .andExpect(
+            jsonPath("$.message")
+                .value(
+                    "Hay citas futuras; cancélalas antes de dar de baja: cita 1"
+                        + " (2031-01-15T16:00:00Z), cita 2 (2031-01-16T16:00:00Z)"));
     admin(BAJA_MASCOTA)
         .andExpect(status().isConflict())
-        .andExpect(jsonPath("$.message").value(mensaje));
-    verify(citas).deMascotas(Set.of(1L), ahora);
-
+        .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("cita 1")));
     assertThat(estado(clinicaA)).isEqualTo("1-11");
+
+    // Max solo tiene una cita pasada y otra cancelada: ninguna cuenta.
+    como("clinica_admin", clinicaA, post("/api/v1/mascotas/2/baja")).andExpect(status().isOk());
+    assertThat(estado(clinicaA)).isEqualTo("1-10");
+
+    // La otra clínica no tiene citas y no se ve afectada por las de la primera.
+    como("clinica_admin", clinicaB, post(BAJA_PROPIETARIO)).andExpect(status().isOk());
+    assertThat(estado(clinicaB)).isEqualTo("0-00");
+
+    ejecuta(
+        "UPDATE %s.cita SET estado = 'CANCELADA', cancelada_por = 1, motivo_cancelacion = 'x'"
+                .formatted(clinicaA.esquema())
+            + " WHERE estado IN ('PENDIENTE', 'CONFIRMADA')");
+    admin(BAJA_PROPIETARIO).andExpect(status().isOk());
+    assertThat(estado(clinicaA)).isEqualTo("0-00");
   }
 
   @Test
