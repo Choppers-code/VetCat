@@ -21,6 +21,7 @@ public interface CitaRepository extends JpaRepository<Cita, Long> {
       """)
   List<Cita> activasDesde(
       @Param("mascotaIds") Collection<Long> mascotaIds, @Param("desde") Instant desde);
+
   @Query(
       """
       select c from Cita c
