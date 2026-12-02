@@ -4,6 +4,7 @@ import com.vetcat.catalogo.entity.UsuarioClinica;
 import com.vetcat.catalogo.repository.ClinicaRepository;
 import com.vetcat.catalogo.repository.UsuarioClinicaRepository;
 import java.time.ZoneId;
+import java.util.Collection;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
@@ -42,5 +43,15 @@ public class CatalogoFachada {
     return membresias
         .findByKeycloakIdAndClinicaIdAndRolAndEstado(keycloakId, clinicaId, "veterinario", "ACTIVO")
         .map(UsuarioClinica::getId);
+  }
+
+  @Transactional(value = "catalogoTransactionManager", readOnly = true)
+  public Optional<Long> miembroActivoId(long clinicaId, UUID keycloakId, Collection<String> roles) {
+    return membresias
+        .findByKeycloakIdAndClinicaIdAndEstado(keycloakId, clinicaId, "ACTIVO")
+        .stream()
+        .filter(membresia -> roles.contains(membresia.getRol()))
+        .map(UsuarioClinica::getId)
+        .min(Long::compareTo);
   }
 }

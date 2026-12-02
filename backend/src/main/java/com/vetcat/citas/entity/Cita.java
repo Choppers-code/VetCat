@@ -58,7 +58,7 @@ public class Cita {
   @Column(name = "creado_en", insertable = false, updatable = false)
   private Instant creadoEn;
 
-  @Column(name = "actualizado_en", insertable = false, updatable = false)
+  @Column(name = "actualizado_en", insertable = false)
   private Instant actualizadoEn;
 
   protected Cita() {}
@@ -146,5 +146,21 @@ public class Cita {
 
   public Instant getActualizadoEn() {
     return actualizadoEn;
+  }
+
+  public void cambiarEstado(String estado) {
+    this.estado = estado;
+    this.actualizadoEn = Instant.now();
+  }
+
+  public void cancelarPorReprogramacion(Long usuarioId) {
+    this.estado = "CANCELADA";
+    this.canceladaPor = usuarioId;
+    this.motivoCancelacion = "Reprogramada";
+    this.actualizadoEn = Instant.now();
+  }
+
+  public void setReprogramadaDe(Long reprogramadaDe) {
+    this.reprogramadaDe = reprogramadaDe;
   }
 }
