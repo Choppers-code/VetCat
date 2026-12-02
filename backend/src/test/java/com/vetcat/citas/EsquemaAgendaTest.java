@@ -1117,7 +1117,7 @@ class EsquemaAgendaTest {
         solicitudCita(1, veterinarioId, escenario.consultorioId(), escenario.inicio(10, 0));
 
     for (int ronda = 1; ronda <= RONDAS; ronda++) {
-      ejecuta("TRUNCATE " + esquema + ".cita RESTART IDENTITY");
+      ejecuta("TRUNCATE " + esquema + ".cita RESTART IDENTITY CASCADE");
       List<Integer> estados = reservaEnParalelo(java.util.Collections.nCopies(6, cuerpo));
 
       dejaConstancia("misma franja y consultorio, ronda " + ronda, estados);
@@ -1155,7 +1155,7 @@ class EsquemaAgendaTest {
             solicitudCita(1, veterinarioId, otroConsultorio, escenario.inicio(10, 0)));
 
     for (int ronda = 1; ronda <= RONDAS; ronda++) {
-      ejecuta("TRUNCATE " + esquema + ".cita RESTART IDENTITY");
+      ejecuta("TRUNCATE " + esquema + ".cita RESTART IDENTITY CASCADE");
       List<Integer> estados = reservaEnParalelo(cuerpos);
 
       dejaConstancia("mismo veterinario, dos consultorios, ronda " + ronda, estados);
@@ -1198,7 +1198,7 @@ class EsquemaAgendaTest {
           .as("sin las EXCLUDE entra más de una cita en la misma franja")
           .isGreaterThan(1);
     } finally {
-      ejecuta("TRUNCATE " + esquema + ".cita RESTART IDENTITY");
+      ejecuta("TRUNCATE " + esquema + ".cita RESTART IDENTITY CASCADE");
       for (int i = 0; i < nombres.size(); i++) {
         ejecuta(
             "ALTER TABLE "
