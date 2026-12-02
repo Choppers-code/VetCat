@@ -76,7 +76,11 @@ paths:
       description: >-
         Roles: clinica_admin, recepcionista, veterinario. Devuelve 409 si el
         teléfono nuevo ya es de otro propietario y la petición no trae
-        confirmarDuplicado.
+        confirmarDuplicado. Sobre direccion: si se omite o viene null, se
+        conserva la guardada; si trae texto, solo se acepta con
+        visitas_domicilio (422 en caso contrario); si viene vacía, se borra.
+        Sin la función, la respuesta no incluye la dirección, pero el dato
+        guardado se conserva y vuelve a verse si el plan la recupera.
       operationId: editarPropietario
       requestBody:
         required: true

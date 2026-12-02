@@ -94,6 +94,7 @@ void main() {
     testWidgets('una ruta de la otra vista devuelve a la actual', (
       tester,
     ) async {
+      dosRoles();
       await e.entrar(tester);
 
       GoRouter.of(tester.element(find.text('Vista profesional')))
