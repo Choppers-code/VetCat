@@ -118,4 +118,4 @@ Reglas asociadas:
 
 1. Versiones exactas del stack, a fijar en la Fase 0.
 2. Si la facturación fiscal requiere un proveedor externo de timbrado.
-3. Librería de generación de PDF (recetas, comprobantes de cita y tickets).
+3. Librería de generación de PDF (recetas, comprobantes de cita y tickets): decidida en el [ADR-0012](adr/0012-libreria-de-pdf.md).
