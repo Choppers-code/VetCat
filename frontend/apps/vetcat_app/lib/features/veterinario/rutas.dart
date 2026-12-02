@@ -1,6 +1,7 @@
 import 'package:go_router/go_router.dart';
 
 import '../../navegacion/destinos.dart';
+import '../agenda/pantalla_de_agenda.dart';
 import '../mascotas/ficha_de_mascota.dart';
 import 'inicio.dart';
 
@@ -13,6 +14,10 @@ final rutasDeVeterinario = ShellRoute(
       path: Rutas.veterinario,
       builder: (context, state) => const InicioDeVeterinario(),
       routes: [
+        GoRoute(
+          path: 'agenda',
+          builder: (context, state) => const PantallaDeAgenda(),
+        ),
         GoRoute(
           path: 'mascotas/:id',
           // Un id que no es número no existe: el backend responde 404.

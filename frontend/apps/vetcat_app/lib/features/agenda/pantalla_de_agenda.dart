@@ -1,0 +1,238 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:vetcat_core/vetcat_core.dart';
+import 'package:vetcat_ui/vetcat_ui.dart';
+
+import 'repositorio_de_agenda.dart';
+
+enum VistaDeAgenda { dia, semana }
+
+const _dias = [
+  'lunes',
+  'martes',
+  'miércoles',
+  'jueves',
+  'viernes',
+  'sábado',
+  'domingo',
+];
+const _meses = [
+  'ene',
+  'feb',
+  'mar',
+  'abr',
+  'may',
+  'jun',
+  'jul',
+  'ago',
+  'sep',
+  'oct',
+  'nov',
+  'dic',
+];
+
+/// Solo la fecha, en el mismo formato de hora de pared que las citas.
+DateTime _fecha(DateTime d) => DateTime.utc(d.year, d.month, d.day);
+
+DateTime _lunesDe(DateTime d) =>
+    _fecha(d).subtract(Duration(days: d.weekday - 1));
+
+String _dosCifras(int n) => n.toString().padLeft(2, '0');
+
+String _hora(DateTime d) => '${_dosCifras(d.hour)}:${_dosCifras(d.minute)}';
+
+String _diaCorto(DateTime d) => '${d.day} ${_meses[d.month - 1]}';
+
+String _titulo(DateTime d) =>
+    '${_dias[d.weekday - 1]} ${_diaCorto(d)} ${d.year}';
+
+String _estado(EstadoDeCita e) => switch (e) {
+  EstadoDeCita.pendiente => 'Pendiente',
+  EstadoDeCita.confirmada => 'Confirmada',
+  EstadoDeCita.atendida => 'Atendida',
+  EstadoDeCita.noAsistio => 'No asistió',
+  EstadoDeCita.cancelada => 'Cancelada',
+};
+
+String _texto(Object error) => switch (error) {
+  ErrorDeApi(tipo: TipoDeError.entradaInvalida, :final mensaje) => mensaje,
+  ErrorDeApi(:final tipo) => ErrorDeApi.mensajePorTipo(tipo),
+  _ => ErrorDeApi.mensajePorTipo(TipoDeError.desconocido),
+};
+
+/// Agenda de la clínica por día o por semana (AGE-012). Solo lee: crear y
+/// cambiar citas son otras pantallas. Sin lógica de negocio: lo que se ve es lo
+/// que devuelve la API, en la hora de la clínica.
+class PantallaDeAgenda extends ConsumerStatefulWidget {
+  const PantallaDeAgenda({super.key});
+
+  @override
+  ConsumerState<PantallaDeAgenda> createState() => _PantallaDeAgendaState();
+}
+
+class _PantallaDeAgendaState extends ConsumerState<PantallaDeAgenda> {
+  VistaDeAgenda _vista = VistaDeAgenda.dia;
+  late DateTime _dia = _fecha(ref.read(ahoraProvider));
+
+  DateTime get _inicio => _vista == VistaDeAgenda.dia ? _dia : _lunesDe(_dia);
+
+  int get _diasDelRango => _vista == VistaDeAgenda.dia ? 1 : 7;
+
+  RangoDeAgenda get _rango =>
+      (desde: _inicio, hasta: _inicio.add(Duration(days: _diasDelRango)));
+
+  void _mover(int pasos) =>
+      setState(() => _dia = _dia.add(Duration(days: pasos * _diasDelRango)));
+
+  String get _etiqueta {
+    if (_vista == VistaDeAgenda.dia) return _titulo(_dia);
+    final fin = _inicio.add(const Duration(days: 6));
+    return '${_diaCorto(_inicio)} – ${_diaCorto(fin)} ${fin.year}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final rango = _rango;
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.all(VetcatEspaciado.m),
+          child: Column(
+            children: [
+              SegmentedButton<VistaDeAgenda>(
+                segments: const [
+                  ButtonSegment(value: VistaDeAgenda.dia, label: Text('Día')),
+                  ButtonSegment(
+                    value: VistaDeAgenda.semana,
+                    label: Text('Semana'),
+                  ),
+                ],
+                selected: {_vista},
+                onSelectionChanged: (s) => setState(() => _vista = s.first),
+              ),
+              Row(
+                children: [
+                  IconButton(
+                    tooltip: 'Anterior',
+                    onPressed: () => _mover(-1),
+                    icon: const Icon(Icons.chevron_left),
+                  ),
+                  Expanded(
+                    child: Text(
+                      _etiqueta,
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Siguiente',
+                    onPressed: () => _mover(1),
+                    icon: const Icon(Icons.chevron_right),
+                  ),
+                ],
+              ),
+              TextButton(
+                onPressed: () =>
+                    setState(() => _dia = _fecha(ref.read(ahoraProvider))),
+                child: const Text('Hoy'),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: ref
+              .watch(agendaProvider(rango))
+              .when(
+                loading: () => const Center(child: CircularProgressIndicator()),
+                error: (e, _) => VetcatMensaje(
+                  _texto(e),
+                  alReintentar: () => ref.invalidate(agendaProvider(rango)),
+                ),
+                data: (citas) => _Citas(
+                  inicio: rango.desde,
+                  dias: _diasDelRango,
+                  citas: citas,
+                  conTitulos: _vista == VistaDeAgenda.semana,
+                ),
+              ),
+        ),
+      ],
+    );
+  }
+}
+
+class _Citas extends StatelessWidget {
+  const _Citas({
+    required this.inicio,
+    required this.dias,
+    required this.citas,
+    required this.conTitulos,
+  });
+
+  final DateTime inicio;
+  final int dias;
+  final List<CitaResponse> citas;
+  final bool conTitulos;
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context).textTheme;
+    final ordenadas = [...citas]..sort((a, b) => a.inicio.compareTo(b.inicio));
+    return ListView(
+      padding: const EdgeInsets.symmetric(horizontal: VetcatEspaciado.m),
+      children: [
+        for (var i = 0; i < dias; i++) ...[
+          if (conTitulos)
+            Padding(
+              padding: const EdgeInsets.only(top: VetcatEspaciado.m),
+              child: Text(
+                _titulo(inicio.add(Duration(days: i))),
+                style: tema.titleSmall,
+              ),
+            ),
+          ..._delDia(ordenadas, inicio.add(Duration(days: i))),
+        ],
+      ],
+    );
+  }
+
+  List<Widget> _delDia(List<CitaResponse> ordenadas, DateTime dia) {
+    final delDia = ordenadas.where((c) => _fecha(c.inicio) == dia).toList();
+    if (delDia.isEmpty) {
+      return const [
+        Padding(
+          padding: EdgeInsets.symmetric(vertical: VetcatEspaciado.s),
+          child: Text('Sin citas'),
+        ),
+      ];
+    }
+    return [for (final c in delDia) _TarjetaDeCita(cita: c)];
+  }
+}
+
+class _TarjetaDeCita extends StatelessWidget {
+  const _TarjetaDeCita({required this.cita});
+
+  final CitaResponse cita;
+
+  @override
+  Widget build(BuildContext context) {
+    final lugar = cita.tipo == TipoDeCita.domicilio
+        ? 'A domicilio'
+        : 'Consultorio';
+    return Card(
+      margin: const EdgeInsets.only(top: VetcatEspaciado.s),
+      child: ListTile(
+        title: Text('${_hora(cita.inicio)} – ${_hora(cita.fin)} · $lugar'),
+        subtitle: Text(
+          [
+            'Mascota ${cita.mascotaId} · Veterinario ${cita.veterinarioId}',
+            if (cita.motivo != null && cita.motivo!.isNotEmpty) cita.motivo!,
+          ].join('\n'),
+        ),
+        isThreeLine: cita.motivo != null && cita.motivo!.isNotEmpty,
+        trailing: Chip(label: Text(_estado(cita.estado))),
+      ),
+    );
+  }
+}
