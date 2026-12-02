@@ -2,7 +2,9 @@ package com.vetcat.shared;
 
 import com.vetcat.configuracion.service.AutoasignacionDeRolesException;
 import com.vetcat.configuracion.service.MiembroExistenteException;
+import com.vetcat.mascotas.service.CitasFuturasException;
 import com.vetcat.mascotas.service.MascotaNoEncontradaException;
+import com.vetcat.mascotas.service.PropietarioInactivoException;
 import com.vetcat.planes.service.FuncionNoDisponibleException;
 import com.vetcat.planes.service.LimiteDePlanException;
 import com.vetcat.plataforma.service.ClinicaNoEncontradaException;
@@ -53,6 +55,18 @@ public class ApiExceptionHandler {
   @ExceptionHandler(MascotaNoEncontradaException.class)
   @ResponseStatus(HttpStatus.NOT_FOUND)
   public Sobre<Void> mascotaNoEncontrada(MascotaNoEncontradaException excepcion) {
+    return Sobre.error(excepcion.getMessage());
+  }
+
+  @ExceptionHandler(CitasFuturasException.class)
+  @ResponseStatus(HttpStatus.CONFLICT)
+  public Sobre<Void> citasFuturas(CitasFuturasException excepcion) {
+    return Sobre.error(excepcion.getMessage());
+  }
+
+  @ExceptionHandler(PropietarioInactivoException.class)
+  @ResponseStatus(HttpStatus.CONFLICT)
+  public Sobre<Void> propietarioInactivo(PropietarioInactivoException excepcion) {
     return Sobre.error(excepcion.getMessage());
   }
 

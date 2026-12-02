@@ -45,4 +45,16 @@ public class MascotaController {
       @PathVariable long id, @Valid @RequestBody MascotaActualizacionRequest datos) {
     return Sobre.ok(mascotas.editar(id, datos));
   }
+
+  @PostMapping("/{id}/baja")
+  @PreAuthorize("hasRole('clinica_admin')")
+  public Sobre<MascotaResponse> darDeBaja(@PathVariable long id) {
+    return Sobre.ok(mascotas.darDeBaja(id));
+  }
+
+  @PostMapping("/{id}/reactivar")
+  @PreAuthorize("hasRole('clinica_admin')")
+  public Sobre<MascotaResponse> reactivar(@PathVariable long id) {
+    return Sobre.ok(mascotas.reactivar(id));
+  }
 }
