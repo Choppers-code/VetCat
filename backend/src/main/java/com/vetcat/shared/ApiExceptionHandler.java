@@ -5,6 +5,8 @@ import com.vetcat.configuracion.service.MiembroExistenteException;
 import com.vetcat.mascotas.service.MascotaNoEncontradaException;
 import com.vetcat.planes.service.FuncionNoDisponibleException;
 import com.vetcat.planes.service.LimiteDePlanException;
+import com.vetcat.plataforma.service.ClinicaNoEncontradaException;
+import com.vetcat.plataforma.service.PlanNoDisponibleException;
 import com.vetcat.propietarios.service.PropietarioNoEncontradoException;
 import com.vetcat.propietarios.service.TelefonoDuplicadoException;
 import com.vetcat.security.TokenTenantInvalidoException;
@@ -66,6 +68,18 @@ public class ApiExceptionHandler {
   @ExceptionHandler(LimiteDePlanException.class)
   @ResponseStatus(HttpStatus.UNPROCESSABLE_CONTENT)
   public Sobre<Void> limiteDePlan(LimiteDePlanException excepcion) {
+    return Sobre.error(excepcion.getMessage());
+  }
+
+  @ExceptionHandler(ClinicaNoEncontradaException.class)
+  @ResponseStatus(HttpStatus.NOT_FOUND)
+  public Sobre<Void> clinicaNoEncontrada(ClinicaNoEncontradaException excepcion) {
+    return Sobre.error(excepcion.getMessage());
+  }
+
+  @ExceptionHandler(PlanNoDisponibleException.class)
+  @ResponseStatus(HttpStatus.UNPROCESSABLE_CONTENT)
+  public Sobre<Void> planNoDisponible(PlanNoDisponibleException excepcion) {
     return Sobre.error(excepcion.getMessage());
   }
 

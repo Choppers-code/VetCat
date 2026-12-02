@@ -4,6 +4,7 @@ import com.vetcat.catalogo.entity.UsuarioClinica;
 import com.vetcat.catalogo.repository.ClinicaRepository;
 import com.vetcat.catalogo.repository.UsuarioClinicaRepository;
 import com.vetcat.configuracion.dto.MiembroResponse;
+import com.vetcat.planes.service.VerificadorDePlan;
 import com.vetcat.sesion.SinAccesoALaClinicaException;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -35,15 +36,19 @@ public class PersonalClinicaService {
       Set.of("clinica_admin", "veterinario", "recepcionista");
 
   private static final String ADMIN = "clinica_admin";
+  private static final String VETERINARIO = "veterinario";
   private static final String ACTIVO = "ACTIVO";
   private static final String INACTIVO = "INACTIVO";
 
   private final ClinicaRepository clinicas;
   private final UsuarioClinicaRepository membresias;
+  private final VerificadorDePlan planes;
 
-  public PersonalClinicaService(ClinicaRepository clinicas, UsuarioClinicaRepository membresias) {
+  public PersonalClinicaService(
+      ClinicaRepository clinicas, UsuarioClinicaRepository membresias, VerificadorDePlan planes) {
     this.clinicas = clinicas;
     this.membresias = membresias;
+    this.planes = planes;
   }
 
   @Transactional(value = "catalogoTransactionManager", readOnly = true)
@@ -102,6 +107,17 @@ public class PersonalClinicaService {
     if (filas.isEmpty()) {
       throw new MiembroNoEncontradoException();
     }
+    boolean estabaActivo = filas.stream().anyMatch(f -> ACTIVO.equals(f.getEstado()));
+    if (ACTIVO.equals(estado) && !estabaActivo) {
+      planes.exigirLimite(
+          clinicaId, "usuarios", membresias.contarPersonasActivas(clinicaId, ROLES_DE_PERSONAL));
+      if (filas.stream().anyMatch(f -> VETERINARIO.equals(f.getRol()))) {
+        planes.exigirLimite(
+            clinicaId,
+            "veterinarios",
+            membresias.countByClinicaIdAndRolAndEstado(clinicaId, VETERINARIO, ACTIVO));
+      }
+    }
     filas.forEach(f -> f.setEstado(estado));
     membresias.saveAllAndFlush(filas);
     exigirAdministrador(clinicaId, administradoresAntes);
@@ -120,6 +136,19 @@ public class PersonalClinicaService {
         actuales.isEmpty() || actuales.stream().anyMatch(f -> ACTIVO.equals(f.getEstado()))
             ? ACTIVO
             : INACTIVO;
+    if (actuales.isEmpty()) {
+      planes.exigirLimite(
+          clinicaId, "usuarios", membresias.contarPersonasActivas(clinicaId, ROLES_DE_PERSONAL));
+    }
+    boolean veterinarioActivo =
+        actuales.stream()
+            .anyMatch(f -> ACTIVO.equals(f.getEstado()) && VETERINARIO.equals(f.getRol()));
+    if (ACTIVO.equals(estado) && roles.contains(VETERINARIO) && !veterinarioActivo) {
+      planes.exigirLimite(
+          clinicaId,
+          "veterinarios",
+          membresias.countByClinicaIdAndRolAndEstado(clinicaId, VETERINARIO, ACTIVO));
+    }
     List<UsuarioClinica> resultado = new ArrayList<>();
     List<UsuarioClinica> sobrantes = new ArrayList<>();
     for (UsuarioClinica fila : actuales) {
