@@ -21,4 +21,17 @@ public interface CitaRepository extends JpaRepository<Cita, Long> {
       """)
   List<Cita> activasDesde(
       @Param("mascotaIds") Collection<Long> mascotaIds, @Param("desde") Instant desde);
+  @Query(
+      """
+      select c from Cita c
+      where c.estado <> 'CANCELADA'
+        and c.inicio < :hasta and c.fin > :desde
+        and (c.consultorioId = :consultorioId or c.veterinarioId = :veterinarioId)
+      order by c.inicio
+      """)
+  List<Cita> buscarOcupadas(
+      @Param("desde") Instant desde,
+      @Param("hasta") Instant hasta,
+      @Param("consultorioId") Long consultorioId,
+      @Param("veterinarioId") Long veterinarioId);
 }
