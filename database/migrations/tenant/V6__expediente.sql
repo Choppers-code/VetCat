@@ -155,3 +155,30 @@ CREATE TRIGGER auditoria_inmutable
 CREATE TRIGGER consulta_sin_borrado
     BEFORE DELETE ON consulta
     FOR EACH ROW EXECUTE FUNCTION expediente_inmutable();
+
+-- La cabecera solo cambia para cerrar la consulta: no se reabre ni se mueve de
+-- mascota, cita, veterinario o fecha de apertura (EXP-005 y EXP-006).
+CREATE FUNCTION consulta_transicion_valida() RETURNS trigger AS $$
+BEGIN
+    IF NEW.mascota_id IS DISTINCT FROM OLD.mascota_id
+        OR NEW.cita_id IS DISTINCT FROM OLD.cita_id
+        OR NEW.veterinario_keycloak_id IS DISTINCT FROM OLD.veterinario_keycloak_id
+        OR NEW.abierta_en IS DISTINCT FROM OLD.abierta_en THEN
+        RAISE EXCEPTION 'La consulta no cambia de mascota, cita, veterinario ni fecha de apertura'
+            USING ERRCODE = 'check_violation';
+    END IF;
+    IF OLD.estado = 'CERRADA' THEN
+        RAISE EXCEPTION 'Una consulta cerrada no se modifica ni se reabre'
+            USING ERRCODE = 'check_violation';
+    END IF;
+    IF NEW.estado IS DISTINCT FROM 'CERRADA' THEN
+        RAISE EXCEPTION 'La consulta solo pasa de ABIERTA a CERRADA'
+            USING ERRCODE = 'check_violation';
+    END IF;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE TRIGGER consulta_transicion_valida
+    BEFORE UPDATE ON consulta
+    FOR EACH ROW EXECUTE FUNCTION consulta_transicion_valida();

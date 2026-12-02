@@ -154,7 +154,7 @@ class EsquemaExpedienteTest {
   }
 
   @Test
-  void el_cierre_exige_la_fecha_y_la_reapertura_la_prohibe() throws SQLException {
+  void el_cierre_exige_la_fecha_y_la_consulta_cerrada_no_se_reabre() throws SQLException {
     escenario();
     consulta(null);
 
@@ -163,8 +163,41 @@ class EsquemaExpedienteTest {
 
     ejecuta("UPDATE " + esquema + ".consulta SET estado = 'CERRADA', cerrada_en = now()");
 
+    assertThatThrownBy(
+            () ->
+                ejecuta(
+                    "UPDATE " + esquema + ".consulta SET estado = 'ABIERTA', cerrada_en = NULL"))
+        .hasMessageContaining("no se modifica ni se reabre");
     assertThatThrownBy(() -> ejecuta("UPDATE " + esquema + ".consulta SET estado = 'ABIERTA'"))
-        .hasMessageContaining("consulta_cierre_coherente");
+        .hasMessageContaining("no se modifica ni se reabre");
+  }
+
+  @Test
+  void la_consulta_no_cambia_de_mascota_cita_veterinario_ni_fecha_de_apertura()
+      throws SQLException {
+    escenario();
+    consulta(1L);
+
+    assertThatThrownBy(
+            () -> ejecuta("UPDATE " + esquema + ".consulta SET cita_id = NULL WHERE id = 1"))
+        .hasMessageContaining("no cambia de mascota");
+    assertThatThrownBy(
+            () -> ejecuta("UPDATE " + esquema + ".consulta SET mascota_id = 2 WHERE id = 1"))
+        .hasMessageContaining("no cambia de mascota");
+    assertThatThrownBy(
+            () ->
+                ejecuta(
+                    "UPDATE "
+                        + esquema
+                        + ".consulta SET veterinario_keycloak_id = gen_random_uuid() WHERE id = 1"))
+        .hasMessageContaining("no cambia de mascota");
+    assertThatThrownBy(
+            () ->
+                ejecuta(
+                    "UPDATE "
+                        + esquema
+                        + ".consulta SET abierta_en = now() - interval '1 day' WHERE id = 1"))
+        .hasMessageContaining("no cambia de mascota");
   }
 
   @Test
