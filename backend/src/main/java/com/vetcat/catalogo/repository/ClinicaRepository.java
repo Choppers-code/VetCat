@@ -2,6 +2,7 @@ package com.vetcat.catalogo.repository;
 
 import com.vetcat.catalogo.entity.Clinica;
 import jakarta.persistence.LockModeType;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -28,6 +29,24 @@ public interface ClinicaRepository extends JpaRepository<Clinica, Long> {
           """,
       nativeQuery = true)
   Optional<PlanRow> planDeClinica(@Param("clinicaId") long clinicaId);
+
+  /**
+   * Clínicas activas cuya vigencia terminó antes de {@code limite} (PLA-007).
+   *
+   * <p>Una clínica sin pagos no tiene vigencia y no se suspende sola.
+   */
+  @Query(
+      value =
+          """
+          SELECT c.*
+          FROM catalogo.clinica c
+          WHERE c.estado = 'ACTIVA'
+            AND EXISTS (SELECT 1 FROM catalogo.pago_plan p WHERE p.clinica_id = c.id)
+            AND (SELECT max(p.periodo_hasta) FROM catalogo.pago_plan p WHERE p.clinica_id = c.id)
+                < :limite
+          """,
+      nativeQuery = true)
+  List<Clinica> vencidasSegun(@Param("limite") LocalDate limite);
 
   /** Funciones incluidas en un plan. */
   @Query(

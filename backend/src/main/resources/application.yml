@@ -20,6 +20,11 @@ vetcat:
     clave: ${VETCAT_TOKEN_CLAVE}
     kid: ${VETCAT_TOKEN_KID:dev-1}
     # Claves para rotar, por kid. Si no se declara, se usa solo clave/kid (compatibilidad).
+  # Vigencia de los planes (PLA-006 y PLA-007). La gracia es configuración, no constante.
+  planes:
+    dias-de-gracia: ${VETCAT_PLANES_DIAS_DE_GRACIA:3}
+    suspension-cron: "${VETCAT_PLANES_SUSPENSION_CRON:0 30 3 * * *}"
+
   # Token de identidad: lo emite Keycloak y solo abre sesión y plataforma.
   identidad:
     emisor: ${VETCAT_KEYCLOAK_EMISOR:http://localhost:8080/realms/vetcat}
