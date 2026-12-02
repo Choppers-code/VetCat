@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.nullValue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -604,6 +605,327 @@ class EsquemaAgendaTest {
   }
 
   @Test
+  void altas_y_bajas_logicas_no_modifican_citas_y_las_citas_muestran_motivo() throws Exception {
+    EscenarioCita escenario = escenarioCita();
+    String token = tokenAdmin();
+
+    mockMvc
+        .perform(
+            post("/api/v1/citas")
+                .header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    solicitudCita(
+                        1, veterinarioId, escenario.consultorioId(), escenario.inicio(10, 0))))
+        .andExpect(status().isCreated());
+
+    String bloqueoVeterinario =
+        mockMvc
+            .perform(
+                post("/api/v1/bloqueos")
+                    .header("Authorization", "Bearer " + token)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(
+                        solicitudBloqueo(
+                            veterinarioId,
+                            null,
+                            escenario.inicio(10, 0),
+                            escenario.inicio(10, 30),
+                            "Capacitación")))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.data.activo").value(true))
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+    long bloqueoVeterinarioId =
+        ((Number) JsonPath.read(bloqueoVeterinario, "$.data.id")).longValue();
+
+    String bloqueoConsultorio =
+        mockMvc
+            .perform(
+                post("/api/v1/bloqueos")
+                    .header("Authorization", "Bearer " + token)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(
+                        solicitudBloqueo(
+                            null,
+                            escenario.consultorioId(),
+                            escenario.inicio(11, 0),
+                            escenario.inicio(11, 30),
+                            "Mantenimiento")))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.data.activo").value(true))
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+    long bloqueoConsultorioId =
+        ((Number) JsonPath.read(bloqueoConsultorio, "$.data.id")).longValue();
+
+    mockMvc
+        .perform(
+            post("/api/v1/citas")
+                .header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    solicitudCita(
+                        1, veterinarioId, escenario.consultorioId(), escenario.inicio(11, 0))))
+        .andExpect(status().isUnprocessableEntity())
+        .andExpect(jsonPath("$.message").value(containsString("Mantenimiento")));
+    assertThat(texto("SELECT estado FROM " + esquema + ".cita WHERE id = 1"))
+        .isEqualTo("PENDIENTE");
+    assertThat(texto("SELECT count(*) FROM " + esquema + ".cita")).isEqualTo("1");
+
+    mockMvc
+        .perform(
+            delete("/api/v1/bloqueos/" + bloqueoConsultorioId)
+                .header("Authorization", "Bearer " + token))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.activo").value(false));
+    mockMvc
+        .perform(
+            post("/api/v1/citas")
+                .header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    solicitudCita(
+                        1, veterinarioId, escenario.consultorioId(), escenario.inicio(11, 0))))
+        .andExpect(status().isCreated());
+
+    mockMvc
+        .perform(
+            delete("/api/v1/bloqueos/" + bloqueoVeterinarioId)
+                .header("Authorization", "Bearer " + token))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.activo").value(false));
+    mockMvc
+        .perform(
+            get("/api/v1/bloqueos")
+                .param("desde", escenario.inicio(9, 0).toOffsetDateTime().toString())
+                .param("hasta", escenario.inicio(13, 0).toOffsetDateTime().toString())
+                .header("Authorization", "Bearer " + token))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.length()").value(0));
+    assertThat(texto("SELECT count(*) FROM " + esquema + ".bloqueo_agenda")).isEqualTo("2");
+    assertThat(texto("SELECT count(*) FROM " + esquema + ".bloqueo_agenda WHERE activo"))
+        .isEqualTo("0");
+    assertThat(texto("SELECT count(*) FROM " + esquema + ".cita")).isEqualTo("2");
+  }
+
+  @Test
+  void veterinario_solo_crea_consulta_y_da_de_baja_sus_bloqueos() throws Exception {
+    EscenarioCita escenario = escenarioCita();
+    String tokenVeterinario =
+        tokens.emitir(VETERINARIO_UUID.toString(), clinicaId, List.of("veterinario"));
+    String tokenAdmin = tokenAdmin();
+
+    String propio =
+        mockMvc
+            .perform(
+                post("/api/v1/bloqueos")
+                    .header("Authorization", "Bearer " + tokenVeterinario)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(
+                        solicitudBloqueo(
+                            veterinarioId,
+                            null,
+                            escenario.inicio(10, 0),
+                            escenario.inicio(10, 30),
+                            "Personal")))
+            .andExpect(status().isCreated())
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+    long propioId = ((Number) JsonPath.read(propio, "$.data.id")).longValue();
+
+    mockMvc
+        .perform(
+            post("/api/v1/bloqueos")
+                .header("Authorization", "Bearer " + tokenVeterinario)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    solicitudBloqueo(
+                        otroVeterinarioId,
+                        null,
+                        escenario.inicio(11, 0),
+                        escenario.inicio(11, 30),
+                        "Ajeno")))
+        .andExpect(status().isForbidden());
+    mockMvc
+        .perform(
+            post("/api/v1/bloqueos")
+                .header("Authorization", "Bearer " + tokenVeterinario)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    solicitudBloqueo(
+                        null,
+                        escenario.consultorioId(),
+                        escenario.inicio(12, 0),
+                        escenario.inicio(12, 30),
+                        "Consultorio")))
+        .andExpect(status().isForbidden());
+    mockMvc
+        .perform(
+            get("/api/v1/bloqueos")
+                .param("desde", escenario.inicio(9, 0).toOffsetDateTime().toString())
+                .param("hasta", escenario.inicio(13, 0).toOffsetDateTime().toString())
+                .param("veterinarioId", Long.toString(otroVeterinarioId))
+                .header("Authorization", "Bearer " + tokenVeterinario))
+        .andExpect(status().isForbidden());
+    mockMvc
+        .perform(
+            get("/api/v1/bloqueos")
+                .param("desde", escenario.inicio(9, 0).toOffsetDateTime().toString())
+                .param("hasta", escenario.inicio(13, 0).toOffsetDateTime().toString())
+                .header("Authorization", "Bearer " + tokenVeterinario))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.length()").value(1))
+        .andExpect(jsonPath("$.data[0].veterinarioId").value(veterinarioId));
+    mockMvc
+        .perform(
+            get("/api/v1/bloqueos")
+                .param("desde", escenario.inicio(9, 0).toOffsetDateTime().toString())
+                .param("hasta", escenario.inicio(15, 0).toOffsetDateTime().toString())
+                .header("Authorization", "Bearer " + tokenVeterinario))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.length()").value(1));
+
+    String bloqueoConsultorio =
+        mockMvc
+            .perform(
+                post("/api/v1/bloqueos")
+                    .header("Authorization", "Bearer " + tokenAdmin)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(
+                        solicitudBloqueo(
+                            null,
+                            escenario.consultorioId(),
+                            escenario.inicio(14, 0),
+                            escenario.inicio(14, 30),
+                            "Solo administración")))
+            .andExpect(status().isCreated())
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+    long bloqueoConsultorioId =
+        ((Number) JsonPath.read(bloqueoConsultorio, "$.data.id")).longValue();
+
+    mockMvc
+        .perform(
+            delete("/api/v1/bloqueos/" + bloqueoConsultorioId)
+                .header("Authorization", "Bearer " + tokenVeterinario))
+        .andExpect(status().isForbidden());
+    mockMvc
+        .perform(
+            delete("/api/v1/bloqueos/" + propioId)
+                .header("Authorization", "Bearer " + tokenVeterinario))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.activo").value(false));
+  }
+
+  @Test
+  void lectura_de_bloqueos_respeta_roles_y_tenant() throws Exception {
+    EscenarioCita escenario = escenarioCita();
+    String tokenAdmin = tokenAdmin();
+    String tokenRecepcion = tokens.emitir("recepcion", clinicaId, List.of("recepcionista"));
+    String tokenOtraClinica = tokens.emitir("admin-b", otraClinicaId, List.of("clinica_admin"));
+
+    mockMvc
+        .perform(
+            get("/api/v1/bloqueos")
+                .param("desde", escenario.inicio(9, 0).toOffsetDateTime().toString())
+                .param("hasta", escenario.inicio(13, 0).toOffsetDateTime().toString()))
+        .andExpect(status().isUnauthorized());
+
+    String bloqueo =
+        mockMvc
+            .perform(
+                post("/api/v1/bloqueos")
+                    .header("Authorization", "Bearer " + tokenAdmin)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(
+                        solicitudBloqueo(
+                            veterinarioId,
+                            null,
+                            escenario.inicio(10, 0),
+                            escenario.inicio(10, 30),
+                            "Clínica A")))
+            .andExpect(status().isCreated())
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+    long bloqueoId = ((Number) JsonPath.read(bloqueo, "$.data.id")).longValue();
+
+    mockMvc
+        .perform(
+            get("/api/v1/bloqueos")
+                .param("desde", escenario.inicio(9, 0).toOffsetDateTime().toString())
+                .param("hasta", escenario.inicio(13, 0).toOffsetDateTime().toString())
+                .header("Authorization", "Bearer " + tokenRecepcion))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.length()").value(1));
+    mockMvc
+        .perform(
+            post("/api/v1/bloqueos")
+                .header("Authorization", "Bearer " + tokenRecepcion)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    solicitudBloqueo(
+                        veterinarioId,
+                        null,
+                        escenario.inicio(11, 0),
+                        escenario.inicio(11, 30),
+                        "No permitido")))
+        .andExpect(status().isForbidden());
+    mockMvc
+        .perform(
+            delete("/api/v1/bloqueos/" + bloqueoId)
+                .header("Authorization", "Bearer " + tokenRecepcion))
+        .andExpect(status().isForbidden());
+    mockMvc
+        .perform(
+            get("/api/v1/bloqueos")
+                .param("desde", escenario.inicio(9, 0).toOffsetDateTime().toString())
+                .param("hasta", escenario.inicio(13, 0).toOffsetDateTime().toString())
+                .header("Authorization", "Bearer " + tokenOtraClinica))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.length()").value(0));
+    mockMvc
+        .perform(
+            post("/api/v1/bloqueos")
+                .header("Authorization", "Bearer " + tokenOtraClinica)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    solicitudBloqueo(
+                        veterinarioId,
+                        null,
+                        escenario.inicio(11, 0),
+                        escenario.inicio(11, 30),
+                        "Intento cruzado")))
+        .andExpect(status().isNotFound());
+    mockMvc
+        .perform(
+            post("/api/v1/bloqueos")
+                .header("Authorization", "Bearer " + tokenOtraClinica)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    solicitudBloqueo(
+                        null,
+                        escenario.consultorioId(),
+                        escenario.inicio(11, 0),
+                        escenario.inicio(11, 30),
+                        "Intento cruzado")))
+        .andExpect(status().isNotFound());
+    mockMvc
+        .perform(
+            delete("/api/v1/bloqueos/" + bloqueoId)
+                .header("Authorization", "Bearer " + tokenOtraClinica))
+        .andExpect(status().isNotFound());
+    assertThat(texto("SELECT count(*) FROM " + esquema + ".bloqueo_agenda WHERE activo"))
+        .isEqualTo("1");
+    assertThat(texto("SELECT count(*) FROM " + otroEsquema + ".bloqueo_agenda")).isEqualTo("0");
+  }
+
+  @Test
   void veterinario_solo_crea_citas_para_si_mismo() throws Exception {
     EscenarioCita escenario = escenarioCita();
     String token = tokens.emitir(VETERINARIO_UUID.toString(), clinicaId, List.of("veterinario"));
@@ -989,6 +1311,20 @@ class EsquemaAgendaTest {
 
   private String tokenAdmin() {
     return tokens.emitir("admin", clinicaId, List.of("clinica_admin"));
+  }
+
+  private static String solicitudBloqueo(
+      Long veterinarioId,
+      Long consultorioId,
+      ZonedDateTime inicio,
+      ZonedDateTime fin,
+      String motivo) {
+    String campo = veterinarioId == null ? "consultorioId" : "veterinarioId";
+    Long destino = veterinarioId == null ? consultorioId : veterinarioId;
+    return """
+        {"%s":%d,"inicio":"%s","fin":"%s","motivo":"%s"}
+        """
+        .formatted(campo, destino, inicio.toOffsetDateTime(), fin.toOffsetDateTime(), motivo);
   }
 
   private static String solicitudCita(
