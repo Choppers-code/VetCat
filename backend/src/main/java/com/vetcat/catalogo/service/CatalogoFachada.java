@@ -36,4 +36,11 @@ public class CatalogoFachada {
         .findByIdAndClinicaIdAndRolAndEstado(veterinarioId, clinicaId, "veterinario", "ACTIVO")
         .map(UsuarioClinica::getKeycloakId);
   }
+
+  @Transactional(value = "catalogoTransactionManager", readOnly = true)
+  public Optional<Long> veterinarioIdActivo(long clinicaId, UUID keycloakId) {
+    return membresias
+        .findByKeycloakIdAndClinicaIdAndRolAndEstado(keycloakId, clinicaId, "veterinario", "ACTIVO")
+        .map(UsuarioClinica::getId);
+  }
 }

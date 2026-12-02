@@ -2,7 +2,9 @@ package com.vetcat.shared;
 
 import com.vetcat.configuracion.service.AutoasignacionDeRolesException;
 import com.vetcat.configuracion.service.MiembroExistenteException;
+import com.vetcat.mascotas.service.CitasFuturasException;
 import com.vetcat.mascotas.service.MascotaNoEncontradaException;
+import com.vetcat.mascotas.service.PropietarioInactivoException;
 import com.vetcat.planes.service.FuncionNoDisponibleException;
 import com.vetcat.planes.service.LimiteDePlanException;
 import com.vetcat.plataforma.service.ClinicaNoEncontradaException;
@@ -11,15 +13,18 @@ import com.vetcat.propietarios.service.PropietarioNoEncontradoException;
 import com.vetcat.propietarios.service.TelefonoDuplicadoException;
 import com.vetcat.security.TokenTenantInvalidoException;
 import com.vetcat.sesion.SinAccesoALaClinicaException;
+import jakarta.validation.ConstraintViolationException;
 import java.util.Comparator;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 /**
  * Todo error sale por aquí con el sobre y sin filtrar trazas ni nombres internos.
@@ -50,6 +55,18 @@ public class ApiExceptionHandler {
   @ExceptionHandler(MascotaNoEncontradaException.class)
   @ResponseStatus(HttpStatus.NOT_FOUND)
   public Sobre<Void> mascotaNoEncontrada(MascotaNoEncontradaException excepcion) {
+    return Sobre.error(excepcion.getMessage());
+  }
+
+  @ExceptionHandler(CitasFuturasException.class)
+  @ResponseStatus(HttpStatus.CONFLICT)
+  public Sobre<Void> citasFuturas(CitasFuturasException excepcion) {
+    return Sobre.error(excepcion.getMessage());
+  }
+
+  @ExceptionHandler(PropietarioInactivoException.class)
+  @ResponseStatus(HttpStatus.CONFLICT)
+  public Sobre<Void> propietarioInactivo(PropietarioInactivoException excepcion) {
     return Sobre.error(excepcion.getMessage());
   }
 
@@ -113,6 +130,16 @@ public class ApiExceptionHandler {
   @ExceptionHandler(HttpMessageNotReadableException.class)
   @ResponseStatus(HttpStatus.UNPROCESSABLE_CONTENT)
   public Sobre<Void> cuerpoIlegible(HttpMessageNotReadableException excepcion) {
+    return Sobre.error("La entrada no es válida");
+  }
+
+  @ExceptionHandler({
+    ConstraintViolationException.class,
+    MethodArgumentTypeMismatchException.class,
+    MissingServletRequestParameterException.class
+  })
+  @ResponseStatus(HttpStatus.UNPROCESSABLE_CONTENT)
+  public Sobre<Void> parametroInvalido(Exception excepcion) {
     return Sobre.error("La entrada no es válida");
   }
 

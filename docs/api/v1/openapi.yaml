@@ -244,6 +244,112 @@ paths:
         '409':
           $ref: '#/components/responses/Conflicto'
 
+  /vacunas/catalogo:
+    get:
+      summary: Consultar el catálogo activo de vacunas (VAC-008).
+      description: 'Roles: clinica_admin, veterinario y recepcionista. AC/V reciben catálogo; recepción solo nombre/especie y existencia si aplica.'
+      operationId: listarVacunas
+      responses:
+        '200': {$ref: '#/components/responses/VacunasCatalogo'}
+        '401': {$ref: '#/components/responses/NoAutenticado'}
+        '403': {$ref: '#/components/responses/Prohibido'}
+    post:
+      summary: Crear una vacuna del catálogo de la clínica (VAC-001).
+      description: 'Roles: clinica_admin y veterinario; solo el primero establece conceptoId.'
+      operationId: crearVacuna
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VacunaCatalogoRequest'
+      responses:
+        '201': {$ref: '#/components/responses/JsonExito'}
+        '401': {$ref: '#/components/responses/NoAutenticado'}
+        '403': {$ref: '#/components/responses/Prohibido'}
+        '422': {$ref: '#/components/responses/EntradaInvalida'}
+
+  /vacunas/catalogo/{id}:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    put:
+      summary: Editar una vacuna del catálogo (VAC-001).
+      description: 'Roles: clinica_admin y veterinario. activo=false desactiva; el intervalo no recalcula aplicaciones.'
+      operationId: editarVacuna
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VacunaCatalogoRequest'
+      responses:
+        '200': {$ref: '#/components/responses/JsonExito'}
+        '401': {$ref: '#/components/responses/NoAutenticado'}
+        '403': {$ref: '#/components/responses/Prohibido'}
+        '404': {$ref: '#/components/responses/NoEncontrado'}
+        '422': {$ref: '#/components/responses/EntradaInvalida'}
+
+  /vacunas/aplicaciones:
+    post:
+      summary: Registrar una aplicación en el carnet de la mascota (VAC-002).
+      description: >-
+        Rol: veterinario. Valida mascota/tenant/especie y fecha; calcula fecha +
+        intervaloDias. Ajuste manual posterior a la aplicación.
+      operationId: registrarVacunaAplicada
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VacunaAplicacionRequest'
+      responses: {'201': {$ref: '#/components/responses/JsonExito'}, '401': {$ref: '#/components/responses/NoAutenticado'},
+        '403': {$ref: '#/components/responses/Prohibido'}, '404': {$ref: '#/components/responses/NoEncontrado'},
+        '422': {$ref: '#/components/responses/EntradaInvalida'}}
+
+  /vacunas/aplicaciones/{id}:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    put:
+      summary: Corregir una aplicación con una versión nueva (VAC-002).
+      description: 'Rol: veterinario. Exige versionBase; 409 si está obsoleta. Mascota/vacuna no cambian; conserva versión previa según EXP-006.'
+      operationId: corregirVacunaAplicada
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/VacunaAplicacionRequest'
+                - type: object
+                  required: [versionBase]
+                  properties: {versionBase: {type: integer, minimum: 1}}
+      responses: {'200': {$ref: '#/components/responses/JsonExito'}, '401': {$ref: '#/components/responses/NoAutenticado'},
+        '403': {$ref: '#/components/responses/Prohibido'}, '404': {$ref: '#/components/responses/NoEncontrado'},
+        '409': {$ref: '#/components/responses/Conflicto'}, '422': {$ref: '#/components/responses/EntradaInvalida'}}
+
+  /mascotas/{id}/vacunas:
+    get:
+      summary: Consultar la cartilla de una mascota (VAC-005).
+      description: >-
+        Roles: clinica_admin, veterinario. Cada lectura se audita; devuelve
+        aplicaciones en orden inverso, agrupadas por vacuna. Cliente consulta
+        su proyección por el portal.
+      operationId: consultarCartillaVacunacion
+      parameters: [{$ref: '#/components/parameters/Id'}]
+      responses:
+        '200': {$ref: '#/components/responses/VacunasAplicadas'}
+        '401': {$ref: '#/components/responses/NoAutenticado'}
+        '403': {$ref: '#/components/responses/Prohibido'}
+        '404': {$ref: '#/components/responses/NoEncontrado'}
+
+  /vacunas/alertas:
+    get:
+      summary: Consultar dosis vencidas y próximas (VAC-007).
+      description: 'Roles: clinica_admin y veterinario; dosis vigente, mascotas activas, próximas en 30 días configurables.'
+      operationId: consultarAlertasVacunas
+      responses:
+        '200': {$ref: '#/components/responses/AlertasVacunas'}
+        '401': {$ref: '#/components/responses/NoAutenticado'}
+        '403': {$ref: '#/components/responses/Prohibido'}
+
   /citas:
     get:
       summary: Consultar la agenda por rango (AGE-012).
@@ -473,9 +579,9 @@ paths:
       summary: Consultar bloqueos de agenda.
       description: >-
         Roles: clinica_admin, recepcionista y veterinario. La recepción ve los
-        bloqueos de toda la clínica; el veterinario solo los suyos: si omite
-        veterinarioId se filtra a su agenda, y si lo envía debe coincidir con su
-        identidad o se responde 403.
+        bloqueos activos de toda la clínica; el veterinario solo los bloqueos
+        dirigidos a su propia agenda. Los bloqueos de consultorio y los de otros
+        veterinarios no se exponen al veterinario.
       operationId: consultarBloqueos
       parameters:
         - name: desde
@@ -500,8 +606,8 @@ paths:
           in: query
           required: false
           description: >-
-            Filtro de clinica_admin y recepción. Para veterinario debe coincidir
-            con su identidad; nunca permite consultar a otro.
+            Filtro para clinica_admin y recepción. Si lo indica un veterinario,
+            debe coincidir con su identidad o se responde 403.
           schema:
             type: integer
             format: int64
@@ -531,6 +637,28 @@ paths:
               $ref: '#/components/schemas/BloqueoRequest'
       responses:
         '201':
+          $ref: '#/components/responses/BloqueoFicha'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+        '404':
+          $ref: '#/components/responses/NoEncontrado'
+        '422':
+          $ref: '#/components/responses/EntradaInvalida'
+
+  /bloqueos/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    delete:
+      summary: Dar de baja lógicamente un bloqueo (AGE-003).
+      description: >-
+        Roles: clinica_admin y veterinario. El veterinario solo puede dar de
+        baja un bloqueo dirigido a su agenda. La baja no borra el registro ni
+        modifica citas existentes.
+      operationId: darDeBajaBloqueo
+      responses:
+        '200':
           $ref: '#/components/responses/BloqueoFicha'
         '401':
           $ref: '#/components/responses/NoAutenticado'
@@ -793,6 +921,76 @@ components:
       type: string
       enum: [PERRO, GATO, AVE, ROEDOR, REPTIL, OTRA]
 
+    VacunaCatalogoRequest:
+      type: object
+      required: [nombre, especie, intervaloDias]
+      properties:
+        nombre: {type: string, minLength: 1}
+        especie: {$ref: '#/components/schemas/Especie'}
+        intervaloDias: {type: integer, minimum: 1}
+        conceptoId: {type: [integer, 'null'], format: int64, description: 'Opcional; solo clinica_admin lo asocia.'}
+        activo: {type: boolean, description: false desactiva sin borrar aplicaciones.}
+
+    VacunaCatalogoResponse:
+      type: object
+      required: [id, nombre, especie, intervaloDias, activo]
+      properties:
+        id: {type: integer, format: int64}
+        nombre: {type: string}
+        especie: {$ref: '#/components/schemas/Especie'}
+        intervaloDias: {type: integer, minimum: 1}
+        activo: {type: boolean}
+        conceptoId: {type: [integer, 'null'], format: int64}
+
+    VacunaCatalogoRecepcionResponse:
+      type: object
+      required: [nombre, especie]
+      properties:
+        nombre: {type: string}
+        especie: {$ref: '#/components/schemas/Especie'}
+        existencia: {type: integer, minimum: 0}
+      additionalProperties: false
+
+    VacunaAplicacionRequest:
+      type: object
+      required: [mascotaId, vacunaId, fechaAplicacion]
+      properties:
+        mascotaId: {type: integer, format: int64}
+        vacunaId: {type: integer, format: int64}
+        fechaAplicacion: {type: string, format: date, description: 'No futura en fecha local de clínica.'}
+        lote: {type: [string, 'null']}
+        observaciones: {type: [string, 'null']}
+        proximaDosis: {type: [string, 'null'], format: date, description: 'Ajuste posterior a aplicación; conserva cálculo original.'}
+
+    VacunaAplicadaResponse:
+      type: object
+      required: [id, mascotaId, vacunaId, fechaAplicacion, veterinarioId, proximaDosisCalculada, proximaDosis, version]
+      properties:
+        id: {type: integer, format: int64}
+        mascotaId: {type: integer, format: int64}
+        vacunaId: {type: integer, format: int64}
+        fechaAplicacion: {type: string, format: date}
+        veterinarioId: {type: integer, format: int64}
+        lote: {type: [string, 'null']}
+        observaciones: {type: [string, 'null']}
+        proximaDosisCalculada: {type: string, format: date}
+        proximaDosis: {type: string, format: date}
+        proximaDosisAjustada: {type: boolean}
+        version: {type: integer, minimum: 1}
+
+    VacunaAlertaResponse:
+      type: object
+      required: [mascotaId, mascotaNombre, propietarioNombre, vacunaId, vacunaNombre, proximaDosis, diasRestantes, estado]
+      properties:
+        mascotaId: {type: integer, format: int64}
+        mascotaNombre: {type: string}
+        propietarioNombre: {type: string}
+        vacunaId: {type: integer, format: int64}
+        vacunaNombre: {type: string}
+        proximaDosis: {type: string, format: date}
+        diasRestantes: {type: integer, description: 'Negativo cuando está vencida.'}
+        estado: {type: string, enum: [VENCIDA, PROXIMA]}
+
     Sexo:
       type: string
       enum: [MACHO, HEMBRA, DESCONOCIDO]
@@ -974,7 +1172,7 @@ components:
 
     BloqueoResponse:
       type: object
-      required: [id, inicio, fin, motivo]
+      required: [id, inicio, fin, motivo, activo]
       properties:
         id: {type: integer, format: int64}
         veterinarioId: {type: integer, format: int64}
@@ -982,7 +1180,7 @@ components:
         inicio: {type: string, format: date-time}
         fin: {type: string, format: date-time}
         motivo: {type: string}
-
+        activo: {type: boolean}
 
     PlanResponse:
       type: object
@@ -1164,6 +1362,36 @@ components:
                 properties:
                   data:
                     $ref: '#/components/schemas/BloqueoResponse'
+    VacunasCatalogo:
+      description: Catálogo activo de la clínica.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Respuesta'
+              - type: object
+                properties:
+                  data: {type: array, items: {oneOf: [{$ref: '#/components/schemas/VacunaCatalogoResponse'}, {$ref: '#/components/schemas/VacunaCatalogoRecepcionResponse'}]}}
+    VacunasAplicadas:
+      description: Cartilla de la mascota en orden cronológico inverso.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Respuesta'
+              - type: object
+                properties:
+                  data: {type: array, items: {$ref: '#/components/schemas/VacunaAplicadaResponse'}}
+    AlertasVacunas:
+      description: Dosis vencidas y próximas de las mascotas activas.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Respuesta'
+              - type: object
+                properties:
+                  data: {type: array, items: {$ref: '#/components/schemas/VacunaAlertaResponse'}}
     NoEncontrado:
       description: No existe en la clínica del token (también si es de otra clínica).
       content:
@@ -1195,7 +1423,7 @@ components:
           schema:
             $ref: '#/components/schemas/Error'
     Conflicto:
-      description: Conflicto de horario o folio (restricción de base de datos).
+      description: Conflicto de horario, folio o versión de aplicación.
       content:
         application/json:
           schema:
