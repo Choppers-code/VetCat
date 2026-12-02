@@ -53,6 +53,7 @@ Un cambio no se considera terminado si solo se probó en local. La Definition of
 | `VETCAT_APP_REDIRECT_URI` | `vetcat://callback` | `redirect_uri` del cliente `vetcat-app` |
 | `VETCAT_ADMIN_ORIGIN` | `http://localhost:8081` | Origen del cliente `vetcat-admin`: Web Origin y base de su `redirect_uri` |
 | `VETCAT_TOKEN_CLAVE` | valor local de 32+ bytes | Clave HMAC del token de tenant; la API no arranca sin ella |
+| `VETCAT_TOKEN_KID` | `dev-1` | Identificador de la clave actual; para rotar por entorno, en minúsculas y sin guiones (ver abajo) |
 | `VETCAT_DB_URL` | `jdbc:postgresql://localhost:5432/vetcat_db` | URL JDBC de la API; su puerto es el de `POSTGRES_PORT` |
 | `VETCAT_DEMO_CONTRASENA` | `Demo-solo-local-2026` | Contraseña de los usuarios de `sembrar-demo.ps1`; solo local |
 | `PGADMIN_PORT` | `5050` | pgAdmin, solo con el perfil `admin` |
@@ -62,6 +63,28 @@ Un cambio no se considera terminado si solo se probó en local. La Definition of
 **Realm de Keycloak.** `--import-realm` solo importa `realm-vetcat.json` si el realm `vetcat` todavía no existe. Quien ya levantó el stack antes de un cambio en ese archivo no lo recibe con `up -d`: hay que borrar el realm desde la consola de Keycloak (*Realm settings → Action → Delete*) y reiniciar el servicio con `docker compose -f infrastructure\docker\compose.yaml restart keycloak`. Se pierden los usuarios de prueba de ese realm, nada más.
 
 **Tema de inicio de sesión.** Vive en `infrastructure/keycloak/themes/vetcat` y el compose lo monta en Keycloak. En un realm que ya existe no hace falta borrarlo: tras `docker compose -f infrastructure\docker\compose.yaml up -d`, en la consola de Keycloak elige *Realm settings → Themes → Login theme → vetcat* y, en *Localization*, activa el español como idioma por defecto. En la nube hay que llevar la carpeta del tema junto al despliegue de Keycloak.
+
+**Rotar la clave del token de tenant.** La API firma el token de tenant con HMAC ([ADR-0003](adr/0003-token-por-clinica.md)). Para cambiar la clave sin cerrar las sesiones abiertas, se declaran varias claves en `vetcat.token.claves`, una por `kid`: la API firma con la del `kid` actual y acepta las demás mientras se retiran (#279).
+
+1. Genera la clave nueva, de al menos 32 bytes. En PowerShell: `$b = New-Object byte[] 48; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); [Convert]::ToBase64String($b)`.
+2. Declara la clave anterior y la nueva, y apunta `kid` a la nueva:
+
+   ```
+   VETCAT_TOKEN_KID=k2026b
+   VETCAT_TOKEN_CLAVES_K2026A=<clave anterior>
+   VETCAT_TOKEN_CLAVES_K2026B=<clave nueva>
+   ```
+
+   Reinicia la API. Los tokens nuevos salen con `kid` `k2026b`; los que ya estaban firmados con `k2026a` siguen valiendo hasta que expiran.
+3. Espera al menos la vigencia del token (`VETCAT_TOKEN_VIGENCIA`, 15 minutos por defecto) y unos minutos de margen. Después quita `VETCAT_TOKEN_CLAVES_K2026A` y reinicia. Para entonces ya no queda ningún token vigente firmado con ella; si apareciera uno, recibe 401.
+
+Cuidados:
+
+- **El `kid` por variable de entorno va en minúsculas y sin guiones ni guiones bajos.** Spring convierte `VETCAT_TOKEN_CLAVES_K2026B` en la clave `k2026b` del mapa, y un guion bajo lo tomaría como separador. El `kid` por defecto, `dev-1`, no se puede escribir así: si hoy se firma con `dev-1`, la primera rotación por entorno corta las sesiones abiertas (como mucho, la vigencia del token). Para no cortarlas, esa primera vez usa `SPRING_APPLICATION_JSON`, o deja fijado desde el principio un `VETCAT_TOKEN_KID` como `k2026a`. Si se necesita otro formato, las claves se pasan juntas en `SPRING_APPLICATION_JSON`, por ejemplo `{"vetcat":{"token":{"kid":"2026-b","claves":{"2026-a":"…","2026-b":"…"}}}}`.
+- **`VETCAT_TOKEN_CLAVE` tiene que seguir definida** aunque haya `claves`: `application.yml` la lee sin valor por defecto y la API no arranca si falta. Con `claves` declaradas se ignora; conviene dejar la anterior.
+- **La API se niega a arrancar** si el `kid` actual no está entre las `claves` o si alguna mide menos de 32 bytes. Es intencional: un error de configuración no debe dejar tokens sin poder validar.
+- **Con más de una instancia de la API**, haz el paso 2 en dos tiempos: primero agrega la clave nueva a todas las instancias sin cambiar `kid`, y solo cuando todas la conozcan cambia `kid`. Si no, una instancia rechazaría los tokens que acaba de firmar otra.
+- **Si la clave se filtró**, no esperes la vigencia: haz el paso 3 de inmediato. Todas las peticiones con tokens firmados con ella reciben 401, y esos usuarios tienen que volver a entrar.
 
 **Puertos.** Todos se publican en `127.0.0.1`, nunca fuera de la máquina.
 
