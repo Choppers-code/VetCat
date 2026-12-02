@@ -240,6 +240,27 @@ class PagoPlanHttpTest {
   }
 
   @Test
+  void un_pago_no_reactiva_una_clinica_dada_de_baja() throws Exception {
+    jdbc.update("UPDATE catalogo.clinica SET estado = 'BAJA' WHERE id = ?", clinica);
+
+    mockMvc
+        .perform(
+            post(RUTA.formatted(clinica))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    """
+                    {"monto":100.00,"periodoDesde":"2026-12-01","periodoHasta":"2027-01-01"}""")
+                .header("Authorization", "Bearer " + token("super_admin")))
+        .andExpect(status().is(422))
+        .andExpect(jsonPath("$.success").value(false));
+
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT estado FROM catalogo.clinica WHERE id = ?", String.class, clinica))
+        .isEqualTo("BAJA");
+  }
+
+  @Test
   void rechaza_un_periodo_invertido() throws Exception {
     mockMvc
         .perform(

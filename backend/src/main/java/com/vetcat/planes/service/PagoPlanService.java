@@ -56,9 +56,15 @@ public class PagoPlanService {
     long dias = ChronoUnit.DAYS.between(datos.periodoDesde(), datos.periodoHasta());
     LocalDate fin = inicio.plusDays(dias);
 
+    if ("BAJA".equals(clinica.getEstado())) {
+      throw new PagoPlanInvalidoException("La clínica está dada de baja; un pago no la reactiva");
+    }
+
     boolean reactivada = "SUSPENDIDA".equals(clinica.getEstado());
-    clinica.setEstado("ACTIVA");
-    clinicas.saveAndFlush(clinica);
+    if (reactivada) {
+      clinica.setEstado("ACTIVA");
+      clinicas.saveAndFlush(clinica);
+    }
 
     PagoPlan pago =
         new PagoPlan(clinicaId, reloj.instant(), datos.monto(), inicio, fin, actor.toString());
