@@ -69,7 +69,7 @@ El pie `Refs #23` enlaza el commit con el issue. `Closes #23`, que va en el PR, 
 - **Un PR por módulo y rebanada, no por archivo.** Hasta **1 200 líneas efectivas** (añadidas más borradas, sin contar generados ni migraciones) con una **guía de revisión de una página**: qué mirar, qué es mecánico, qué decisión se pide. Por encima de 1 200 se parte antes de abrirlo. Los PR de documentación, de configuración o de un solo archivo no tienen presupuesto.
 - **La aprobación sobrevive a los pushes** desde el ruleset del 2026-12-02: corregir una observación ya no cuesta una revisión nueva. Aun así, se rebasa antes de pedir revisión.
 - **Se rebasa antes de pedir revisión, no después.** Una rama desactualizada obliga a revisar dos veces el mismo diff.
-- **La migración se reserva en el issue.** Al abrir el issue que crea una migración se anota su número (`catalogo/V6`, `tenant/V2`). Dos PRs abiertos no comparten versión: Flyway no aplica migraciones fuera de orden y una base ya migrada se queda atrás.
+- **La migración se reserva en el issue, por bloques.** Al abrir el issue que crea una migración se anota su número (`catalogo/V6`, `tenant/V2`) y el módulo se queda con un bloque para no chocar con otro que avance en paralelo. Reservados de `tenant`: expediente 6–9, vacunas 10–12, caja 13–15, inventario 16–18, portal 19–21, notificaciones 22–24. De `catalogo`: el siguiente libre. Dos PRs abiertos no comparten versión: Flyway no aplica migraciones fuera de orden y una base ya migrada se queda atrás.
 - **Nada de refactores de paso.** Si un archivo no aparece en el issue, no va en el PR. Un diff que toca cosas que nadie pidió se devuelve.
 
 ### Cuando no cabe en un PR: PR apilados
