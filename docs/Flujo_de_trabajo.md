@@ -66,14 +66,15 @@ El pie `Refs #23` enlaza el commit con el issue. `Closes #23`, que va en el PR, 
 - El cuerpo completa la plantilla: qué cambia, issue, checklist de Definition of Done y riesgo.
 - No se fusiona con el CI en rojo ni con la revisión pedida pendiente.
 - Método de merge: **squash**. Deja un commit por issue y evita el ruido de las ramas.
-- **Presupuesto de revisión, no de líneas.** Por defecto, 400 líneas efectivas — añadidas más borradas, sin contar archivos generados ni migraciones. Un PR puede llegar a **800** si trae las tres cosas: una **guía de revisión de diez líneas** (qué mirar, qué es mecánico, qué decisión se pide), las pruebas de aislamiento y autorización, y un solo issue. Sin la guía, o por encima de 800, se parte antes de abrirlo.
-- **Se rebasa antes de pedir revisión, no después.** Un push o un cambio de base descarta la aprobación: pedir revisión sobre una rama desactualizada obliga a pedirla dos veces.
+- **Un PR por módulo y rebanada, no por archivo.** Hasta **1 200 líneas efectivas** (añadidas más borradas, sin contar generados ni migraciones) con una **guía de revisión de una página**: qué mirar, qué es mecánico, qué decisión se pide. Por encima de 1 200 se parte antes de abrirlo. Los PR de documentación, de configuración o de un solo archivo no tienen presupuesto.
+- **La aprobación sobrevive a los pushes** desde el ruleset del 2026-12-02: corregir una observación ya no cuesta una revisión nueva. Aun así, se rebasa antes de pedir revisión.
+- **Se rebasa antes de pedir revisión, no después.** Una rama desactualizada obliga a revisar dos veces el mismo diff.
 - **La migración se reserva en el issue.** Al abrir el issue que crea una migración se anota su número (`catalogo/V6`, `tenant/V2`). Dos PRs abiertos no comparten versión: Flyway no aplica migraciones fuera de orden y una base ya migrada se queda atrás.
 - **Nada de refactores de paso.** Si un archivo no aparece en el issue, no va en el PR. Un diff que toca cosas que nadie pidió se devuelve.
 
 ### Cuando no cabe en un PR: PR apilados
 
-Si un issue pide más de 400 líneas, se parte en PRs **en serie**: cada uno con su base en la rama del anterior, no todos contra `develop` a la vez.
+Solo si un módulo no cabe en 1 200 líneas se parte en PRs **en serie**: cada uno con su base en la rama del anterior, no todos contra `develop` a la vez. Apilar es la excepción, no la norma: cada base que se fusiona hay que reorientarla.
 
 ```text
 PR 1  ->  base: develop
