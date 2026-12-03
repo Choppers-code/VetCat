@@ -62,6 +62,15 @@ Un cambio no se considera terminado si solo se probó en local. La Definition of
 
 **Realm de Keycloak.** `--import-realm` solo importa `realm-vetcat.json` si el realm `vetcat` todavía no existe. Quien ya levantó el stack antes de un cambio en ese archivo no lo recibe con `up -d`: hay que borrar el realm desde la consola de Keycloak (*Realm settings → Action → Delete*) y reiniciar el servicio con `docker compose -f infrastructure\docker\compose.yaml restart keycloak`. Se pierden los usuarios de prueba de ese realm, nada más.
 
+**Recuperación de contraseña e invitaciones (#152).** Usan el flujo propio de Keycloak y su correo sale por Mailpit en local (`http://localhost:8025`). El realm fija cuánto dura cada enlace:
+
+| Enlace | Lo pide | Dura | Ajuste del realm |
+|---|---|---|---|
+| Recuperar contraseña (IDA-005), verificar correo | La propia persona | 15 minutos | `actionTokenGeneratedByUserLifespan: 900` |
+| Invitación o acciones que envía la clínica (IDA-007) | Un administrador | 2 días | `actionTokenGeneratedByAdminLifespan: 172800` |
+
+Cada enlace sirve una sola vez, y la pantalla de "¿Olvidaste tu contraseña?" responde lo mismo exista o no el correo: los dos son el comportamiento de Keycloak. En un realm que ya existía, estos valores no llegan con `up -d`: se ponen en *Realm settings → Tokens → Action tokens* o se borra el realm como se explica arriba. Para probarlo: en la pantalla de inicio de sesión, "¿Olvidaste tu contraseña?", escribe el correo de un usuario y abre el mensaje en Mailpit; el enlace funciona una vez y la segunda responde que ya no es válido.
+
 **Tema de inicio de sesión.** Vive en `infrastructure/keycloak/themes/vetcat` y el compose lo monta en Keycloak. En un realm que ya existe no hace falta borrarlo: tras `docker compose -f infrastructure\docker\compose.yaml up -d`, en la consola de Keycloak elige *Realm settings → Themes → Login theme → vetcat* y, en *Localization*, activa el español como idioma por defecto. En la nube hay que llevar la carpeta del tema junto al despliegue de Keycloak.
 
 **Rotar la clave del token de tenant.** La API firma el token de tenant con HMAC ([ADR-0003](adr/0003-token-por-clinica.md)). Para cambiar la clave sin cerrar las sesiones abiertas, se declaran varias claves en `vetcat.token.claves`, una por `kid`: la API firma con la del `kid` actual y acepta las demás mientras se retiran (#279).
