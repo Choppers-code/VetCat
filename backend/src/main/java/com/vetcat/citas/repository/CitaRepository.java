@@ -1,14 +1,51 @@
 package com.vetcat.citas.repository;
 
 import com.vetcat.citas.entity.Cita;
+import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface CitaRepository extends JpaRepository<Cita, Long> {
+
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
+  @Query("SELECT c FROM Cita c WHERE c.id = :id")
+  Optional<Cita> findForUpdateById(@Param("id") Long id);
+
+  @Query(
+      value =
+          """
+          SELECT EXISTS (
+              SELECT 1 FROM consulta
+              WHERE cita_id = :citaId
+                AND mascota_id = :mascotaId
+                AND veterinario_keycloak_id = :veterinarioId
+                AND estado = 'CERRADA'
+          )
+          """,
+      nativeQuery = true)
+  boolean tieneConsultaCerrada(
+      @Param("citaId") Long citaId,
+      @Param("mascotaId") Long mascotaId,
+      @Param("veterinarioId") UUID veterinarioId);
+
+  @Modifying
+  @Query(
+      value =
+          """
+          INSERT INTO auditoria (actor_keycloak_id, accion, entidad, entidad_id)
+          VALUES (:actor, :accion, 'cita', :citaId)
+          """,
+      nativeQuery = true)
+  void registrarCambio(
+      @Param("citaId") Long citaId, @Param("accion") String accion, @Param("actor") UUID actor);
 
   /** Citas activas (pendientes o confirmadas) de las mascotas que empiezan desde el instante. */
   @Query(

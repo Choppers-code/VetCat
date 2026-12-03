@@ -36,7 +36,7 @@ Regla: primero la base y la concurrencia; después la lógica. Cada tarea cabe e
 
 ## Fase 4 — Aparcado tras el viernes
 
-- [ ] **T019** Estados, transiciones, reprogramación y no asistencia (#188).
+- [X] **T019** Estados, transiciones, reprogramación y no asistencia (#188).
 - [ ] **T020** Solicitud de cita y límite de 3 pendientes (#190).
 - [ ] **T021** Solicitud de cancelación y resolución (#192).
 - [ ] **T022** Un bloqueo cancela citas activas (#194).

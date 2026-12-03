@@ -8,6 +8,7 @@ import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -29,5 +30,32 @@ public class CitasController {
   public Sobre<CitaResponse> crear(
       @Valid @RequestBody CitaRequest request, @AuthenticationPrincipal Jwt identidad) {
     return Sobre.ok(citas.crear(request, identidad));
+  }
+
+  @PostMapping("/{id}/confirmar")
+  public Sobre<CitaResponse> confirmar(
+      @PathVariable long id, @AuthenticationPrincipal Jwt identidad) {
+    return Sobre.ok(citas.confirmar(id, identidad));
+  }
+
+  @PostMapping("/{id}/atender")
+  public Sobre<CitaResponse> atender(
+      @PathVariable long id, @AuthenticationPrincipal Jwt identidad) {
+    return Sobre.ok(citas.atender(id, identidad));
+  }
+
+  @PostMapping("/{id}/no-asistio")
+  public Sobre<CitaResponse> marcarNoAsistio(
+      @PathVariable long id, @AuthenticationPrincipal Jwt identidad) {
+    return Sobre.ok(citas.marcarNoAsistio(id, identidad));
+  }
+
+  @PostMapping("/{id}/reprogramar")
+  @ResponseStatus(HttpStatus.CREATED)
+  public Sobre<CitaResponse> reprogramar(
+      @PathVariable long id,
+      @Valid @RequestBody CitaRequest request,
+      @AuthenticationPrincipal Jwt identidad) {
+    return Sobre.ok(citas.reprogramar(id, request, identidad));
   }
 }

@@ -22,6 +22,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.PessimisticLockingFailureException;
@@ -34,6 +35,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Transactional("tenantTransactionManager")
 public class CitasService {
+
+  private static final Set<String> ESTADOS_REPROGRAMABLES =
+      Set.of("PENDIENTE", "CONFIRMADA", "NO_ASISTIO");
 
   private final CitaRepository citas;
   private final ConsultorioRepository consultorios;
@@ -62,29 +66,85 @@ public class CitasService {
 
   @PreAuthorize("hasAnyRole('clinica_admin', 'recepcionista', 'veterinario')")
   public CitaResponse crear(CitaRequest request, Jwt identidad) {
+    return respuesta(guardarNueva(request, identidad, null));
+  }
+
+  @PreAuthorize("hasRole('veterinario')")
+  public CitaResponse confirmar(long id, Jwt identidad) {
+    Cita cita = citaParaVeterinario(id, identidad);
+    validarEstado(cita, "PENDIENTE");
+    cita.cambiarEstado("CONFIRMADA");
+    citas.registrarCambio(id, "CITA_CONFIRMADA", uuidIdentidad(identidad.getSubject()));
+    return respuesta(cita);
+  }
+
+  @PreAuthorize("hasRole('veterinario')")
+  public CitaResponse marcarNoAsistio(long id, Jwt identidad) {
+    Cita cita = citaParaVeterinario(id, identidad);
+    validarEstado(cita, "CONFIRMADA");
+    if (cita.getInicio().isAfter(Instant.now())) {
+      throw error(
+          HttpStatus.UNPROCESSABLE_CONTENT,
+          "No se puede marcar como no asistida antes del inicio de la cita");
+    }
+    cita.cambiarEstado("NO_ASISTIO");
+    citas.registrarCambio(id, "CITA_NO_ASISTIO", uuidIdentidad(identidad.getSubject()));
+    return respuesta(cita);
+  }
+
+  @PreAuthorize("hasRole('veterinario')")
+  public CitaResponse atender(long id, Jwt identidad) {
+    Cita cita = citaParaVeterinario(id, identidad);
+    validarEstado(cita, "CONFIRMADA");
+    boolean consultaCerrada =
+        citas.tieneConsultaCerrada(id, cita.getMascotaId(), uuidIdentidad(identidad.getSubject()));
+    if (!consultaCerrada) {
+      throw error(
+          HttpStatus.CONFLICT, "La cita solo puede marcarse atendida con una consulta cerrada");
+    }
+    cita.cambiarEstado("ATENDIDA");
+    citas.registrarCambio(id, "CITA_ATENDIDA", uuidIdentidad(identidad.getSubject()));
+    return respuesta(cita);
+  }
+
+  @PreAuthorize("hasAnyRole('clinica_admin', 'recepcionista', 'veterinario')")
+  public CitaResponse reprogramar(long id, CitaRequest request, Jwt identidad) {
+    Cita original = obtenerParaActualizar(id);
+    if (!ESTADOS_REPROGRAMABLES.contains(original.getEstado())) {
+      throw error(HttpStatus.CONFLICT, "La cita no se puede reprogramar desde su estado actual");
+    }
+    validarAgendaPropia(original.getVeterinarioId(), identidad);
+    UUID actor = uuidIdentidad(identidad.getSubject());
+    if (!"NO_ASISTIO".equals(original.getEstado())) {
+      long clinicaId = TenantContext.actual().orElseThrow();
+      long miembroId =
+          catalogo
+              .miembroActivoId(clinicaId, actor, identidad.getClaimAsStringList("roles"))
+              .orElseThrow(
+                  () -> error(HttpStatus.FORBIDDEN, "El usuario no pertenece a la clínica activa"));
+      original.cancelarPorReprogramacion(miembroId);
+      citas.flush();
+      citas.registrarCambio(id, "CITA_CANCELADA_POR_REPROGRAMACION", actor);
+    } else {
+      citas.registrarCambio(id, "CITA_REPROGRAMADA", actor);
+    }
+    Cita nueva = guardarNueva(request, identidad, id);
+    citas.registrarCambio(nueva.getId(), "CITA_CREADA_POR_REPROGRAMACION", actor);
+    return respuesta(nueva);
+  }
+
+  private Cita guardarNueva(CitaRequest request, Jwt identidad, Long reprogramadaDe) {
     long clinicaId = TenantContext.actual().orElseThrow();
     ZoneId zona =
         catalogo
             .zonaHorariaActiva(clinicaId)
             .orElseThrow(() -> error(HttpStatus.FORBIDDEN, "La clínica activa no está disponible"));
-    UUID keycloakIdVeterinario =
-        catalogo
-            .keycloakIdDeVeterinarioActivo(clinicaId, request.veterinarioId())
-            .orElseThrow(
-                () ->
-                    error(
-                        HttpStatus.NOT_FOUND,
-                        "No se encontró un veterinario activo en la clínica"));
-    List<String> roles = identidad.getClaimAsStringList("roles");
-    if (roles.contains("veterinario")
-        && !roles.contains("clinica_admin")
-        && !roles.contains("recepcionista")) {
-      UUID usuario = identidadDelVeterinario(identidad.getSubject());
-      if (!keycloakIdVeterinario.equals(usuario)) {
-        throw error(
-            HttpStatus.FORBIDDEN, "Un veterinario solo puede crear citas en su propia agenda");
-      }
-    }
+    catalogo
+        .keycloakIdDeVeterinarioActivo(clinicaId, request.veterinarioId())
+        .orElseThrow(
+            () ->
+                error(HttpStatus.NOT_FOUND, "No se encontró un veterinario activo en la clínica"));
+    validarAgendaPropia(request.veterinarioId(), identidad);
 
     MascotaResponse mascota = mascotas.activa(request.mascotaId());
     propietarios.retenerActivo(mascota.propietarioId());
@@ -106,18 +166,18 @@ public class CitasService {
 
     try {
       Cita cita =
-          citas.saveAndFlush(
-              new Cita(
-                  request.mascotaId(),
-                  request.veterinarioId(),
-                  request.consultorioId(),
-                  "CONSULTORIO",
-                  null,
-                  inicio,
-                  fin,
-                  opcional(request.motivo()),
-                  "PERSONAL"));
-      return respuesta(cita);
+          new Cita(
+              request.mascotaId(),
+              request.veterinarioId(),
+              request.consultorioId(),
+              "CONSULTORIO",
+              null,
+              inicio,
+              fin,
+              opcional(request.motivo()),
+              "PERSONAL");
+      cita.setReprogramadaDe(reprogramadaDe);
+      return citas.saveAndFlush(cita);
     } catch (DataIntegrityViolationException
         | PessimisticLockingFailureException
         | PersistenceException excepcion) {
@@ -125,6 +185,46 @@ public class CitasService {
         throw error(HttpStatus.CONFLICT, "La franja ya está ocupada por otra cita");
       }
       throw excepcion;
+    }
+  }
+
+  private Cita citaParaVeterinario(long id, Jwt identidad) {
+    Cita cita = obtenerParaActualizar(id);
+    validarVeterinarioAsignado(cita.getVeterinarioId(), identidad);
+    return cita;
+  }
+
+  private Cita obtenerParaActualizar(long id) {
+    return citas
+        .findForUpdateById(id)
+        .orElseThrow(() -> error(HttpStatus.NOT_FOUND, "No se encontró la cita"));
+  }
+
+  private void validarEstado(Cita cita, String estadoEsperado) {
+    if (!estadoEsperado.equals(cita.getEstado())) {
+      throw error(
+          HttpStatus.CONFLICT,
+          "No se puede realizar la transición desde el estado " + cita.getEstado());
+    }
+  }
+
+  private void validarAgendaPropia(long veterinarioId, Jwt identidad) {
+    List<String> roles = identidad.getClaimAsStringList("roles");
+    if (roles.contains("veterinario")
+        && !roles.contains("clinica_admin")
+        && !roles.contains("recepcionista")) {
+      validarVeterinarioAsignado(veterinarioId, identidad);
+    }
+  }
+
+  private void validarVeterinarioAsignado(long veterinarioId, Jwt identidad) {
+    long clinicaId = TenantContext.actual().orElseThrow();
+    UUID asignado =
+        catalogo
+            .keycloakIdDeVeterinarioActivo(clinicaId, veterinarioId)
+            .orElseThrow(() -> error(HttpStatus.NOT_FOUND, "No se encontró la cita en la clínica"));
+    if (!asignado.equals(uuidIdentidad(identidad.getSubject()))) {
+      throw error(HttpStatus.FORBIDDEN, "Un veterinario solo puede gestionar su propia agenda");
     }
   }
 
@@ -158,11 +258,11 @@ public class CitasService {
     }
   }
 
-  private static UUID identidadDelVeterinario(String subject) {
+  private static UUID uuidIdentidad(String subject) {
     try {
       return UUID.fromString(subject);
     } catch (IllegalArgumentException excepcion) {
-      throw error(HttpStatus.FORBIDDEN, "No se pudo validar la identidad del veterinario");
+      throw error(HttpStatus.FORBIDDEN, "No se pudo validar la identidad del usuario");
     }
   }
 
@@ -201,7 +301,8 @@ public class CitasService {
         cita.getInicio(),
         cita.getFin(),
         cita.getEstado(),
-        cita.getMotivo());
+        cita.getMotivo(),
+        cita.getReprogramadaDe());
   }
 
   private static AgendaException error(HttpStatus estado, String mensaje) {
