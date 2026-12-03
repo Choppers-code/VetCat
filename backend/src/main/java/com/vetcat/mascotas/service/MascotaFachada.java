@@ -68,6 +68,11 @@ public class MascotaFachada {
         .collect(Collectors.groupingBy(MascotaResponse::propietarioId));
   }
 
+  /** Mascotas activas de la clínica: el uso del límite \`mascotas\` (PLA-003). */
+  public long contarActivas() {
+    return mascotas.countByActivoTrue();
+  }
+
   public long contarCoincidencias(String texto, boolean incluirInactivos) {
     return mascotas.contarCoincidencias(texto, incluirInactivos);
   }

@@ -215,6 +215,23 @@ paths:
         '404':
           $ref: '#/components/responses/NoEncontrado'
 
+  /clinica/plan:
+    get:
+      summary: Plan de la propia clínica, con su vigencia y su uso.
+      description: >-
+        Solo el clinica_admin (PLA-005). Es de lectura: el plan lo cambia el
+        super_admin. Durante la gracia, vencida y enGracia avisan sin bloquear.
+      operationId: consultarPlanDeLaClinica
+      responses:
+        '200':
+          $ref: '#/components/responses/PlanDeLaClinicaFicha'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+        '422':
+          $ref: '#/components/responses/EntradaInvalida'
+
   /propietarios:
     post:
       summary: Registrar un propietario (PRO-001).
@@ -2451,6 +2468,44 @@ components:
           type: [string, "null"]
         diagnostico:
           type: [string, "null"]
+    PlanDeClinicaResponse:
+      type: object
+      properties:
+        nombre:
+          type: string
+        funciones:
+          type: array
+          items:
+            type: string
+        vigencia:
+          $ref: '#/components/schemas/VigenciaDePlanResponse'
+        limites:
+          type: array
+          items:
+            $ref: '#/components/schemas/UsoDeLimiteResponse'
+    VigenciaDePlanResponse:
+      type: object
+      properties:
+        hasta:
+          type: [string, "null"]
+          format: date
+        diasRestantes:
+          type: integer
+        enGracia:
+          type: boolean
+        vencida:
+          type: boolean
+    UsoDeLimiteResponse:
+      type: object
+      properties:
+        recurso:
+          type: string
+        maximo:
+          type: integer
+        uso:
+          type: integer
+          format: int64
+
 
   responses:
     FranjasDisponibles:
@@ -2806,6 +2861,17 @@ components:
                             type: array
                             items:
                               $ref: '#/components/schemas/ConsultaResumenResponse'
+    PlanDeLaClinicaFicha:
+      description: Plan de la clínica, vigencia y uso frente a cada límite.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Respuesta'
+              - type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PlanDeClinicaResponse'
     EntradaInvalida:
       description: La entrada no supera la validación.
       content:
