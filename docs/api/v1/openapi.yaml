@@ -79,8 +79,8 @@ paths:
       summary: Guardar una versión nueva de la consulta.
       description: >-
         Solo el veterinario (EXP-002 y EXP-006). `versionBase` debe ser la última
-        versión y la consulta no puede estar cerrada; si no, 409. Ninguna versión
-        anterior se modifica.
+        versión; si no, 409. Una consulta cerrada se corrige con una versión nueva:
+        ninguna anterior se modifica.
       operationId: guardarConsulta
       requestBody:
         required: true
