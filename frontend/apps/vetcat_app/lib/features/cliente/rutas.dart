@@ -11,5 +11,19 @@ final rutasDeCliente = ShellRoute(
       path: Rutas.cliente,
       builder: (context, state) => const InicioDeCliente(),
     ),
+    GoRoute(
+      path: Rutas.clienteMascotas,
+      builder: (context, state) =>
+          const SeccionProximamente(titulo: 'Mis mascotas'),
+    ),
+    GoRoute(
+      path: Rutas.clienteCitas,
+      builder: (context, state) =>
+          const SeccionProximamente(titulo: 'Mis citas'),
+    ),
+    GoRoute(
+      path: Rutas.clientePerfil,
+      builder: (context, state) => const SeccionProximamente(titulo: 'Perfil'),
+    ),
   ],
 );
