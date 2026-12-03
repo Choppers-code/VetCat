@@ -8,6 +8,7 @@ public record CitaResponse(
     Long veterinarioId,
     String tipo,
     Long consultorioId,
+    String direccion,
     Instant inicio,
     Instant fin,
     String estado,

@@ -77,6 +77,7 @@ class EsquemaAgendaTest {
       UUID.fromString("00000000-0000-0000-0000-000000000101");
   private static final UUID OTRO_VETERINARIO_UUID =
       UUID.fromString("00000000-0000-0000-0000-000000000102");
+  private static final UUID ADMIN_UUID = UUID.fromString("00000000-0000-0000-0000-000000000105");
 
   @PersistenceContext(unitName = "tenant")
   EntityManager tenantEm;
@@ -155,6 +156,7 @@ class EsquemaAgendaTest {
     veterinarioOtraClinicaId =
         registraVeterinario(
             UUID.fromString("00000000-0000-0000-0000-000000000104"), otraClinicaId, "ACTIVO");
+    registraMembresia(ADMIN_UUID, clinicaId, "clinica_admin", "ACTIVO");
   }
 
   @BeforeEach
@@ -634,6 +636,7 @@ class EsquemaAgendaTest {
                             "Capacitación")))
             .andExpect(status().isCreated())
             .andExpect(jsonPath("$.data.activo").value(true))
+            .andExpect(jsonPath("$.data.citasCanceladas").value(1))
             .andReturn()
             .getResponse()
             .getContentAsString();
@@ -672,7 +675,13 @@ class EsquemaAgendaTest {
         .andExpect(status().isUnprocessableEntity())
         .andExpect(jsonPath("$.message").value(containsString("Mantenimiento")));
     assertThat(texto("SELECT estado FROM " + esquema + ".cita WHERE id = 1"))
-        .isEqualTo("PENDIENTE");
+        .isEqualTo("CANCELADA");
+    assertThat(texto("SELECT motivo_cancelacion FROM " + esquema + ".cita WHERE id = 1"))
+        .isEqualTo("Capacitación");
+    assertThat(
+            texto(
+                "SELECT (cancelada_por IS NOT NULL)::text FROM " + esquema + ".cita WHERE id = 1"))
+        .isEqualTo("true");
     assertThat(texto("SELECT count(*) FROM " + esquema + ".cita")).isEqualTo("1");
 
     mockMvc
@@ -1391,7 +1400,7 @@ class EsquemaAgendaTest {
   }
 
   private String tokenAdmin() {
-    return tokens.emitir("admin", clinicaId, List.of("clinica_admin"));
+    return tokens.emitir(ADMIN_UUID.toString(), clinicaId, List.of("clinica_admin"));
   }
 
   private static String solicitudBloqueo(
@@ -1444,6 +1453,11 @@ class EsquemaAgendaTest {
 
   private static long registraVeterinario(UUID usuarioId, long idClinica, String estado)
       throws SQLException {
+    return registraMembresia(usuarioId, idClinica, "veterinario", estado);
+  }
+
+  private static long registraMembresia(UUID usuarioId, long idClinica, String rol, String estado)
+      throws SQLException {
     try (Connection conexion = conexion();
         Statement sentencia = conexion.createStatement();
         ResultSet resultado =
@@ -1453,7 +1467,9 @@ class EsquemaAgendaTest {
                     + usuarioId
                     + "', "
                     + idClinica
-                    + ", 'veterinario', '"
+                    + ", '"
+                    + rol
+                    + "', '"
                     + estado
                     + "') RETURNING id")) {
       resultado.next();

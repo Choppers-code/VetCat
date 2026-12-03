@@ -46,6 +46,15 @@ public class CatalogoFachada {
   }
 
   @Transactional(value = "catalogoTransactionManager", readOnly = true)
+  public Optional<Long> membresiaActiva(long clinicaId, UUID keycloakId) {
+    return membresias
+        .findByKeycloakIdAndClinicaIdAndEstado(keycloakId, clinicaId, "ACTIVO")
+        .stream()
+        .findFirst()
+        .map(UsuarioClinica::getId);
+  }
+
+  @Transactional(value = "catalogoTransactionManager", readOnly = true)
   public Optional<Long> miembroActivoId(long clinicaId, UUID keycloakId, Collection<String> roles) {
     return membresias
         .findByKeycloakIdAndClinicaIdAndEstado(keycloakId, clinicaId, "ACTIVO")

@@ -9,4 +9,5 @@ public record BloqueoResponse(
     Instant inicio,
     Instant fin,
     String motivo,
-    boolean activo) {}
+    boolean activo,
+    Integer citasCanceladas) {}

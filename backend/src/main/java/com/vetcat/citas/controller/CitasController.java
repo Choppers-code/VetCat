@@ -2,6 +2,8 @@ package com.vetcat.citas.controller;
 
 import com.vetcat.citas.dto.CitaRequest;
 import com.vetcat.citas.dto.CitaResponse;
+import com.vetcat.citas.dto.SolicitudCancelacionRequest;
+import com.vetcat.citas.dto.SolicitudCancelacionResponse;
 import com.vetcat.citas.service.CitasService;
 import com.vetcat.shared.Sobre;
 import jakarta.validation.Valid;
@@ -30,6 +32,35 @@ public class CitasController {
   public Sobre<CitaResponse> crear(
       @Valid @RequestBody CitaRequest request, @AuthenticationPrincipal Jwt identidad) {
     return Sobre.ok(citas.crear(request, identidad));
+  }
+
+  @PostMapping("/solicitudes")
+  @ResponseStatus(HttpStatus.CREATED)
+  public Sobre<CitaResponse> solicitar(
+      @Valid @RequestBody CitaRequest request, @AuthenticationPrincipal Jwt identidad) {
+    return Sobre.ok(citas.crear(request, identidad));
+  }
+
+  @PostMapping("/{id}/solicitud-cancelacion")
+  public Sobre<SolicitudCancelacionResponse> solicitarCancelacion(
+      @PathVariable long id,
+      @Valid @RequestBody SolicitudCancelacionRequest request,
+      @AuthenticationPrincipal Jwt identidad) {
+    return Sobre.ok(citas.solicitarCancelacion(id, request, identidad));
+  }
+
+  @PostMapping("/{id}/cancelacion/aprobar")
+  public Sobre<SolicitudCancelacionResponse> aprobarCancelacion(
+      @PathVariable long id, @AuthenticationPrincipal Jwt identidad) {
+    return Sobre.ok(citas.aprobarCancelacion(id, identidad));
+  }
+
+  @PostMapping("/{id}/cancelacion/rechazar")
+  public Sobre<SolicitudCancelacionResponse> rechazarCancelacion(
+      @PathVariable long id,
+      @Valid @RequestBody(required = false) SolicitudCancelacionRequest request,
+      @AuthenticationPrincipal Jwt identidad) {
+    return Sobre.ok(citas.rechazarCancelacion(id, request, identidad));
   }
 
   @PostMapping("/{id}/confirmar")

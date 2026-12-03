@@ -7,6 +7,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import java.util.UUID;
 
 @Entity
 @Table(name = "cita")
@@ -55,6 +56,9 @@ public class Cita {
   @Column(name = "reprogramada_de")
   private Long reprogramadaDe;
 
+  @Column(name = "cliente_keycloak_id")
+  private UUID clienteKeycloakId;
+
   @Column(name = "creado_en", insertable = false, updatable = false)
   private Instant creadoEn;
 
@@ -82,6 +86,24 @@ public class Cita {
     this.fin = fin;
     this.motivo = motivo;
     this.origen = origen;
+  }
+
+  public void asignarCliente(UUID clienteKeycloakId) {
+    this.clienteKeycloakId = clienteKeycloakId;
+  }
+
+  public void cancelar(Long canceladaPor, String motivoCancelacion) {
+    if (!"CANCELADA".equals(estado) && !"ATENDIDA".equals(estado)) {
+      this.estado = "CANCELADA";
+      this.canceladaPor = canceladaPor;
+      this.motivoCancelacion = motivoCancelacion;
+    }
+  }
+
+  public void cancelarPorBloqueo(Long canceladaPor, String motivo) {
+    if ("PENDIENTE".equals(estado) || "CONFIRMADA".equals(estado)) {
+      cancelar(canceladaPor, motivo);
+    }
   }
 
   public Long getId() {
@@ -138,6 +160,10 @@ public class Cita {
 
   public Long getReprogramadaDe() {
     return reprogramadaDe;
+  }
+
+  public UUID getClienteKeycloakId() {
+    return clienteKeycloakId;
   }
 
   public Instant getCreadoEn() {

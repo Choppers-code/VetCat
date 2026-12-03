@@ -72,4 +72,32 @@ public interface CitaRepository extends JpaRepository<Cita, Long> {
       @Param("hasta") Instant hasta,
       @Param("consultorioId") Long consultorioId,
       @Param("veterinarioId") Long veterinarioId);
+
+  long countByClienteKeycloakIdAndEstadoAndOrigen(
+      java.util.UUID clienteKeycloakId, String estado, String origen);
+
+  @Query(
+      value =
+          """
+          SELECT 1 FROM pg_advisory_xact_lock(
+              hashtextextended(current_schema() || ':cliente:' || CAST(:cliente AS text), 0))
+          """,
+      nativeQuery = true)
+  Integer bloquearLimitePendientes(@Param("cliente") java.util.UUID cliente);
+
+  @Query(
+      """
+      select c from Cita c
+      where c.estado in ('PENDIENTE','CONFIRMADA')
+        and c.inicio < :fin and c.fin > :inicio
+        and (:consultorioId is null or c.consultorioId = :consultorioId)
+        and (:veterinarioId is null or c.veterinarioId = :veterinarioId)
+      """)
+  List<Cita> buscarActivasSolapadas(
+      @Param("inicio") Instant inicio,
+      @Param("fin") Instant fin,
+      @Param("consultorioId") Long consultorioId,
+      @Param("veterinarioId") Long veterinarioId);
+
+  Optional<Cita> findById(Long id);
 }
