@@ -209,19 +209,19 @@ class AgendaFlujosTest {
   private void mascota(long clinica, String esquema, UUID cliente, String nombre)
       throws SQLException {
     ejecuta(
-        "INSERT INTO "
-            + esquema
-            + ".propietario(nombre,telefono,cliente_keycloak_id) VALUES ('"
-            + nombre
-            + "','555','"
-            + cliente
-            + "')");
+        "INSERT INTO " + esquema + ".propietario(nombre,telefono) VALUES ('" + nombre + "','555')");
     ejecuta(
         "INSERT INTO "
             + esquema
             + ".mascota(propietario_id,nombre,especie) VALUES (1,'"
             + nombre
             + "','GATO')");
+    ejecuta(
+        "INSERT INTO "
+            + esquema
+            + ".vinculacion_portal(propietario_id,keycloak_id) VALUES (1,'"
+            + cliente
+            + "')");
   }
 
   private String token(UUID usuario, long clinica, String rol) {
@@ -322,6 +322,19 @@ class AgendaFlujosTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"motivo\":\"No puedo asistir\"}"))
         .andExpect(status().isOk());
+    UUID otroVeterinario = UUID.fromString("20000000-0000-0000-0000-000000000002");
+    ejecuta(
+        "INSERT INTO catalogo.usuario_clinica (keycloak_id,clinica_id,rol) "
+            + "VALUES ('"
+            + otroVeterinario
+            + "',"
+            + clinicaA
+            + ",'veterinario')");
+    mockMvc
+        .perform(
+            post("/api/v1/citas/1/cancelacion/aprobar")
+                .header("Authorization", token(otroVeterinario, clinicaA, "veterinario")))
+        .andExpect(status().isNotFound());
     mockMvc
         .perform(
             post("/api/v1/citas/1/cancelacion/aprobar")

@@ -64,8 +64,12 @@ public interface PropietarioRepository extends JpaRepository<Propietario, Long> 
 
   @Query(
       value =
-          "SELECT id FROM propietario WHERE id = :id AND activo "
-              + "AND cliente_keycloak_id = CAST(:cliente AS uuid)",
+          "SELECT p.id FROM propietario p "
+              + "JOIN vinculacion_portal v ON v.propietario_id = p.id "
+              + "WHERE p.id = :id AND p.activo "
+              + "AND v.estado = 'ACTIVA' "
+              + "AND v.keycloak_id = CAST(:cliente AS uuid) "
+              + "FOR SHARE",
       nativeQuery = true)
   Optional<Long> compartirActivoDelCliente(
       @Param("id") long id, @Param("cliente") java.util.UUID cliente);

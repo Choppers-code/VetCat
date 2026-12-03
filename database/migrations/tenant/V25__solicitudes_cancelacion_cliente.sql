@@ -1,8 +1,20 @@
-ALTER TABLE propietario
-    ADD COLUMN cliente_keycloak_id uuid;
-
 ALTER TABLE cita
     ADD COLUMN cliente_keycloak_id uuid;
+
+CREATE TABLE vinculacion_portal (
+    id             bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    propietario_id bigint NOT NULL REFERENCES propietario (id),
+    keycloak_id    uuid   NOT NULL,
+    estado         varchar(20) NOT NULL DEFAULT 'ACTIVA'
+        CONSTRAINT vinculacion_portal_estado_valido
+        CHECK (estado IN ('ACTIVA', 'INACTIVA')),
+    creada_en      timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT vinculacion_portal_unica UNIQUE (propietario_id, keycloak_id)
+);
+
+CREATE INDEX vinculacion_portal_cliente_idx
+    ON vinculacion_portal (keycloak_id)
+    WHERE estado = 'ACTIVA';
 
 CREATE INDEX cita_cliente_pendiente_idx
     ON cita (cliente_keycloak_id, inicio)

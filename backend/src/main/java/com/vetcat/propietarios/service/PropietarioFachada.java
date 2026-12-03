@@ -36,7 +36,7 @@ public class PropietarioFachada {
   }
 
   @Transactional(value = "tenantTransactionManager", propagation = Propagation.MANDATORY)
-  public void retenerDelCliente(long propietarioId, UUID clienteKeycloakId) {
+  public void retenerVinculado(long propietarioId, UUID clienteKeycloakId) {
     if (propietarios.compartirActivoDelCliente(propietarioId, clienteKeycloakId).isEmpty()) {
       throw new com.vetcat.mascotas.service.MascotaNoEncontradaException();
     }

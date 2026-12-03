@@ -52,9 +52,4 @@ public class CatalogoFachada {
         .findFirst()
         .map(UsuarioClinica::getId);
   }
-
-  @Transactional(value = "catalogoTransactionManager", readOnly = true)
-  public Optional<Long> primeraMembresiaActiva(long clinicaId) {
-    return membresias.findFirstByClinicaIdAndEstado(clinicaId, "ACTIVO").map(UsuarioClinica::getId);
-  }
 }

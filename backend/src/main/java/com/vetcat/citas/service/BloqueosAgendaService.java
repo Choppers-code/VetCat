@@ -108,14 +108,6 @@ public class BloqueosAgendaService {
       validarConsultorio(consultorioId);
     }
 
-    BloqueoAgenda bloqueo =
-        new BloqueoAgenda(
-            veterinarioId,
-            consultorioId,
-            request.inicio().toInstant(),
-            request.fin().toInstant(),
-            request.motivo().strip());
-    bloqueo = bloqueos.saveAndFlush(bloqueo);
     Long miembro = null;
     try {
       miembro =
@@ -124,12 +116,17 @@ public class BloqueosAgendaService {
       miembro = null;
     }
     if (miembro == null) {
-      miembro = catalogo.primeraMembresiaActiva(clinicaId).orElse(null);
-    }
-    if (miembro == null) {
       throw error(HttpStatus.FORBIDDEN, "No se pudo validar la identidad del actor");
     }
     final Long canceladaPor = miembro;
+    BloqueoAgenda bloqueo =
+        new BloqueoAgenda(
+            veterinarioId,
+            consultorioId,
+            request.inicio().toInstant(),
+            request.fin().toInstant(),
+            request.motivo().strip());
+    bloqueo = bloqueos.saveAndFlush(bloqueo);
     List<Cita> activas =
         citas.buscarActivasSolapadas(
             bloqueo.getInicio(), bloqueo.getFin(), consultorioId, veterinarioId);

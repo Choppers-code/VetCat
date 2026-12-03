@@ -79,10 +79,6 @@ public class CitasService {
   @PreAuthorize("hasAnyRole('clinica_admin', 'recepcionista', 'veterinario', 'cliente')")
   public CitaResponse crear(CitaRequest request, Jwt identidad) {
     long clinicaId = TenantContext.actual().orElseThrow();
-    String tipoSolicitado = request.tipo() == null ? "CONSULTORIO" : request.tipo();
-    if ("DOMICILIO".equals(tipoSolicitado)) {
-      planes.exigirFuncion(clinicaId, "visitas_domicilio");
-    }
     UUID clienteKeycloakId = null;
     if (tieneRol(identidad, "cliente")) {
       planes.exigirFuncion(clinicaId, "portal_cliente");
@@ -114,7 +110,7 @@ public class CitasService {
     MascotaResponse mascota = mascotas.activa(request.mascotaId());
     propietarios.retenerActivo(mascota.propietarioId());
     if (clienteKeycloakId != null) {
-      propietarios.retenerDelCliente(mascota.propietarioId(), clienteKeycloakId);
+      propietarios.retenerVinculado(mascota.propietarioId(), clienteKeycloakId);
       long pendientes =
           citas.countByClienteKeycloakIdAndEstadoAndOrigen(
               clienteKeycloakId, "PENDIENTE", "CLIENTE");
@@ -217,7 +213,8 @@ public class CitasService {
           HttpStatus.UNPROCESSABLE_CONTENT,
           "Solo se puede solicitar la cancelación con al menos 5 horas de anticipación");
     }
-    Optional<SolicitudCancelacionCita> existente = solicitudesCancelacion.findByCitaId(citaId);
+    Optional<SolicitudCancelacionCita> existente =
+        solicitudesCancelacion.findByCitaIdAndEstado(citaId, "PENDIENTE");
     if (existente.isPresent()) {
       SolicitudCancelacionCita solicitud = existente.get();
       return respuestaSolicitud(solicitud);
@@ -254,22 +251,22 @@ public class CitasService {
         solicitudesCancelacion
             .findByCitaId(citaId)
             .orElseThrow(() -> error(HttpStatus.NOT_FOUND, "No se encontró la solicitud"));
-    if (!solicitud.estaPendiente()) {
-      return respuestaSolicitud(solicitud);
-    }
     Cita cita =
         citas
             .findById(citaId)
             .orElseThrow(() -> error(HttpStatus.NOT_FOUND, "No se encontró la cita"));
-    if (!solicitud.estaPendiente()) {
-      return respuestaSolicitud(solicitud);
-    }
     long clinicaId = TenantContext.actual().orElseThrow();
     UUID veterinario = identidadCliente(identidad);
     Long resueltaPor =
         catalogo
             .membresiaActiva(clinicaId, veterinario)
             .orElseThrow(() -> error(HttpStatus.FORBIDDEN, "No se encontró al veterinario"));
+    if (!cita.getVeterinarioId().equals(resueltaPor)) {
+      throw error(HttpStatus.NOT_FOUND, "No se encontró la cita");
+    }
+    if (!solicitud.estaPendiente()) {
+      return respuestaSolicitud(solicitud);
+    }
     Instant ahora = reloj.instant();
     if (aprobar) {
       solicitud.resolver("APROBADA", resueltaPor, "Cancelación aprobada", ahora);
