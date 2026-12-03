@@ -2,6 +2,9 @@ package com.vetcat.shared;
 
 import com.vetcat.configuracion.service.AutoasignacionDeRolesException;
 import com.vetcat.configuracion.service.MiembroExistenteException;
+import com.vetcat.configuracion.service.MiembroNoEncontradoException;
+import com.vetcat.configuracion.service.PersonalInvalidoException;
+import com.vetcat.configuracion.service.UltimoAdministradorException;
 import com.vetcat.mascotas.service.CitasFuturasException;
 import com.vetcat.mascotas.service.MascotaNoEncontradaException;
 import com.vetcat.mascotas.service.PropietarioInactivoException;
@@ -130,6 +133,24 @@ public class ApiExceptionHandler {
   @ExceptionHandler(MiembroExistenteException.class)
   @ResponseStatus(HttpStatus.CONFLICT)
   public Sobre<Void> miembroExistente(MiembroExistenteException excepcion) {
+    return Sobre.error(excepcion.getMessage());
+  }
+
+  @ExceptionHandler(MiembroNoEncontradoException.class)
+  @ResponseStatus(HttpStatus.NOT_FOUND)
+  public Sobre<Void> miembroNoEncontrado(MiembroNoEncontradoException excepcion) {
+    return Sobre.error(excepcion.getMessage());
+  }
+
+  @ExceptionHandler(PersonalInvalidoException.class)
+  @ResponseStatus(HttpStatus.UNPROCESSABLE_CONTENT)
+  public Sobre<Void> personalInvalido(PersonalInvalidoException excepcion) {
+    return Sobre.error(excepcion.getMessage());
+  }
+
+  @ExceptionHandler(UltimoAdministradorException.class)
+  @ResponseStatus(HttpStatus.CONFLICT)
+  public Sobre<Void> ultimoAdministrador(UltimoAdministradorException excepcion) {
     return Sobre.error(excepcion.getMessage());
   }
 
