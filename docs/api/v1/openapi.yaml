@@ -764,8 +764,11 @@ paths:
         Roles: clinica_admin y veterinario. Un veterinario solo puede bloquear
         su propia agenda y debe indicar su veterinarioId; solo clinica_admin
         puede bloquear por consultorio o la agenda de otro veterinario. Los
-        intervalos usan la zona horaria de la clínica; no se modifican las citas
-        existentes.
+        intervalos usan la zona horaria de la clínica. Las citas activas
+        (`PENDIENTE` o `CONFIRMADA`) solapadas se cancelan automáticamente con
+        el motivo del bloqueo y registran `cancelada_por`; las citas
+        `CANCELADA` y `ATENDIDA` no se modifican. La respuesta informa
+        `citasCanceladas`.
       operationId: registrarBloqueo
       requestBody:
         required: true

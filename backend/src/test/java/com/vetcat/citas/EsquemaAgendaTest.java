@@ -634,6 +634,7 @@ class EsquemaAgendaTest {
                             "Capacitación")))
             .andExpect(status().isCreated())
             .andExpect(jsonPath("$.data.activo").value(true))
+            .andExpect(jsonPath("$.data.citasCanceladas").value(1))
             .andReturn()
             .getResponse()
             .getContentAsString();

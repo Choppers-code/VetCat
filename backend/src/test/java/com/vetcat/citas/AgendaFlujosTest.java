@@ -49,6 +49,8 @@ class AgendaFlujosTest {
   private static long clinicaB;
   private static String esquemaA;
   private static String esquemaB;
+  private static long veterinarioIdA;
+  private static long veterinarioIdB;
 
   @Container
   static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:17.11-alpine");
@@ -149,14 +151,27 @@ class AgendaFlujosTest {
             + ".bloqueo_agenda RESTART IDENTITY CASCADE");
     ejecuta("DELETE FROM catalogo.usuario_clinica");
     ejecuta("UPDATE catalogo.clinica SET plan_id=NULL");
+    veterinarioIdA =
+        Long.parseLong(
+            valor(
+                "INSERT INTO catalogo.usuario_clinica (keycloak_id,clinica_id,rol) "
+                    + "VALUES ('"
+                    + VETERINARIO
+                    + "',"
+                    + clinicaA
+                    + ",'veterinario') RETURNING id"));
+    veterinarioIdB =
+        Long.parseLong(
+            valor(
+                "INSERT INTO catalogo.usuario_clinica (keycloak_id,clinica_id,rol) "
+                    + "VALUES ('"
+                    + VETERINARIO
+                    + "',"
+                    + clinicaB
+                    + ",'veterinario') RETURNING id"));
     ejecuta(
         "INSERT INTO catalogo.usuario_clinica (keycloak_id,clinica_id,rol) "
             + "VALUES ('"
-            + VETERINARIO
-            + "',"
-            + clinicaA
-            + ",'veterinario'),"
-            + "('"
             + CLIENTE_A
             + "',"
             + clinicaA
@@ -223,7 +238,9 @@ class AgendaFlujosTest {
                 .header("Authorization", token(CLIENTE_A, clinicaA, "cliente"))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
-                    "{\"mascotaId\":1,\"veterinarioId\":1,\"tipo\":\"CONSULTORIO\","
+                    "{\"mascotaId\":1,\"veterinarioId\":"
+                        + veterinarioIdA
+                        + ",\"tipo\":\"CONSULTORIO\","
                         + "\"consultorioId\":1,\"inicio\":\"2027-01-04T10:00:00Z\","
                         + "\"duracionMinutos\":30}"))
         .andExpect(status().isUnprocessableEntity())
@@ -241,8 +258,9 @@ class AgendaFlujosTest {
 
     String cita =
         """
-        {"mascotaId":1,"veterinarioId":1,"tipo":"CONSULTORIO","consultorioId":1,
-         "inicio":"2027-01-04T10:00:00Z","duracionMinutos":30}""";
+        {"mascotaId":1,"veterinarioId":%d,"tipo":"CONSULTORIO","consultorioId":1,
+         "inicio":"2027-01-04T10:00:00Z","duracionMinutos":30}"""
+            .formatted(veterinarioIdA);
     for (int i = 0; i < 3; i++) {
       mockMvc
           .perform(
@@ -279,7 +297,9 @@ class AgendaFlujosTest {
             + esquemaA
             + ".cita(mascota_id,veterinario_id,tipo,consultorio_id,inicio,fin,estado,"
             + "origen,cliente_keycloak_id) VALUES "
-            + "(1,1,'CONSULTORIO',1,'2027-01-04T10:00:00Z','2027-01-04T10:30:00Z',"
+            + "(1,"
+            + veterinarioIdA
+            + ",'CONSULTORIO',1,'2027-01-04T10:00:00Z','2027-01-04T10:30:00Z',"
             + "'CONFIRMADA','CLIENTE','"
             + CLIENTE_A
             + "')");
@@ -322,7 +342,9 @@ class AgendaFlujosTest {
         "INSERT INTO "
             + esquemaA
             + ".cita(mascota_id,veterinario_id,tipo,consultorio_id,inicio,fin,estado,origen) "
-            + "VALUES (1,1,'CONSULTORIO',1,'2027-01-04T10:00:00Z','2027-01-04T10:30:00Z',"
+            + "VALUES (1,"
+            + veterinarioIdA
+            + ",'CONSULTORIO',1,'2027-01-04T10:00:00Z','2027-01-04T10:30:00Z',"
             + "'CONFIRMADA','PERSONAL')");
     ejecuta(
         "CREATE OR REPLACE FUNCTION "
@@ -344,7 +366,9 @@ class AgendaFlujosTest {
                         + tokens.emitir(VETERINARIO.toString(), clinicaA, List.of("veterinario")))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
-                    "{\"veterinarioId\":1,\"inicio\":\"2027-01-04T09:00:00Z\","
+                    "{\"veterinarioId\":"
+                        + veterinarioIdA
+                        + ",\"inicio\":\"2027-01-04T09:00:00Z\","
                         + "\"fin\":\"2027-01-04T11:00:00Z\",\"motivo\":\"Mantenimiento\"}"))
         .andExpect(status().is5xxServerError());
     assertThat(texto("SELECT count(*) FROM " + esquemaA + ".bloqueo_agenda")).isEqualTo("0");
@@ -365,7 +389,9 @@ class AgendaFlujosTest {
                         + tokens.emitir(VETERINARIO.toString(), clinicaA, List.of("clinica_admin")))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
-                    "{\"mascotaId\":1,\"veterinarioId\":1,\"tipo\":\"DOMICILIO\","
+                    "{\"mascotaId\":1,\"veterinarioId\":"
+                        + veterinarioIdA
+                        + ",\"tipo\":\"DOMICILIO\","
                         + "\"direccion\":\"Calle 1\",\"inicio\":\"2027-01-04T10:00:00Z\","
                         + "\"duracionMinutos\":30}"))
         .andExpect(status().isCreated())
@@ -380,7 +406,9 @@ class AgendaFlujosTest {
                         + tokens.emitir(VETERINARIO.toString(), clinicaB, List.of("veterinario")))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
-                    "{\"mascotaId\":1,\"veterinarioId\":1,\"tipo\":\"DOMICILIO\","
+                    "{\"mascotaId\":1,\"veterinarioId\":"
+                        + veterinarioIdB
+                        + ",\"tipo\":\"DOMICILIO\","
                         + "\"direccion\":\"Calle 2\",\"inicio\":\"2027-01-04T10:00:00Z\","
                         + "\"duracionMinutos\":30}"))
         .andExpect(status().isUnprocessableEntity())
