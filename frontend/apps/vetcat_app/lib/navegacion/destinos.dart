@@ -7,6 +7,8 @@ abstract final class Rutas {
   static const clienteCitas = '$cliente/citas';
   static const clientePerfil = '$cliente/perfil';
 
+  static String clienteMascota(int id) => '$clienteMascotas/$id';
+
   static String mascota(int id) => '$veterinario/mascotas/$id';
 
   /// `true` si [ubicacion] es [arbol] o está dentro de él.

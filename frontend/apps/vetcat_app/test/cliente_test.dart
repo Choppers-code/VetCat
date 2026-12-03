@@ -39,11 +39,10 @@ void main() {
     expect(find.text('Vista de cliente'), findsOneWidget);
   });
 
-  testWidgets('cada sección sin backend dice «Próximamente»', (tester) async {
+  testWidgets('las secciones sin backend dicen «Próximamente»', (tester) async {
     await e.entrar(tester);
 
     for (final (etiqueta, ruta) in [
-      ('Mascotas', Rutas.clienteMascotas),
       ('Citas', Rutas.clienteCitas),
       ('Perfil', Rutas.clientePerfil),
     ]) {

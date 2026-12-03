@@ -2,6 +2,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../navegacion/destinos.dart';
 import 'inicio.dart';
+import 'mis_mascotas.dart';
 
 /// Árbol de la vista de cliente.
 final rutasDeCliente = ShellRoute(
@@ -13,8 +14,16 @@ final rutasDeCliente = ShellRoute(
     ),
     GoRoute(
       path: Rutas.clienteMascotas,
-      builder: (context, state) =>
-          const SeccionProximamente(titulo: 'Mis mascotas'),
+      builder: (context, state) => const PantallaMisMascotas(),
+      routes: [
+        GoRoute(
+          path: ':id',
+          // Un id que no es número no existe: el backend responde 404.
+          builder: (context, state) => FichaDeMiMascota(
+            id: int.tryParse(state.pathParameters['id']!) ?? 0,
+          ),
+        ),
+      ],
     ),
     GoRoute(
       path: Rutas.clienteCitas,
