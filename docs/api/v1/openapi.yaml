@@ -1085,6 +1085,45 @@ paths:
         '422':
           $ref: '#/components/responses/EntradaInvalida'
 
+  /portal/citas:
+    get:
+      summary: Citas del cliente en la clínica del token (AGE-014 y POR-002).
+      description: >-
+        Solo cliente, y solo si el plan incluye portal_cliente (422 si no).
+        Citas de las mascotas activas de los propietarios activos vinculados a
+        la cuenta, de la más reciente a la más antigua. Con proximas=true, solo
+        las pendientes o confirmadas que empiezan desde ahora, de la más
+        cercana a la más lejana. No incluye consultorio, veterinario ni datos
+        clínicos. Sin vinculación, lista vacía.
+      operationId: listarCitasDelCliente
+      parameters:
+        - name: proximas
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: false
+      responses:
+        '200':
+          description: Citas propias.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Respuesta'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/CitaPortalResponse'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+        '422':
+          $ref: '#/components/responses/EntradaInvalida'
+
   /portal/mascotas:
     get:
       summary: Mascotas del cliente en la clínica del token (POR-001).
@@ -1506,6 +1545,18 @@ components:
         clinicaId: {type: integer, format: int64}
         clinicaNombre: {type: string}
 
+    CitaPortalResponse:
+      type: object
+      description: Lo que el cliente ve de una cita; sin consultorio ni veterinario.
+      properties:
+        id: {type: integer, format: int64}
+        mascotaId: {type: integer, format: int64}
+        mascotaNombre: {type: string}
+        inicio: {type: string, format: date-time}
+        fin: {type: string, format: date-time}
+        estado: {type: string, enum: [PENDIENTE, CONFIRMADA, ATENDIDA, CANCELADA, NO_ASISTIO]}
+        tipo: {type: string}
+        motivo: {type: string, nullable: true}
     MascotaPortalResponse:
       type: object
       required: [id, nombre, especie]
