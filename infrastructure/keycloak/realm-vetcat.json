@@ -19,6 +19,8 @@
   "accessTokenLifespan": 300,
   "ssoSessionIdleTimeout": 1800,
   "ssoSessionMaxLifespan": 36000,
+  "actionTokenGeneratedByUserLifespan": 900,
+  "actionTokenGeneratedByAdminLifespan": 172800,
   "smtpServer": {
     "host": "${KC_SMTP_HOST}",
     "port": "${KC_SMTP_PORT}",
