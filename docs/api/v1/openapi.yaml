@@ -28,6 +28,193 @@ paths:
         '422':
           $ref: '#/components/responses/EntradaInvalida'
 
+  /consultas:
+    post:
+      summary: Abrir una consulta, con cita o sin ella.
+      description: >-
+        Solo el veterinario (EXP-001 y EXP-003). Con `citaId` la consulta nace
+        ligada a la cita y a su mascota; sin `citaId` se indica `mascotaId` y la
+        mascota debe estar activa. 403 si la cita es de otro veterinario; 404 si
+        la cita o la mascota son de otra clínica; 409 si la cita ya tiene
+        consulta o no está en un estado que la admita.
+      operationId: abrirConsulta
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConsultaRequest'
+      responses:
+        '201':
+          $ref: '#/components/responses/ConsultaEscrituraFicha'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+        '404':
+          $ref: '#/components/responses/NoEncontrado'
+        '409':
+          $ref: '#/components/responses/Conflicto'
+
+  /consultas/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      summary: Última versión de una consulta, auditada.
+      description: >-
+        Roles: veterinario y clinica_admin (EXP-007 y EXP-008). Cada lectura deja
+        un registro en la auditoría de la clínica; si la auditoría falla, no hay
+        datos.
+      operationId: consultarConsulta
+      responses:
+        '200':
+          $ref: '#/components/responses/ConsultaFicha'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+        '404':
+          $ref: '#/components/responses/NoEncontrado'
+    put:
+      summary: Guardar una versión nueva de la consulta.
+      description: >-
+        Solo el veterinario (EXP-002 y EXP-006). `versionBase` debe ser la última
+        versión y la consulta no puede estar cerrada; si no, 409. Ninguna versión
+        anterior se modifica.
+      operationId: guardarConsulta
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConsultaVersionRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/ConsultaEscrituraFicha'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+        '404':
+          $ref: '#/components/responses/NoEncontrado'
+        '409':
+          $ref: '#/components/responses/Conflicto'
+        '422':
+          $ref: '#/components/responses/EntradaInvalida'
+
+  /consultas/{id}/cerrar:
+    post:
+      summary: Cerrar la consulta.
+      description: >-
+        Solo el veterinario (EXP-005). 422 sin diagnóstico o tratamiento; 409 si
+        ya está cerrada. Si la consulta nació de una cita, la cita queda
+        ATENDIDA en la misma transacción.
+      operationId: cerrarConsulta
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          $ref: '#/components/responses/ConsultaEscrituraFicha'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+        '404':
+          $ref: '#/components/responses/NoEncontrado'
+        '409':
+          $ref: '#/components/responses/Conflicto'
+        '422':
+          $ref: '#/components/responses/EntradaInvalida'
+
+  /consultas/{id}/versiones:
+    get:
+      summary: Versiones de una consulta, de la más reciente a la más antigua.
+      description: 'Roles: veterinario y clinica_admin; auditado (EXP-006).'
+      operationId: listarVersionesDeConsulta
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          $ref: '#/components/responses/VersionesDeConsulta'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+        '404':
+          $ref: '#/components/responses/NoEncontrado'
+
+  /consultas/{id}/versiones/{numero}:
+    get:
+      summary: Una versión concreta de la consulta.
+      description: 'Roles: veterinario y clinica_admin; auditado.'
+      operationId: consultarVersionDeConsulta
+      parameters:
+        - $ref: '#/components/parameters/Id'
+        - name: numero
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          $ref: '#/components/responses/ConsultaVersionFicha'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+        '404':
+          $ref: '#/components/responses/NoEncontrado'
+
+  /consultas/{id}/receta.pdf:
+    get:
+      summary: Receta de la última versión, en PDF.
+      description: >-
+        Solo el veterinario (EXP-009). 409 si la consulta está abierta; 422 sin
+        medicamentos. El PDF se arma al momento, lleva la leyenda de que no tiene
+        validez legal y no se guarda.
+      operationId: descargarReceta
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: PDF de la receta.
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+        '404':
+          $ref: '#/components/responses/NoEncontrado'
+        '409':
+          $ref: '#/components/responses/Conflicto'
+        '422':
+          $ref: '#/components/responses/EntradaInvalida'
+
+  /mascotas/{id}/consultas:
+    get:
+      summary: Historial clínico de una mascota, en orden inverso.
+      description: >-
+        Roles: veterinario y clinica_admin; auditado (EXP-007). Incluye las
+        consultas con y sin cita.
+      operationId: historialDeMascota
+      parameters:
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          $ref: '#/components/responses/HistorialDeMascota'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+        '404':
+          $ref: '#/components/responses/NoEncontrado'
+
   /propietarios:
     post:
       summary: Registrar un propietario (PRO-001).
@@ -1638,6 +1825,195 @@ components:
           format: date-time
           description: Fin exclusivo de la franja en la zona horaria de la clínica.
 
+    ConsultaRequest:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [citaId]
+          properties:
+            citaId:
+              type: integer
+              format: int64
+        - type: object
+          additionalProperties: false
+          required: [mascotaId]
+          properties:
+            mascotaId:
+              type: integer
+              format: int64
+      description: Con citaId la cita manda la mascota; sin citaId se indica mascotaId.
+    ConsultaEscrituraResponse:
+      type: object
+      description: Respuesta de una escritura; no lleva contenido clínico.
+      properties:
+        id:
+          type: integer
+          format: int64
+        estado:
+          type: string
+          enum: [ABIERTA, CERRADA]
+        numeroVersion:
+          type: integer
+    ConsultaVersionRequest:
+      type: object
+      required: [versionBase]
+      properties:
+        versionBase:
+          type: integer
+          description: Última versión conocida; 0 al abrir la consulta.
+        motivo:
+          type: [string, "null"]
+        pesoKg:
+          type: [number, "null"]
+          exclusiveMinimum: 0
+        temperaturaC:
+          type: [number, "null"]
+          exclusiveMinimum: 0
+        anamnesis:
+          type: [string, "null"]
+        exploracion:
+          type: [string, "null"]
+        diagnosticos:
+          type: array
+          items:
+            type: string
+        tratamientos:
+          type: array
+          items:
+            type: string
+        notas:
+          type: array
+          items:
+            type: string
+        medicamentos:
+          type: array
+          items:
+            $ref: '#/components/schemas/MedicamentoRequest'
+    MedicamentoRequest:
+      type: object
+      required: [nombre, dosis, frecuencia, duracion]
+      properties:
+        nombre:
+          type: string
+          maxLength: 200
+        dosis:
+          type: string
+          maxLength: 100
+        frecuencia:
+          type: string
+          maxLength: 100
+        duracion:
+          type: string
+          maxLength: 100
+        indicaciones:
+          type: [string, "null"]
+    MedicamentoResponse:
+      type: object
+      properties:
+        nombre:
+          type: string
+        dosis:
+          type: string
+        frecuencia:
+          type: string
+        duracion:
+          type: string
+        indicaciones:
+          type: [string, "null"]
+    ConsultaVersionResponse:
+      type: object
+      properties:
+        numero:
+          type: integer
+        autorKeycloakId:
+          type: string
+          format: uuid
+        creadaEn:
+          type: string
+          format: date-time
+        motivo:
+          type: [string, "null"]
+        pesoKg:
+          type: [number, "null"]
+        temperaturaC:
+          type: [number, "null"]
+        anamnesis:
+          type: [string, "null"]
+        exploracion:
+          type: [string, "null"]
+        diagnosticos:
+          type: array
+          items:
+            type: string
+        tratamientos:
+          type: array
+          items:
+            type: string
+        notas:
+          type: array
+          items:
+            type: string
+        medicamentos:
+          type: array
+          items:
+            $ref: '#/components/schemas/MedicamentoResponse'
+    ConsultaVersionResumenResponse:
+      type: object
+      properties:
+        numero:
+          type: integer
+        autorKeycloakId:
+          type: string
+          format: uuid
+        creadaEn:
+          type: string
+          format: date-time
+        camposCambiados:
+          type: array
+          items:
+            type: string
+    ConsultaResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        mascotaId:
+          type: integer
+          format: int64
+        citaId:
+          type: [integer, "null"]
+        estado:
+          type: string
+          enum: [ABIERTA, CERRADA]
+        abiertaEn:
+          type: string
+          format: date-time
+        cerradaEn:
+          type: [string, "null"]
+          format: date-time
+        version:
+          oneOf:
+            - $ref: '#/components/schemas/ConsultaVersionResponse'
+            - type: "null"
+    ConsultaResumenResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        citaId:
+          type: [integer, "null"]
+        abiertaEn:
+          type: string
+          format: date-time
+        veterinarioKeycloakId:
+          type: string
+          format: uuid
+        motivo:
+          type: [string, "null"]
+        diagnostico:
+          type: [string, "null"]
 
   responses:
     FranjasDisponibles:
@@ -1907,6 +2283,70 @@ components:
                 properties:
                   data:
                     $ref: '#/components/schemas/PagoPlanResponse'
+    ConsultaEscrituraFicha:
+      description: Identificador, estado y número de versión; sin contenido clínico.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Respuesta'
+              - type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ConsultaEscrituraResponse'
+    ConsultaFicha:
+      description: Consulta con su última versión.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Respuesta'
+              - type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ConsultaResponse'
+    ConsultaVersionFicha:
+      description: Versión guardada o leída.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Respuesta'
+              - type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ConsultaVersionResponse'
+    VersionesDeConsulta:
+      description: Versiones de la consulta, de la más reciente a la más antigua.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Respuesta'
+              - type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ConsultaVersionResumenResponse'
+    HistorialDeMascota:
+      description: Consultas de la mascota, de la más reciente a la más antigua.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Respuesta'
+              - type: object
+                properties:
+                  data:
+                    allOf:
+                      - $ref: '#/components/schemas/Paginacion'
+                      - type: object
+                        properties:
+                          contenido:
+                            type: array
+                            items:
+                              $ref: '#/components/schemas/ConsultaResumenResponse'
     EntradaInvalida:
       description: La entrada no supera la validación.
       content:
