@@ -18,6 +18,11 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -25,6 +30,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -61,6 +67,79 @@ class AgendaFlujosTest {
     registro.add("spring.datasource.url", POSTGRES::getJdbcUrl);
     registro.add("spring.datasource.username", POSTGRES::getUsername);
     registro.add("spring.datasource.password", POSTGRES::getPassword);
+  }
+
+  @Test
+  void solicitudes_concurrentes_no_superan_el_limite_de_tres_pendientes() throws Exception {
+    plan(clinicaA, true, false);
+    mascota(clinicaA, esquemaA, CLIENTE_A, "Luna");
+    ejecuta("INSERT INTO " + esquemaA + ".consultorio(nombre) VALUES ('Central')");
+    ejecuta(
+        "INSERT INTO "
+            + esquemaA
+            + ".horario_consultorio(consultorio_id,dia_semana,inicio,fin) "
+            + "VALUES (1,1,'09:00','17:00')");
+    ejecuta(
+        "INSERT INTO "
+            + esquemaA
+            + ".cita(mascota_id,veterinario_id,tipo,consultorio_id,inicio,fin,estado,"
+            + "origen,cliente_keycloak_id) VALUES "
+            + "(1,"
+            + veterinarioIdA
+            + ",'CONSULTORIO',1,'2027-01-04T10:00:00Z','2027-01-04T10:30:00Z','PENDIENTE','CLIENTE','"
+            + CLIENTE_A
+            + "'),"
+            + "(1,"
+            + veterinarioIdA
+            + ",'CONSULTORIO',1,'2027-01-04T11:00:00Z','2027-01-04T11:30:00Z','PENDIENTE','CLIENTE','"
+            + CLIENTE_A
+            + "')");
+    String cuerpo =
+        """
+        {"mascotaId":1,"veterinarioId":%d,"tipo":"CONSULTORIO","consultorioId":1,
+         "inicio":"2027-01-04T12:00:00Z","duracionMinutos":30}"""
+            .formatted(veterinarioIdA);
+    CountDownLatch preparadas = new CountDownLatch(2);
+    CountDownLatch iniciar = new CountDownLatch(1);
+    ExecutorService ejecutores = Executors.newFixedThreadPool(2);
+    try {
+      java.util.concurrent.Callable<Integer> peticion =
+          () -> {
+            preparadas.countDown();
+            if (!iniciar.await(10, TimeUnit.SECONDS)) {
+              throw new IllegalStateException("No se liberó la barrera");
+            }
+            return mockMvc
+                .perform(
+                    post("/api/v1/citas/solicitudes")
+                        .header("Authorization", token(CLIENTE_A, clinicaA, "cliente"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(cuerpo))
+                .andReturn()
+                .getResponse()
+                .getStatus();
+          };
+      Future<Integer> primera = ejecutores.submit(peticion);
+      Future<Integer> segunda = ejecutores.submit(peticion);
+      assertThat(preparadas.await(10, TimeUnit.SECONDS)).isTrue();
+      iniciar.countDown();
+      java.util.List<Integer> estados =
+          java.util.List.of(primera.get(20, TimeUnit.SECONDS), segunda.get(20, TimeUnit.SECONDS));
+      assertThat(estados)
+          .containsExactlyInAnyOrder(
+              HttpStatus.CREATED.value(), HttpStatus.UNPROCESSABLE_CONTENT.value());
+      assertThat(
+              texto(
+                  "SELECT count(*) FROM "
+                      + esquemaA
+                      + ".cita WHERE estado='PENDIENTE' "
+                      + "AND cliente_keycloak_id='"
+                      + CLIENTE_A
+                      + "'"))
+          .isEqualTo("3");
+    } finally {
+      ejecutores.shutdownNow();
+    }
   }
 
   @Autowired MockMvc mockMvc;
@@ -334,7 +413,14 @@ class AgendaFlujosTest {
         .perform(
             post("/api/v1/citas/1/cancelacion/aprobar")
                 .header("Authorization", token(otroVeterinario, clinicaA, "veterinario")))
-        .andExpect(status().isNotFound());
+        .andExpect(status().isForbidden());
+    mockMvc
+        .perform(
+            post("/api/v1/citas/1/cancelacion/rechazar")
+                .header("Authorization", token(otroVeterinario, clinicaA, "veterinario"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"motivo\":\"No corresponde\"}"))
+        .andExpect(status().isForbidden());
     mockMvc
         .perform(
             post("/api/v1/citas/1/cancelacion/aprobar")

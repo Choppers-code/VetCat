@@ -41,6 +41,15 @@ public interface CitaRepository extends JpaRepository<Cita, Long> {
       java.util.UUID clienteKeycloakId, String estado, String origen);
 
   @Query(
+      value =
+          """
+          SELECT 1 FROM pg_advisory_xact_lock(
+              hashtextextended(current_schema() || ':cliente:' || CAST(:cliente AS text), 0))
+          """,
+      nativeQuery = true)
+  Integer bloquearLimitePendientes(@Param("cliente") java.util.UUID cliente);
+
+  @Query(
       """
       select c from Cita c
       where c.estado in ('PENDIENTE','CONFIRMADA')

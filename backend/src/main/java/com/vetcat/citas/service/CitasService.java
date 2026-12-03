@@ -111,6 +111,7 @@ public class CitasService {
     propietarios.retenerActivo(mascota.propietarioId());
     if (clienteKeycloakId != null) {
       propietarios.retenerVinculado(mascota.propietarioId(), clienteKeycloakId);
+      citas.bloquearLimitePendientes(clienteKeycloakId);
       long pendientes =
           citas.countByClienteKeycloakIdAndEstadoAndOrigen(
               clienteKeycloakId, "PENDIENTE", "CLIENTE");
@@ -262,7 +263,7 @@ public class CitasService {
             .membresiaActiva(clinicaId, veterinario)
             .orElseThrow(() -> error(HttpStatus.FORBIDDEN, "No se encontró al veterinario"));
     if (!cita.getVeterinarioId().equals(resueltaPor)) {
-      throw error(HttpStatus.NOT_FOUND, "No se encontró la cita");
+      throw error(HttpStatus.FORBIDDEN, "La cita pertenece a otro veterinario");
     }
     if (!solicitud.estaPendiente()) {
       return respuestaSolicitud(solicitud);
