@@ -15,10 +15,11 @@ CitaResponse cita(
   EstadoDeCita estado = EstadoDeCita.confirmada,
   TipoDeCita tipo = TipoDeCita.consultorio,
   String? motivo,
+  int veterinarioId = 2,
 }) => CitaResponse(
   id: id,
   mascotaId: 3,
-  veterinarioId: 2,
+  veterinarioId: veterinarioId,
   tipo: tipo,
   consultorioId: tipo == TipoDeCita.consultorio ? 1 : null,
   inicio: inicio,
@@ -249,6 +250,117 @@ void main() {
       await abrir(tester);
 
       expect(find.text('El rango no es válido.'), findsOneWidget);
+    });
+  });
+
+  group('leyenda, estados y ficha (#196)', () {
+    final nueve = DateTime.utc(2026, 12, 3, 9);
+    final diez = DateTime.utc(2026, 12, 3, 10);
+
+    testWidgets('la leyenda lista a los veterinarios del rango', (
+      tester,
+    ) async {
+      agenda.citas = [
+        cita(1, nueve, veterinarioId: 5),
+        cita(2, diez, veterinarioId: 2),
+        cita(3, diez.add(const Duration(hours: 1)), veterinarioId: 5),
+      ];
+      await abrir(tester);
+
+      expect(find.byType(FilterChip), findsNWidgets(2));
+      expect(find.text('Veterinario 2'), findsWidgets);
+      expect(find.text('Veterinario 5'), findsWidgets);
+    });
+
+    testWidgets('elegir un veterinario filtra sin volver a pedir la agenda', (
+      tester,
+    ) async {
+      agenda.citas = [
+        cita(1, nueve, veterinarioId: 5, motivo: 'de cinco'),
+        cita(2, diez, veterinarioId: 2, motivo: 'de dos'),
+      ];
+      await abrir(tester);
+      expect(agenda.rangos, hasLength(1));
+
+      await tester.tap(find.widgetWithText(FilterChip, 'Veterinario 5'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('de cinco'), findsOneWidget);
+      expect(find.textContaining('de dos'), findsNothing);
+      expect(agenda.rangos, hasLength(1));
+
+      await tester.tap(find.widgetWithText(FilterChip, 'Veterinario 5'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('de dos'), findsOneWidget);
+    });
+
+    testWidgets('el color de un veterinario no cambia con el filtro', (
+      tester,
+    ) async {
+      agenda.citas = [
+        cita(1, nueve, veterinarioId: 5),
+        cita(2, diez, veterinarioId: 2),
+      ];
+      await abrir(tester);
+
+      Color? borde(String veterinario) {
+        final caja = tester.widget<DecoratedBox>(
+          find
+              .ancestor(
+                of: find.textContaining('· $veterinario'),
+                matching: find.byType(DecoratedBox),
+              )
+              .first,
+        );
+        return ((caja.decoration as BoxDecoration).border! as Border)
+            .left
+            .color;
+      }
+
+      final antes = borde('Veterinario 5');
+      expect(antes, isNot(borde('Veterinario 2')));
+      await tester.tap(find.widgetWithText(FilterChip, 'Veterinario 5'));
+      await tester.pumpAndSettle();
+      expect(borde('Veterinario 5'), antes);
+    });
+
+    testWidgets('una cita cancelada sigue visible, atenuada y con su texto', (
+      tester,
+    ) async {
+      agenda.citas = [cita(1, nueve, estado: EstadoDeCita.cancelada)];
+      await abrir(tester);
+
+      expect(find.text('Cancelada'), findsOneWidget);
+      final opacidad = tester.widget<Opacity>(
+        find.ancestor(
+          of: find.text('Cancelada'),
+          matching: find.byType(Opacity),
+        ),
+      );
+      expect(opacidad.opacity, lessThan(1));
+    });
+
+    testWidgets('tocar una cita abre su ficha y se cierra', (tester) async {
+      agenda.citas = [cita(1, nueve, motivo: 'Vacuna anual')];
+      await abrir(tester);
+
+      await tester.tap(find.textContaining('Vacuna anual'));
+      await tester.pumpAndSettle();
+      expect(find.text('03/12/2026 · 09:00 – 09:30'), findsOneWidget);
+      expect(find.text('Motivo: Vacuna anual'), findsOneWidget);
+      expect(find.text('En consultorio'), findsOneWidget);
+
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+      expect(find.text('Motivo: Vacuna anual'), findsNothing);
+    });
+
+    testWidgets('la ficha de una cancelada lo avisa', (tester) async {
+      agenda.citas = [cita(1, nueve, estado: EstadoDeCita.cancelada)];
+      await abrir(tester);
+
+      await tester.tap(find.textContaining('09:00 – 09:30'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('se canceló'), findsOneWidget);
     });
   });
 

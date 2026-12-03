@@ -3,6 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:vetcat_core/vetcat_core.dart';
 import 'package:vetcat_ui/vetcat_ui.dart';
 
+import 'estilo_de_cita.dart';
+import 'ficha_de_cita.dart';
+import 'leyenda_de_agenda.dart';
 import 'repositorio_de_agenda.dart';
 
 enum VistaDeAgenda { dia, semana }
@@ -46,14 +49,6 @@ String _diaCorto(DateTime d) => '${d.day} ${_meses[d.month - 1]}';
 String _titulo(DateTime d) =>
     '${_dias[d.weekday - 1]} ${_diaCorto(d)} ${d.year}';
 
-String _estado(EstadoDeCita e) => switch (e) {
-  EstadoDeCita.pendiente => 'Pendiente',
-  EstadoDeCita.confirmada => 'Confirmada',
-  EstadoDeCita.atendida => 'Atendida',
-  EstadoDeCita.noAsistio => 'No asistió',
-  EstadoDeCita.cancelada => 'Cancelada',
-};
-
 String _texto(Object error) => switch (error) {
   ErrorDeApi(tipo: TipoDeError.entradaInvalida, :final mensaje) => mensaje,
   ErrorDeApi(:final tipo) => ErrorDeApi.mensajePorTipo(tipo),
@@ -74,6 +69,9 @@ class _PantallaDeAgendaState extends ConsumerState<PantallaDeAgenda> {
   VistaDeAgenda _vista = VistaDeAgenda.dia;
   late DateTime _dia = _fecha(ref.read(ahoraProvider));
 
+  /// Veterinario elegido en la leyenda; `null` muestra todos.
+  int? _veterinario;
+
   DateTime get _inicio => _vista == VistaDeAgenda.dia ? _dia : _lunesDe(_dia);
 
   int get _diasDelRango => _vista == VistaDeAgenda.dia ? 1 : 7;
@@ -88,6 +86,34 @@ class _PantallaDeAgendaState extends ConsumerState<PantallaDeAgenda> {
     if (_vista == VistaDeAgenda.dia) return _titulo(_dia);
     final fin = _inicio.add(const Duration(days: 6));
     return '${_diaCorto(_inicio)} – ${_diaCorto(fin)} ${fin.year}';
+  }
+
+  /// La leyenda sale de las citas cargadas y filtra sin volver a pedirlas. Si
+  /// el veterinario elegido no tiene citas en este rango, se muestran todas.
+  Widget _conLeyenda(RangoDeAgenda rango, List<CitaResponse> citas) {
+    final veterinarios = {for (final c in citas) c.veterinarioId}.toList()
+      ..sort();
+    final elegido = veterinarios.contains(_veterinario) ? _veterinario : null;
+    return Column(
+      children: [
+        LeyendaDeAgenda(
+          veterinarios: veterinarios,
+          elegido: elegido,
+          alElegir: (id) => setState(() => _veterinario = id),
+        ),
+        Expanded(
+          child: _Citas(
+            inicio: rango.desde,
+            dias: _diasDelRango,
+            citas: [
+              for (final c in citas)
+                if (elegido == null || c.veterinarioId == elegido) c,
+            ],
+            conTitulos: _vista == VistaDeAgenda.semana,
+          ),
+        ),
+      ],
+    );
   }
 
   @override
@@ -148,12 +174,7 @@ class _PantallaDeAgendaState extends ConsumerState<PantallaDeAgenda> {
                   _texto(e),
                   alReintentar: () => ref.invalidate(agendaProvider(rango)),
                 ),
-                data: (citas) => _Citas(
-                  inicio: rango.desde,
-                  dias: _diasDelRango,
-                  citas: citas,
-                  conTitulos: _vista == VistaDeAgenda.semana,
-                ),
+                data: (citas) => _conLeyenda(rango, citas),
               ),
         ),
       ],
@@ -220,18 +241,42 @@ class _TarjetaDeCita extends StatelessWidget {
     final lugar = cita.tipo == TipoDeCita.domicilio
         ? 'A domicilio'
         : 'Consultorio';
-    return Card(
-      margin: const EdgeInsets.only(top: VetcatEspaciado.s),
-      child: ListTile(
-        title: Text('${_hora(cita.inicio)} – ${_hora(cita.fin)} · $lugar'),
-        subtitle: Text(
-          [
-            'Mascota ${cita.mascotaId} · Veterinario ${cita.veterinarioId}',
-            if (cita.motivo != null && cita.motivo!.isNotEmpty) cita.motivo!,
-          ].join('\n'),
+    final cancelada = cita.estado == EstadoDeCita.cancelada;
+    // Una cita cancelada sigue a la vista, atenuada y tachada.
+    return Opacity(
+      opacity: cancelada ? 0.55 : 1,
+      child: Card(
+        margin: const EdgeInsets.only(top: VetcatEspaciado.s),
+        clipBehavior: Clip.antiAlias,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            border: Border(
+              left: BorderSide(
+                color: colorDeVeterinario(cita.veterinarioId),
+                width: VetcatEspaciado.s,
+              ),
+            ),
+          ),
+          child: ListTile(
+            onTap: () => abrirFichaDeCita(context, cita),
+            title: Text(
+              '${_hora(cita.inicio)} – ${_hora(cita.fin)} · $lugar',
+              style: cancelada
+                  ? const TextStyle(decoration: TextDecoration.lineThrough)
+                  : null,
+            ),
+            subtitle: Text(
+              [
+                'Mascota ${cita.mascotaId} · '
+                    '${nombreDeVeterinario(cita.veterinarioId)}',
+                if (cita.motivo != null && cita.motivo!.isNotEmpty)
+                  cita.motivo!,
+              ].join('\n'),
+            ),
+            isThreeLine: cita.motivo != null && cita.motivo!.isNotEmpty,
+            trailing: EtiquetaDeEstado(cita.estado),
+          ),
         ),
-        isThreeLine: cita.motivo != null && cita.motivo!.isNotEmpty,
-        trailing: Chip(label: Text(_estado(cita.estado))),
       ),
     );
   }
