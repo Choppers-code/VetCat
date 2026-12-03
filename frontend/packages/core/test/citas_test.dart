@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:vetcat_core/vetcat_core.dart';
 
 void main() {
+  _pruebasDeCitaRequest();
   const hora = HoraDeClinica();
 
   group('HoraDeClinica', () {
@@ -99,6 +100,55 @@ void main() {
       expect(c.tipo, TipoDeCita.domicilio);
       expect(c.consultorioId, isNull);
       expect(c.motivo, isNull);
+    });
+  });
+}
+
+void _pruebasDeCitaRequest() {
+  group('formulario de cita (#198)', () {
+    test('la franja conserva el texto con desplazamiento para el POST', () {
+      final f = FranjaDisponible.fromJson({
+        'inicio': '2026-12-04T09:30:00-06:00',
+        'fin': '2026-12-04T10:00:00-06:00',
+      });
+
+      expect(f.inicioTexto, '2026-12-04T09:30:00-06:00');
+      expect(f.inicio, DateTime.utc(2026, 12, 4, 9, 30));
+      expect(f.fin, DateTime.utc(2026, 12, 4, 10));
+    });
+
+    test('la petición omite lo que no se llenó', () {
+      const r = CitaRequest(
+        mascotaId: 3,
+        veterinarioId: 2,
+        inicio: '2026-12-04T09:30:00-06:00',
+        duracionMinutos: 30,
+        consultorioId: 1,
+      );
+
+      expect(r.toJson(), {
+        'mascotaId': 3,
+        'veterinarioId': 2,
+        'tipo': 'CONSULTORIO',
+        'consultorioId': 1,
+        'inicio': '2026-12-04T09:30:00-06:00',
+        'duracionMinutos': 30,
+      });
+    });
+
+    test('consultorio y veterinario se leen del JSON', () {
+      expect(
+        ConsultorioResponse.fromJson({
+          'id': 1,
+          'nombre': 'Sala',
+          'activo': true,
+        }).nombre,
+        'Sala',
+      );
+      expect(
+        VeterinarioResponse.fromJson({'id': 7, 'nombre': 'Dra. Ríos'}).id,
+        7,
+      );
     });
   });
 }
