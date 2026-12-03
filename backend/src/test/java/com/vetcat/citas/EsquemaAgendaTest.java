@@ -77,6 +77,7 @@ class EsquemaAgendaTest {
       UUID.fromString("00000000-0000-0000-0000-000000000101");
   private static final UUID OTRO_VETERINARIO_UUID =
       UUID.fromString("00000000-0000-0000-0000-000000000102");
+  private static final UUID ADMIN_UUID = UUID.fromString("00000000-0000-0000-0000-000000000105");
 
   @PersistenceContext(unitName = "tenant")
   EntityManager tenantEm;
@@ -155,6 +156,7 @@ class EsquemaAgendaTest {
     veterinarioOtraClinicaId =
         registraVeterinario(
             UUID.fromString("00000000-0000-0000-0000-000000000104"), otraClinicaId, "ACTIVO");
+    registraMembresia(ADMIN_UUID, clinicaId, "clinica_admin", "ACTIVO");
   }
 
   @BeforeEach
@@ -1398,7 +1400,7 @@ class EsquemaAgendaTest {
   }
 
   private String tokenAdmin() {
-    return tokens.emitir("admin", clinicaId, List.of("clinica_admin"));
+    return tokens.emitir(ADMIN_UUID.toString(), clinicaId, List.of("clinica_admin"));
   }
 
   private static String solicitudBloqueo(
@@ -1451,6 +1453,11 @@ class EsquemaAgendaTest {
 
   private static long registraVeterinario(UUID usuarioId, long idClinica, String estado)
       throws SQLException {
+    return registraMembresia(usuarioId, idClinica, "veterinario", estado);
+  }
+
+  private static long registraMembresia(UUID usuarioId, long idClinica, String rol, String estado)
+      throws SQLException {
     try (Connection conexion = conexion();
         Statement sentencia = conexion.createStatement();
         ResultSet resultado =
@@ -1460,7 +1467,9 @@ class EsquemaAgendaTest {
                     + usuarioId
                     + "', "
                     + idClinica
-                    + ", 'veterinario', '"
+                    + ", '"
+                    + rol
+                    + "', '"
                     + estado
                     + "') RETURNING id")) {
       resultado.next();

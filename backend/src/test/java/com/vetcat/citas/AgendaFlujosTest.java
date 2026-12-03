@@ -327,7 +327,6 @@ class AgendaFlujosTest {
         .andExpect(jsonPath("$.message", containsString("portal_cliente")));
     plan(clinicaA, true, false);
     plan(clinicaB, true, false);
-    mascota(clinicaA, esquemaA, CLIENTE_A, "Luna");
     mascota(clinicaB, esquemaB, CLIENTE_B, "Milo");
     ejecuta("INSERT INTO " + esquemaA + ".consultorio(nombre) VALUES ('Central')");
     ejecuta(
