@@ -41,4 +41,28 @@ void main() {
     expect(s.clinicaId, 3);
     expect('$s', isNot(contains('secreto')));
   });
+
+  test('la sesión trae las funciones del plan junto a los roles', () {
+    final s = SesionResponse.fromJson({
+      'token': 't',
+      'clinicaId': 1,
+      'nombre': 'Norte',
+      'roles': ['cliente'],
+      'funciones': ['portal_cliente', 'ventas'],
+    });
+
+    expect(s.roles, ['cliente']);
+    expect(s.funciones, ['portal_cliente', 'ventas']);
+  });
+
+  test('una sesión sin funciones las deja vacías: se falla cerrado', () {
+    final s = SesionResponse.fromJson({
+      'token': 't',
+      'clinicaId': 1,
+      'nombre': 'Norte',
+      'roles': ['veterinario'],
+    });
+
+    expect(s.funciones, isEmpty);
+  });
 }

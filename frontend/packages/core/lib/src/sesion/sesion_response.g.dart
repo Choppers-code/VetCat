@@ -12,6 +12,11 @@ _SesionResponse _$SesionResponseFromJson(Map<String, dynamic> json) =>
       clinicaId: (json['clinicaId'] as num).toInt(),
       nombre: json['nombre'] as String,
       roles: (json['roles'] as List<dynamic>).map((e) => e as String).toList(),
+      funciones:
+          (json['funciones'] as List<dynamic>?)
+              ?.map((e) => e as String)
+              .toList() ??
+          const <String>[],
     );
 
 Map<String, dynamic> _$SesionResponseToJson(_SesionResponse instance) =>
@@ -20,4 +25,5 @@ Map<String, dynamic> _$SesionResponseToJson(_SesionResponse instance) =>
       'clinicaId': instance.clinicaId,
       'nombre': instance.nombre,
       'roles': instance.roles,
+      'funciones': instance.funciones,
     };

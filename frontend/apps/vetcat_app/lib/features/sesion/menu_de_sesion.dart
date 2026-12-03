@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../navegacion/permisos.dart';
 import '../../sesion/controlador_de_sesion.dart';
 import 'controlador_de_clinica.dart';
+import 'funciones.dart';
 import 'vista.dart';
 
 enum _Accion { cambiarDeClinica, cambiarDeVista, cerrarSesion }
@@ -32,7 +34,9 @@ class MenuDeSesion extends ConsumerWidget {
             value: _Accion.cambiarDeClinica,
             child: Text('Cambiar de clínica'),
           ),
-        if (clinica.puedeCambiarDeVista)
+        // La vista de cliente solo existe si el plan incluye el portal.
+        if (clinica.puedeCambiarDeVista &&
+            portalDisponible(ref.watch(funcionesProvider)))
           const PopupMenuItem(
             value: _Accion.cambiarDeVista,
             child: Text('Cambiar de vista'),

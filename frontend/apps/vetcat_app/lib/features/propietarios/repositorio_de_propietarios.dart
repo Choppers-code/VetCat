@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:vetcat_core/vetcat_core.dart';
 
 import '../sesion/controlador_de_clinica.dart';
+import '../sesion/funciones.dart';
 
 /// Llamadas del módulo de propietarios (contrato `docs/api/v1/openapi.yaml`).
 class RepositorioDePropietarios {
@@ -39,7 +40,8 @@ final repositorioDePropietariosProvider = Provider<RepositorioDePropietarios>(
   (ref) => RepositorioDePropietarios(ref.watch(apiProvider)),
 );
 
-/// Si el plan de la clínica incluye `visitas_domicilio` (PLA-004). **Todavía no
-/// hay de dónde leerlo**: el token no trae las funciones del plan y su
-/// verificación está aparcada (#156). Hasta entonces la dirección no se ofrece.
-final visitasDomicilioProvider = Provider<bool>((ref) => false);
+/// Si el plan de la clínica incluye `visitas_domicilio` (PLA-004): sale de las
+/// funciones de la sesión. Sin la función la dirección no se ofrece.
+final visitasDomicilioProvider = Provider<bool>(
+  (ref) => ref.watch(funcionesProvider).contains('visitas_domicilio'),
+);

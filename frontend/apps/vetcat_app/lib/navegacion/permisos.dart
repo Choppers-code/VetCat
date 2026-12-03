@@ -13,3 +13,10 @@ bool puedeVer(List<String> roles, String ubicacion) {
   }
   return false;
 }
+
+/// Función del plan que abre la vista de cliente (POR-001, PLA-004).
+const funcionDelPortal = 'portal_cliente';
+
+/// Si el plan de la clínica incluye el portal del cliente.
+bool portalDisponible(Iterable<String> funciones) =>
+    funciones.contains(funcionDelPortal);
