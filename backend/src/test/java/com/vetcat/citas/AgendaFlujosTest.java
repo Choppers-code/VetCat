@@ -14,6 +14,7 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
 import org.flywaydb.core.Flyway;
@@ -112,6 +113,8 @@ class AgendaFlujosTest {
 
   @BeforeEach
   void prepara() throws SQLException {
+    org.mockito.Mockito.when(reloj.instant()).thenReturn(Instant.parse("2027-01-01T00:00:00Z"));
+    org.mockito.Mockito.when(reloj.getZone()).thenReturn(ZoneOffset.UTC);
     ejecuta(
         "TRUNCATE "
             + esquemaA
@@ -270,12 +273,13 @@ class AgendaFlujosTest {
   void cancelacion_controlada_y_resolucion_idempotente() throws Exception {
     plan(clinicaA, true, false);
     mascota(clinicaA, esquemaA, CLIENTE_A, "Luna");
+    ejecuta("INSERT INTO " + esquemaA + ".consultorio(nombre) VALUES ('Central')");
     ejecuta(
         "INSERT INTO "
             + esquemaA
             + ".cita(mascota_id,veterinario_id,tipo,consultorio_id,inicio,fin,estado,"
             + "origen,cliente_keycloak_id) VALUES "
-            + "(1,1,'CONSULTORIO',NULL,'2027-01-04T10:00:00Z','2027-01-04T10:30:00Z',"
+            + "(1,1,'CONSULTORIO',1,'2027-01-04T10:00:00Z','2027-01-04T10:30:00Z',"
             + "'CONFIRMADA','CLIENTE','"
             + CLIENTE_A
             + "')");
@@ -313,11 +317,12 @@ class AgendaFlujosTest {
   @Test
   void bloqueo_cancela_activas_y_retrocede_si_falla() throws Exception {
     mascota(clinicaA, esquemaA, CLIENTE_A, "Luna");
+    ejecuta("INSERT INTO " + esquemaA + ".consultorio(nombre) VALUES ('Central')");
     ejecuta(
         "INSERT INTO "
             + esquemaA
-            + ".cita(mascota_id,veterinario_id,tipo,inicio,fin,estado,origen) "
-            + "VALUES (1,1,'CONSULTORIO','2027-01-04T10:00:00Z','2027-01-04T10:30:00Z',"
+            + ".cita(mascota_id,veterinario_id,tipo,consultorio_id,inicio,fin,estado,origen) "
+            + "VALUES (1,1,'CONSULTORIO',1,'2027-01-04T10:00:00Z','2027-01-04T10:30:00Z',"
             + "'CONFIRMADA','PERSONAL')");
     ejecuta(
         "CREATE OR REPLACE FUNCTION "

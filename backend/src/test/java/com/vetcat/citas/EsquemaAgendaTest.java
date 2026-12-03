@@ -672,7 +672,11 @@ class EsquemaAgendaTest {
         .andExpect(status().isUnprocessableEntity())
         .andExpect(jsonPath("$.message").value(containsString("Mantenimiento")));
     assertThat(texto("SELECT estado FROM " + esquema + ".cita WHERE id = 1"))
-        .isEqualTo("PENDIENTE");
+        .isEqualTo("CANCELADA");
+    assertThat(texto("SELECT motivo_cancelacion FROM " + esquema + ".cita WHERE id = 1"))
+        .isEqualTo("Capacitación");
+    assertThat(texto("SELECT cancelada_por IS NOT NULL FROM " + esquema + ".cita WHERE id = 1"))
+        .isEqualTo("true");
     assertThat(texto("SELECT count(*) FROM " + esquema + ".cita")).isEqualTo("1");
 
     mockMvc
