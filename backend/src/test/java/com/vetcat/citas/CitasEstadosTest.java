@@ -313,6 +313,42 @@ class CitasEstadosTest {
     como("recepcionista", clinicaA, post(ruta(id, accion))).andExpect(status().isForbidden());
   }
 
+  /** «Solo el veterinario asignado»: otro veterinario de la misma clínica no gestiona la cita. */
+  @Test
+  void otro_veterinario_no_puede_confirmar_ni_atender_una_cita_ajena() throws Exception {
+    UUID otro = UUID.fromString("c2d10b20-c7c6-4f82-bf11-000000000002");
+    ejecuta(
+        "INSERT INTO catalogo.usuario_clinica (keycloak_id, clinica_id, rol) VALUES ('"
+            + otro
+            + "', "
+            + clinicaA.id()
+            + ", 'veterinario') ON CONFLICT (keycloak_id, clinica_id, rol) DO NOTHING");
+    String tokenOtro = tokens.emitir(otro.toString(), clinicaA.id(), List.of("veterinario"));
+    long id = cita(clinicaA, "PENDIENTE", inicioFuturo());
+
+    mockMvc
+        .perform(post(ruta(id, "confirmar")).header("Authorization", "Bearer " + tokenOtro))
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.success").value(false));
+    assertThatEstado(clinicaA, id, "PENDIENTE");
+
+    ejecuta("UPDATE " + clinicaA.esquema() + ".cita SET estado = 'CONFIRMADA' WHERE id = " + id);
+    ejecuta(
+        "INSERT INTO "
+            + clinicaA.esquema()
+            + ".consulta (mascota_id, cita_id, veterinario_keycloak_id, estado, cerrada_en) "
+            + "VALUES (1, "
+            + id
+            + ", '"
+            + VETERINARIO
+            + "', 'CERRADA', now())");
+
+    mockMvc
+        .perform(post(ruta(id, "atender")).header("Authorization", "Bearer " + tokenOtro))
+        .andExpect(status().isForbidden());
+    assertThatEstado(clinicaA, id, "CONFIRMADA");
+  }
+
   private ResultActions como(
       String rol, ClinicaResponse clinica, MockHttpServletRequestBuilder peticion)
       throws Exception {
