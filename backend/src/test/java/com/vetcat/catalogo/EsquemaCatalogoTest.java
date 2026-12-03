@@ -37,6 +37,35 @@ class EsquemaCatalogoTest {
         .migrate();
   }
 
+  @Test
+  void la_clinica_guarda_direccion_y_horario_de_atencion() throws SQLException {
+    ejecuta(
+        "INSERT INTO catalogo.clinica (nombre, zona_horaria, direccion, horario_atencion)"
+            + " VALUES ('Norte', 'UTC', 'Calle 1', 'Lunes a viernes de 9 a 18')");
+
+    assertThat(consultaTexto("SELECT direccion FROM catalogo.clinica WHERE nombre = 'Norte'"))
+        .isEqualTo("Calle 1");
+    assertThat(
+            consultaTexto("SELECT horario_atencion FROM catalogo.clinica WHERE nombre = 'Norte'"))
+        .isEqualTo("Lunes a viernes de 9 a 18");
+  }
+
+  @Test
+  void rechaza_direccion_o_horario_en_blanco() throws SQLException {
+    assertThatThrownBy(
+            () ->
+                ejecuta(
+                    "INSERT INTO catalogo.clinica (nombre, zona_horaria, direccion)"
+                        + " VALUES ('Sin dirección', 'UTC', '   ')"))
+        .hasMessageContaining("clinica_direccion_no_vacia");
+    assertThatThrownBy(
+            () ->
+                ejecuta(
+                    "INSERT INTO catalogo.clinica (nombre, zona_horaria, horario_atencion)"
+                        + " VALUES ('Sin horario', 'UTC', '')"))
+        .hasMessageContaining("clinica_horario_no_vacio");
+  }
+
   private static Connection conexion() throws SQLException {
     return DriverManager.getConnection(
         POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
