@@ -26,6 +26,8 @@ public interface UsuarioClinicaRepository extends JpaRepository<UsuarioClinica, 
   List<UsuarioClinica> findByKeycloakIdAndClinicaIdAndEstado(
       UUID keycloakId, Long clinicaId, String estado);
 
+  Optional<UsuarioClinica> findFirstByClinicaIdAndEstado(Long clinicaId, String estado);
+
   /** Filas de una clínica con alguno de los roles dados, de cualquier usuario y estado. */
   List<UsuarioClinica> findByClinicaIdAndRolIn(Long clinicaId, Collection<String> roles);
 

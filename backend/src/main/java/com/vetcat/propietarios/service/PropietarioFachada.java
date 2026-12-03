@@ -1,6 +1,7 @@
 package com.vetcat.propietarios.service;
 
 import com.vetcat.propietarios.repository.PropietarioRepository;
+import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,6 +33,13 @@ public class PropietarioFachada {
   @Transactional(value = "tenantTransactionManager", propagation = Propagation.MANDATORY)
   public boolean retenerSiActivo(long propietarioId) {
     return propietarios.compartirActivo(propietarioId).isPresent();
+  }
+
+  @Transactional(value = "tenantTransactionManager", propagation = Propagation.MANDATORY)
+  public void retenerDelCliente(long propietarioId, UUID clienteKeycloakId) {
+    if (propietarios.compartirActivoDelCliente(propietarioId, clienteKeycloakId).isEmpty()) {
+      throw new com.vetcat.mascotas.service.MascotaNoEncontradaException();
+    }
   }
 
   /** Candado exclusivo del propietario, para dar de baja algo suyo. */

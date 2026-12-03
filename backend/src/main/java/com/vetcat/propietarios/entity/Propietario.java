@@ -7,6 +7,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import java.util.UUID;
 
 /**
  * Propietario del esquema de una clínica. Sin nombre de esquema: lo fija el {@code search_path}.
@@ -35,6 +36,9 @@ public class Propietario {
 
   @Column(name = "actualizado_en")
   private Instant actualizadoEn;
+
+  @Column(name = "cliente_keycloak_id")
+  private UUID clienteKeycloakId;
 
   protected Propietario() {}
 

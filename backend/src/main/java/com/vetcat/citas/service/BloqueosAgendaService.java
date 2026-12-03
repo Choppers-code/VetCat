@@ -4,8 +4,10 @@ import com.vetcat.catalogo.service.CatalogoFachada;
 import com.vetcat.citas.dto.BloqueoRequest;
 import com.vetcat.citas.dto.BloqueoResponse;
 import com.vetcat.citas.entity.BloqueoAgenda;
+import com.vetcat.citas.entity.Cita;
 import com.vetcat.citas.entity.Consultorio;
 import com.vetcat.citas.repository.BloqueoAgendaRepository;
+import com.vetcat.citas.repository.CitaRepository;
 import com.vetcat.citas.repository.ConsultorioRepository;
 import com.vetcat.shared.AgendaException;
 import com.vetcat.tenancy.TenantContext;
@@ -25,14 +27,17 @@ public class BloqueosAgendaService {
   private final BloqueoAgendaRepository bloqueos;
   private final ConsultorioRepository consultorios;
   private final CatalogoFachada catalogo;
+  private final CitaRepository citas;
 
   public BloqueosAgendaService(
       BloqueoAgendaRepository bloqueos,
       ConsultorioRepository consultorios,
-      CatalogoFachada catalogo) {
+      CatalogoFachada catalogo,
+      CitaRepository citas) {
     this.bloqueos = bloqueos;
     this.consultorios = consultorios;
     this.catalogo = catalogo;
+    this.citas = citas;
   }
 
   @Transactional(value = "tenantTransactionManager", readOnly = true)
@@ -67,7 +72,7 @@ public class BloqueosAgendaService {
     return bloqueos
         .buscarActivos(desde.toInstant(), hasta.toInstant(), consultorioFiltro, veterinarioFiltro)
         .stream()
-        .map(BloqueosAgendaService::respuesta)
+        .map(bloqueo -> respuesta(bloqueo, 0))
         .toList();
   }
 
@@ -110,7 +115,28 @@ public class BloqueosAgendaService {
             request.inicio().toInstant(),
             request.fin().toInstant(),
             request.motivo().strip());
-    return respuesta(bloqueos.saveAndFlush(bloqueo));
+    bloqueo = bloqueos.saveAndFlush(bloqueo);
+    Long miembro = null;
+    try {
+      miembro =
+          catalogo.membresiaActiva(clinicaId, UUID.fromString(identidad.getSubject())).orElse(null);
+    } catch (IllegalArgumentException ignorada) {
+      miembro = null;
+    }
+    if (miembro == null) {
+      miembro = catalogo.primeraMembresiaActiva(clinicaId).orElse(null);
+    }
+    if (miembro == null) {
+      throw error(HttpStatus.FORBIDDEN, "No se pudo validar la identidad del actor");
+    }
+    final Long canceladaPor = miembro;
+    List<Cita> activas =
+        citas.buscarActivasSolapadas(
+            bloqueo.getInicio(), bloqueo.getFin(), consultorioId, veterinarioId);
+    final String motivoCancelacion = bloqueo.getMotivo();
+    activas.forEach(cita -> cita.cancelarPorBloqueo(canceladaPor, motivoCancelacion));
+    citas.saveAllAndFlush(activas);
+    return respuesta(bloqueo, activas.size());
   }
 
   @PreAuthorize("hasAnyRole('clinica_admin', 'veterinario')")
@@ -126,7 +152,7 @@ public class BloqueosAgendaService {
       }
     }
     bloqueo.desactivar();
-    return respuesta(bloqueos.saveAndFlush(bloqueo));
+    return respuesta(bloqueos.saveAndFlush(bloqueo), 0);
   }
 
   private void validarVeterinario(long veterinarioId, long clinicaId) {
@@ -189,7 +215,7 @@ public class BloqueosAgendaService {
         && identidad.getClaimAsStringList("roles").contains(rol);
   }
 
-  private static BloqueoResponse respuesta(BloqueoAgenda bloqueo) {
+  private static BloqueoResponse respuesta(BloqueoAgenda bloqueo, int citasCanceladas) {
     return new BloqueoResponse(
         bloqueo.getId(),
         bloqueo.getVeterinarioId(),
@@ -197,7 +223,8 @@ public class BloqueosAgendaService {
         bloqueo.getInicio(),
         bloqueo.getFin(),
         bloqueo.getMotivo(),
-        bloqueo.isActivo());
+        bloqueo.isActivo(),
+        citasCanceladas);
   }
 
   private static AgendaException error(HttpStatus estado, String mensaje) {

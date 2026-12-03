@@ -1,0 +1,414 @@
+package com.vetcat.citas;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.vetcat.security.TokenTenantService;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import org.flywaydb.core.Flyway;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+
+@Testcontainers
+@SpringBootTest(
+    properties = {
+      "vetcat.migraciones.tenant=filesystem:../database/migrations/tenant",
+      "vetcat.token.clave=clave-de-prueba-con-mas-de-32-bytes-para-hmac"
+    })
+@AutoConfigureMockMvc
+class AgendaFlujosTest {
+
+  private static final UUID CLIENTE_A = UUID.fromString("10000000-0000-0000-0000-000000000001");
+  private static final UUID CLIENTE_B = UUID.fromString("10000000-0000-0000-0000-000000000002");
+  private static final UUID VETERINARIO = UUID.fromString("20000000-0000-0000-0000-000000000001");
+  private static long clinicaA;
+  private static long clinicaB;
+  private static String esquemaA;
+  private static String esquemaB;
+
+  @Container
+  static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:17.11-alpine");
+
+  @DynamicPropertySource
+  static void conexion(DynamicPropertyRegistry registro) {
+    registro.add("spring.datasource.url", POSTGRES::getJdbcUrl);
+    registro.add("spring.datasource.username", POSTGRES::getUsername);
+    registro.add("spring.datasource.password", POSTGRES::getPassword);
+  }
+
+  @Autowired MockMvc mockMvc;
+  @Autowired TokenTenantService tokens;
+  @MockitoBean Clock reloj;
+
+  @BeforeAll
+  static void migra() throws SQLException {
+    try (Connection c = conexion();
+        Statement s = c.createStatement()) {
+      s.execute("CREATE SCHEMA catalogo");
+    }
+    Flyway.configure()
+        .dataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())
+        .schemas("catalogo")
+        .defaultSchema("catalogo")
+        .locations("filesystem:../database/migrations/catalogo")
+        .load()
+        .migrate();
+    try (Connection c = conexion();
+        Statement s = c.createStatement()) {
+      ResultSet rs =
+          s.executeQuery(
+              "INSERT INTO catalogo.clinica (nombre,zona_horaria) "
+                  + "VALUES ('A','UTC') RETURNING id,esquema");
+      rs.next();
+      clinicaA = rs.getLong(1);
+      esquemaA = rs.getString(2);
+    }
+    migraEsquema(esquemaA);
+    try (Connection c = conexion();
+        Statement s = c.createStatement()) {
+      ResultSet rs =
+          s.executeQuery(
+              "INSERT INTO catalogo.clinica (nombre,zona_horaria) "
+                  + "VALUES ('B','UTC') RETURNING id,esquema");
+      rs.next();
+      clinicaB = rs.getLong(1);
+      esquemaB = rs.getString(2);
+    }
+    migraEsquema(esquemaB);
+  }
+
+  private static void migraEsquema(String esquema) {
+    Flyway.configure()
+        .dataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())
+        .schemas(esquema, "ext")
+        .defaultSchema(esquema)
+        .locations("filesystem:../database/migrations/tenant")
+        .load()
+        .migrate();
+  }
+
+  @BeforeEach
+  void prepara() throws SQLException {
+    ejecuta(
+        "TRUNCATE "
+            + esquemaA
+            + ".cita,"
+            + esquemaA
+            + ".solicitud_cancelacion_cita,"
+            + esquemaA
+            + ".mascota,"
+            + esquemaA
+            + ".propietario,"
+            + esquemaA
+            + ".consultorio,"
+            + esquemaA
+            + ".horario_consultorio,"
+            + esquemaA
+            + ".bloqueo_agenda RESTART IDENTITY CASCADE");
+    ejecuta(
+        "TRUNCATE "
+            + esquemaB
+            + ".cita,"
+            + esquemaB
+            + ".solicitud_cancelacion_cita,"
+            + esquemaB
+            + ".mascota,"
+            + esquemaB
+            + ".propietario,"
+            + esquemaB
+            + ".consultorio,"
+            + esquemaB
+            + ".horario_consultorio,"
+            + esquemaB
+            + ".bloqueo_agenda RESTART IDENTITY CASCADE");
+    ejecuta("DELETE FROM catalogo.usuario_clinica");
+    ejecuta("UPDATE catalogo.clinica SET plan_id=NULL");
+    ejecuta(
+        "INSERT INTO catalogo.usuario_clinica (keycloak_id,clinica_id,rol) "
+            + "VALUES ('"
+            + VETERINARIO
+            + "',"
+            + clinicaA
+            + ",'veterinario'),"
+            + "('"
+            + CLIENTE_A
+            + "',"
+            + clinicaA
+            + ",'cliente'),"
+            + "('"
+            + CLIENTE_B
+            + "',"
+            + clinicaB
+            + ",'cliente')");
+  }
+
+  private void plan(long clinica, boolean portal, boolean domicilio) throws SQLException {
+    long plan =
+        Long.parseLong(
+            valor(
+                "INSERT INTO catalogo.plan(nombre) VALUES ('Plan "
+                    + System.nanoTime()
+                    + "') RETURNING id"));
+    if (portal) {
+      ejecuta(
+          "INSERT INTO catalogo.plan_funcion(plan_id,funcion) VALUES ("
+              + plan
+              + ", 'portal_cliente')");
+    }
+    if (domicilio) {
+      ejecuta(
+          "INSERT INTO catalogo.plan_funcion(plan_id,funcion) VALUES ("
+              + plan
+              + ", 'visitas_domicilio')");
+    }
+    ejecuta("UPDATE catalogo.clinica SET plan_id=" + plan + " WHERE id=" + clinica);
+  }
+
+  private void mascota(long clinica, String esquema, UUID cliente, String nombre)
+      throws SQLException {
+    ejecuta(
+        "INSERT INTO "
+            + esquema
+            + ".propietario(nombre,telefono,cliente_keycloak_id) VALUES ('"
+            + nombre
+            + "','555','"
+            + cliente
+            + "')");
+    ejecuta(
+        "INSERT INTO "
+            + esquema
+            + ".mascota(propietario_id,nombre,especie) VALUES (1,'"
+            + nombre
+            + "','GATO')");
+  }
+
+  private String token(UUID usuario, long clinica, String rol) {
+    return "Bearer " + tokens.emitir(usuario.toString(), clinica, List.of(rol));
+  }
+
+  @Test
+  void solicitud_limite_plan_propiedad_y_multitenencia() throws Exception {
+    plan(clinicaA, false, false);
+    plan(clinicaB, true, false);
+    mascota(clinicaA, esquemaA, CLIENTE_A, "Luna");
+    mockMvc
+        .perform(
+            post("/api/v1/citas/solicitudes")
+                .header("Authorization", token(CLIENTE_A, clinicaA, "cliente"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    "{\"mascotaId\":1,\"veterinarioId\":1,\"tipo\":\"CONSULTORIO\","
+                        + "\"consultorioId\":1,\"inicio\":\"2027-01-04T10:00:00Z\","
+                        + "\"duracionMinutos\":30}"))
+        .andExpect(status().isUnprocessableEntity())
+        .andExpect(jsonPath("$.message", containsString("portal_cliente")));
+    plan(clinicaA, true, false);
+    plan(clinicaB, true, false);
+    mascota(clinicaA, esquemaA, CLIENTE_A, "Luna");
+    mascota(clinicaB, esquemaB, CLIENTE_B, "Milo");
+    ejecuta("INSERT INTO " + esquemaA + ".consultorio(nombre) VALUES ('Central')");
+    ejecuta(
+        "INSERT INTO "
+            + esquemaA
+            + ".horario_consultorio(consultorio_id,dia_semana,inicio,fin) "
+            + "VALUES (1,1,'09:00','17:00')");
+
+    String cita =
+        """
+        {"mascotaId":1,"veterinarioId":1,"tipo":"CONSULTORIO","consultorioId":1,
+         "inicio":"2027-01-04T10:00:00Z","duracionMinutos":30}""";
+    for (int i = 0; i < 3; i++) {
+      mockMvc
+          .perform(
+              post("/api/v1/citas/solicitudes")
+                  .header("Authorization", token(CLIENTE_A, clinicaA, "cliente"))
+                  .contentType(MediaType.APPLICATION_JSON)
+                  .content(cita.replace("10:", "1" + i + ":")))
+          .andExpect(status().isCreated());
+    }
+    mockMvc
+        .perform(
+            post("/api/v1/citas/solicitudes")
+                .header("Authorization", token(CLIENTE_A, clinicaA, "cliente"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(cita.replace("10:", "14:")))
+        .andExpect(status().isUnprocessableEntity())
+        .andExpect(jsonPath("$.message", containsString("máximo de 3")));
+    mockMvc
+        .perform(
+            post("/api/v1/citas/solicitudes")
+                .header("Authorization", token(CLIENTE_A, clinicaB, "cliente"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(cita))
+        .andExpect(status().isNotFound());
+  }
+
+  @Test
+  void cancelacion_controlada_y_resolucion_idempotente() throws Exception {
+    plan(clinicaA, true, false);
+    mascota(clinicaA, esquemaA, CLIENTE_A, "Luna");
+    ejecuta(
+        "INSERT INTO "
+            + esquemaA
+            + ".cita(mascota_id,veterinario_id,tipo,consultorio_id,inicio,fin,estado,"
+            + "origen,cliente_keycloak_id) VALUES "
+            + "(1,1,'CONSULTORIO',NULL,'2027-01-04T10:00:00Z','2027-01-04T10:30:00Z',"
+            + "'CONFIRMADA','CLIENTE','"
+            + CLIENTE_A
+            + "')");
+    org.mockito.Mockito.when(reloj.instant()).thenReturn(Instant.parse("2027-01-04T05:01:00Z"));
+    mockMvc
+        .perform(
+            post("/api/v1/citas/1/solicitud-cancelacion")
+                .header("Authorization", token(CLIENTE_A, clinicaA, "cliente"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"motivo\":\"No puedo asistir\"}"))
+        .andExpect(status().isUnprocessableEntity())
+        .andExpect(jsonPath("$.message", containsString("5 horas")));
+
+    org.mockito.Mockito.when(reloj.instant()).thenReturn(Instant.parse("2027-01-04T05:00:00Z"));
+    mockMvc
+        .perform(
+            post("/api/v1/citas/1/solicitud-cancelacion")
+                .header("Authorization", token(CLIENTE_A, clinicaA, "cliente"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"motivo\":\"No puedo asistir\"}"))
+        .andExpect(status().isOk());
+    mockMvc
+        .perform(
+            post("/api/v1/citas/1/cancelacion/aprobar")
+                .header("Authorization", token(VETERINARIO, clinicaA, "veterinario")))
+        .andExpect(status().isOk());
+    mockMvc
+        .perform(
+            post("/api/v1/citas/1/cancelacion/aprobar")
+                .header("Authorization", token(VETERINARIO, clinicaA, "veterinario")))
+        .andExpect(status().isOk());
+    assertThat(texto("SELECT estado FROM " + esquemaA + ".cita WHERE id=1")).isEqualTo("CANCELADA");
+  }
+
+  @Test
+  void bloqueo_cancela_activas_y_retrocede_si_falla() throws Exception {
+    mascota(clinicaA, esquemaA, CLIENTE_A, "Luna");
+    ejecuta(
+        "INSERT INTO "
+            + esquemaA
+            + ".cita(mascota_id,veterinario_id,tipo,inicio,fin,estado,origen) "
+            + "VALUES (1,1,'CONSULTORIO','2027-01-04T10:00:00Z','2027-01-04T10:30:00Z',"
+            + "'CONFIRMADA','PERSONAL')");
+    ejecuta(
+        "CREATE OR REPLACE FUNCTION "
+            + esquemaA
+            + ".fallar_cancelacion() RETURNS trigger AS $$ "
+            + "BEGIN RAISE EXCEPTION 'fallo controlado'; END $$ LANGUAGE plpgsql");
+    ejecuta(
+        "CREATE TRIGGER fallo_cancelacion BEFORE UPDATE OF estado ON "
+            + esquemaA
+            + ".cita FOR EACH ROW EXECUTE FUNCTION "
+            + esquemaA
+            + ".fallar_cancelacion()");
+    mockMvc
+        .perform(
+            post("/api/v1/bloqueos")
+                .header(
+                    "Authorization",
+                    "Bearer "
+                        + tokens.emitir(VETERINARIO.toString(), clinicaA, List.of("veterinario")))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    "{\"veterinarioId\":1,\"inicio\":\"2027-01-04T09:00:00Z\","
+                        + "\"fin\":\"2027-01-04T11:00:00Z\",\"motivo\":\"Mantenimiento\"}"))
+        .andExpect(status().is5xxServerError());
+    assertThat(texto("SELECT count(*) FROM " + esquemaA + ".bloqueo_agenda")).isEqualTo("0");
+  }
+
+  @Test
+  void domicilio_requiere_plan_direccion_y_se_lee() throws Exception {
+    plan(clinicaA, true, true);
+    plan(clinicaB, true, false);
+    mascota(clinicaA, esquemaA, CLIENTE_A, "Luna");
+    mascota(clinicaB, esquemaB, CLIENTE_B, "Milo");
+    mockMvc
+        .perform(
+            post("/api/v1/citas")
+                .header(
+                    "Authorization",
+                    "Bearer "
+                        + tokens.emitir(VETERINARIO.toString(), clinicaA, List.of("clinica_admin")))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    "{\"mascotaId\":1,\"veterinarioId\":1,\"tipo\":\"DOMICILIO\","
+                        + "\"direccion\":\"Calle 1\",\"inicio\":\"2027-01-04T10:00:00Z\","
+                        + "\"duracionMinutos\":30}"))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.data.tipo").value("DOMICILIO"))
+        .andExpect(jsonPath("$.data.direccion").value("Calle 1"));
+    mockMvc
+        .perform(
+            post("/api/v1/citas")
+                .header(
+                    "Authorization",
+                    "Bearer "
+                        + tokens.emitir(VETERINARIO.toString(), clinicaB, List.of("veterinario")))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    "{\"mascotaId\":1,\"veterinarioId\":1,\"tipo\":\"DOMICILIO\","
+                        + "\"direccion\":\"Calle 2\",\"inicio\":\"2027-01-04T10:00:00Z\","
+                        + "\"duracionMinutos\":30}"))
+        .andExpect(status().isUnprocessableEntity())
+        .andExpect(jsonPath("$.message", containsString("visitas_domicilio")));
+  }
+
+  private static Connection conexion() throws SQLException {
+    return DriverManager.getConnection(
+        POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+  }
+
+  private static void ejecuta(String sql) throws SQLException {
+    try (Connection c = conexion();
+        Statement s = c.createStatement()) {
+      s.execute(sql);
+    }
+  }
+
+  private static String texto(String sql) throws SQLException {
+    try (Connection c = conexion();
+        Statement s = c.createStatement();
+        ResultSet rs = s.executeQuery(sql)) {
+      rs.next();
+      return rs.getString(1);
+    }
+  }
+
+  private static String valor(String sql) throws SQLException {
+    try (Connection c = conexion();
+        Statement s = c.createStatement();
+        ResultSet rs = s.executeQuery(sql)) {
+      rs.next();
+      return rs.getString(1);
+    }
+  }
+}

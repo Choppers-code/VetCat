@@ -62,6 +62,14 @@ public interface PropietarioRepository extends JpaRepository<Propietario, Long> 
       nativeQuery = true)
   Optional<Long> compartirActivo(@Param("id") long id);
 
+  @Query(
+      value =
+          "SELECT id FROM propietario WHERE id = :id AND activo "
+              + "AND cliente_keycloak_id = CAST(:cliente AS uuid)",
+      nativeQuery = true)
+  Optional<Long> compartirActivoDelCliente(
+      @Param("id") long id, @Param("cliente") java.util.UUID cliente);
+
   /**
    * Id del propietario, activo o no, con un candado exclusivo hasta el fin de la transacción:
    * espera a quien lo retenga con {@link #compartirActivo} y le hace esperar.

@@ -43,4 +43,18 @@ public class CatalogoFachada {
         .findByKeycloakIdAndClinicaIdAndRolAndEstado(keycloakId, clinicaId, "veterinario", "ACTIVO")
         .map(UsuarioClinica::getId);
   }
+
+  @Transactional(value = "catalogoTransactionManager", readOnly = true)
+  public Optional<Long> membresiaActiva(long clinicaId, UUID keycloakId) {
+    return membresias
+        .findByKeycloakIdAndClinicaIdAndEstado(keycloakId, clinicaId, "ACTIVO")
+        .stream()
+        .findFirst()
+        .map(UsuarioClinica::getId);
+  }
+
+  @Transactional(value = "catalogoTransactionManager", readOnly = true)
+  public Optional<Long> primeraMembresiaActiva(long clinicaId) {
+    return membresias.findFirstByClinicaIdAndEstado(clinicaId, "ACTIVO").map(UsuarioClinica::getId);
+  }
 }

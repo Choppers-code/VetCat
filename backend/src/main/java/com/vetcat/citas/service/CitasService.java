@@ -3,25 +3,32 @@ package com.vetcat.citas.service;
 import com.vetcat.catalogo.service.CatalogoFachada;
 import com.vetcat.citas.dto.CitaRequest;
 import com.vetcat.citas.dto.CitaResponse;
+import com.vetcat.citas.dto.SolicitudCancelacionRequest;
+import com.vetcat.citas.dto.SolicitudCancelacionResponse;
 import com.vetcat.citas.entity.BloqueoAgenda;
 import com.vetcat.citas.entity.Cita;
 import com.vetcat.citas.entity.Consultorio;
 import com.vetcat.citas.entity.HorarioConsultorio;
+import com.vetcat.citas.entity.SolicitudCancelacionCita;
 import com.vetcat.citas.repository.BloqueoAgendaRepository;
 import com.vetcat.citas.repository.CitaRepository;
 import com.vetcat.citas.repository.ConsultorioRepository;
 import com.vetcat.citas.repository.HorarioConsultorioRepository;
+import com.vetcat.citas.repository.SolicitudCancelacionCitaRepository;
 import com.vetcat.mascotas.dto.MascotaResponse;
 import com.vetcat.mascotas.service.MascotaFachada;
+import com.vetcat.planes.service.VerificadorDePlan;
 import com.vetcat.propietarios.service.PropietarioFachada;
 import com.vetcat.shared.AgendaException;
 import com.vetcat.tenancy.TenantContext;
 import jakarta.persistence.PersistenceException;
 import java.sql.SQLException;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.PessimisticLockingFailureException;
@@ -42,6 +49,9 @@ public class CitasService {
   private final CatalogoFachada catalogo;
   private final MascotaFachada mascotas;
   private final PropietarioFachada propietarios;
+  private final SolicitudCancelacionCitaRepository solicitudesCancelacion;
+  private final VerificadorDePlan planes;
+  private final Clock reloj;
 
   public CitasService(
       CitaRepository citas,
@@ -50,7 +60,10 @@ public class CitasService {
       BloqueoAgendaRepository bloqueos,
       CatalogoFachada catalogo,
       MascotaFachada mascotas,
-      PropietarioFachada propietarios) {
+      PropietarioFachada propietarios,
+      SolicitudCancelacionCitaRepository solicitudesCancelacion,
+      VerificadorDePlan planes,
+      Clock reloj) {
     this.citas = citas;
     this.consultorios = consultorios;
     this.horarios = horarios;
@@ -58,11 +71,23 @@ public class CitasService {
     this.catalogo = catalogo;
     this.mascotas = mascotas;
     this.propietarios = propietarios;
+    this.solicitudesCancelacion = solicitudesCancelacion;
+    this.planes = planes;
+    this.reloj = reloj;
   }
 
-  @PreAuthorize("hasAnyRole('clinica_admin', 'recepcionista', 'veterinario')")
+  @PreAuthorize("hasAnyRole('clinica_admin', 'recepcionista', 'veterinario', 'cliente')")
   public CitaResponse crear(CitaRequest request, Jwt identidad) {
     long clinicaId = TenantContext.actual().orElseThrow();
+    String tipoSolicitado = request.tipo() == null ? "CONSULTORIO" : request.tipo();
+    if ("DOMICILIO".equals(tipoSolicitado)) {
+      planes.exigirFuncion(clinicaId, "visitas_domicilio");
+    }
+    UUID clienteKeycloakId = null;
+    if (tieneRol(identidad, "cliente")) {
+      planes.exigirFuncion(clinicaId, "portal_cliente");
+      clienteKeycloakId = identidadCliente(identidad);
+    }
     ZoneId zona =
         catalogo
             .zonaHorariaActiva(clinicaId)
@@ -88,35 +113,80 @@ public class CitasService {
 
     MascotaResponse mascota = mascotas.activa(request.mascotaId());
     propietarios.retenerActivo(mascota.propietarioId());
-    Consultorio consultorio =
-        consultorios
-            .findById(request.consultorioId())
-            .orElseThrow(() -> error(HttpStatus.NOT_FOUND, "No se encontró el consultorio"));
-    if (!consultorio.isActivo()) {
-      throw error(HttpStatus.UNPROCESSABLE_CONTENT, "El consultorio está dado de baja");
+    if (clienteKeycloakId != null) {
+      propietarios.retenerDelCliente(mascota.propietarioId(), clienteKeycloakId);
+      long pendientes =
+          citas.countByClienteKeycloakIdAndEstadoAndOrigen(
+              clienteKeycloakId, "PENDIENTE", "CLIENTE");
+      if (pendientes >= 3) {
+        throw error(
+            HttpStatus.UNPROCESSABLE_CONTENT,
+            "El máximo de 3 citas pendientes por cliente ya fue alcanzado");
+      }
     }
-
     Instant inicio = request.inicio().toInstant();
     Instant fin = inicio.plus(Duration.ofMinutes(request.duracionMinutos()));
-    if (inicio.isBefore(Instant.now())) {
+    if (inicio.isBefore(reloj.instant())) {
       throw error(HttpStatus.UNPROCESSABLE_CONTENT, "No se puede crear una cita en el pasado");
     }
-    validarBloqueos(request.consultorioId(), request.veterinarioId(), inicio, fin);
-    validarHorario(request.consultorioId(), inicio, fin, zona);
+    String tipo = request.tipo() == null ? "CONSULTORIO" : request.tipo();
+    Long consultorioId;
+    String direccion;
+    if ("DOMICILIO".equals(tipo)) {
+      planes.exigirFuncion(clinicaId, "visitas_domicilio");
+      if (request.direccion() == null || request.direccion().isBlank()) {
+        throw error(
+            HttpStatus.UNPROCESSABLE_CONTENT,
+            "La dirección es obligatoria para una cita a domicilio");
+      }
+      if (request.consultorioId() != null) {
+        throw error(
+            HttpStatus.UNPROCESSABLE_CONTENT, "Una cita a domicilio no debe indicar consultorio");
+      }
+      consultorioId = null;
+      direccion = request.direccion().strip();
+      validarBloqueos(null, request.veterinarioId(), inicio, fin);
+    } else if ("CONSULTORIO".equals(tipo)) {
+      if (request.consultorioId() == null) {
+        throw error(
+            HttpStatus.UNPROCESSABLE_CONTENT,
+            "El consultorio es obligatorio para una cita en consultorio");
+      }
+      if (request.direccion() != null && !request.direccion().isBlank()) {
+        throw error(
+            HttpStatus.UNPROCESSABLE_CONTENT, "Una cita en consultorio no debe indicar dirección");
+      }
+      consultorioId = request.consultorioId();
+      direccion = null;
+      Consultorio consultorio =
+          consultorios
+              .findById(consultorioId)
+              .orElseThrow(() -> error(HttpStatus.NOT_FOUND, "No se encontró el consultorio"));
+      if (!consultorio.isActivo()) {
+        throw error(HttpStatus.UNPROCESSABLE_CONTENT, "El consultorio está dado de baja");
+      }
+      validarBloqueos(consultorioId, request.veterinarioId(), inicio, fin);
+      validarHorario(consultorioId, inicio, fin, zona);
+    } else {
+      throw error(HttpStatus.UNPROCESSABLE_CONTENT, "Tipo de cita no válido");
+    }
 
     try {
       Cita cita =
-          citas.saveAndFlush(
-              new Cita(
-                  request.mascotaId(),
-                  request.veterinarioId(),
-                  request.consultorioId(),
-                  "CONSULTORIO",
-                  null,
-                  inicio,
-                  fin,
-                  opcional(request.motivo()),
-                  "PERSONAL"));
+          new Cita(
+              request.mascotaId(),
+              request.veterinarioId(),
+              consultorioId,
+              tipo,
+              direccion,
+              inicio,
+              fin,
+              opcional(request.motivo()),
+              clienteKeycloakId == null ? "PERSONAL" : "CLIENTE");
+      if (clienteKeycloakId != null) {
+        cita.asignarCliente(clienteKeycloakId);
+      }
+      cita = citas.saveAndFlush(cita);
       return respuesta(cita);
     } catch (DataIntegrityViolationException
         | PessimisticLockingFailureException
@@ -126,6 +196,104 @@ public class CitasService {
       }
       throw excepcion;
     }
+  }
+
+  @PreAuthorize("hasRole('cliente')")
+  public SolicitudCancelacionResponse solicitarCancelacion(
+      long citaId, SolicitudCancelacionRequest request, Jwt identidad) {
+    long clinicaId = TenantContext.actual().orElseThrow();
+    planes.exigirFuncion(clinicaId, "portal_cliente");
+    UUID cliente = identidadCliente(identidad);
+    Cita cita =
+        citas
+            .findById(citaId)
+            .orElseThrow(() -> error(HttpStatus.NOT_FOUND, "No se encontró la cita"));
+    if (!cliente.equals(cita.getClienteKeycloakId())) {
+      throw error(HttpStatus.NOT_FOUND, "No se encontró la cita");
+    }
+    Instant limite = cita.getInicio().minus(Duration.ofHours(5));
+    if (reloj.instant().isAfter(limite)) {
+      throw error(
+          HttpStatus.UNPROCESSABLE_CONTENT,
+          "Solo se puede solicitar la cancelación con al menos 5 horas de anticipación");
+    }
+    Optional<SolicitudCancelacionCita> existente = solicitudesCancelacion.findByCitaId(citaId);
+    if (existente.isPresent()) {
+      SolicitudCancelacionCita solicitud = existente.get();
+      return respuestaSolicitud(solicitud);
+    }
+    if (!"PENDIENTE".equals(cita.getEstado()) && !"CONFIRMADA".equals(cita.getEstado())) {
+      throw error(HttpStatus.CONFLICT, "La cita ya no admite solicitud de cancelación");
+    }
+    SolicitudCancelacionCita solicitud =
+        solicitudesCancelacion.saveAndFlush(
+            new SolicitudCancelacionCita(
+                citaId, cliente, opcional(request == null ? null : request.motivo())));
+    return respuestaSolicitud(solicitud);
+  }
+
+  @PreAuthorize("hasRole('veterinario')")
+  public SolicitudCancelacionResponse aprobarCancelacion(long citaId, Jwt identidad) {
+    return resolverCancelacion(citaId, true, identidad);
+  }
+
+  @PreAuthorize("hasRole('veterinario')")
+  public SolicitudCancelacionResponse rechazarCancelacion(
+      long citaId, SolicitudCancelacionRequest request, Jwt identidad) {
+    return resolverCancelacion(citaId, false, identidad, request);
+  }
+
+  private SolicitudCancelacionResponse resolverCancelacion(
+      long citaId, boolean aprobar, Jwt identidad) {
+    return resolverCancelacion(citaId, aprobar, identidad, null);
+  }
+
+  private SolicitudCancelacionResponse resolverCancelacion(
+      long citaId, boolean aprobar, Jwt identidad, SolicitudCancelacionRequest request) {
+    SolicitudCancelacionCita solicitud =
+        solicitudesCancelacion
+            .findByCitaId(citaId)
+            .orElseThrow(() -> error(HttpStatus.NOT_FOUND, "No se encontró la solicitud"));
+    if (!solicitud.estaPendiente()) {
+      return respuestaSolicitud(solicitud);
+    }
+    Cita cita =
+        citas
+            .findById(citaId)
+            .orElseThrow(() -> error(HttpStatus.NOT_FOUND, "No se encontró la cita"));
+    if (!solicitud.estaPendiente()) {
+      return respuestaSolicitud(solicitud);
+    }
+    long clinicaId = TenantContext.actual().orElseThrow();
+    UUID veterinario = identidadCliente(identidad);
+    Long resueltaPor =
+        catalogo
+            .membresiaActiva(clinicaId, veterinario)
+            .orElseThrow(() -> error(HttpStatus.FORBIDDEN, "No se encontró al veterinario"));
+    Instant ahora = reloj.instant();
+    if (aprobar) {
+      solicitud.resolver("APROBADA", resueltaPor, "Cancelación aprobada", ahora);
+      cita.cancelar(resueltaPor, solicitud.getMotivo());
+      citas.save(cita);
+    } else {
+      String motivo =
+          request == null || request.motivo() == null
+              ? "Solicitud rechazada"
+              : request.motivo().strip();
+      solicitud.resolver("RECHAZADA", resueltaPor, motivo, ahora);
+    }
+    solicitudesCancelacion.save(solicitud);
+    return respuestaSolicitud(solicitud);
+  }
+
+  private static SolicitudCancelacionResponse respuestaSolicitud(
+      SolicitudCancelacionCita solicitud) {
+    return new SolicitudCancelacionResponse(
+        solicitud.getId(),
+        solicitud.getCitaId(),
+        solicitud.getEstado(),
+        solicitud.getMotivo(),
+        solicitud.getResueltaEn());
   }
 
   private void validarBloqueos(
@@ -191,6 +359,20 @@ public class CitasService {
     return texto == null || texto.isBlank() ? null : texto.strip();
   }
 
+  private static boolean tieneRol(Jwt identidad, String rol) {
+    return identidad != null
+        && identidad.getClaimAsStringList("roles") != null
+        && identidad.getClaimAsStringList("roles").contains(rol);
+  }
+
+  private static UUID identidadCliente(Jwt identidad) {
+    try {
+      return UUID.fromString(identidad == null ? "" : identidad.getSubject());
+    } catch (IllegalArgumentException excepcion) {
+      throw error(HttpStatus.UNAUTHORIZED, "La identidad del usuario no es válida");
+    }
+  }
+
   private static CitaResponse respuesta(Cita cita) {
     return new CitaResponse(
         cita.getId(),
@@ -198,6 +380,7 @@ public class CitasService {
         cita.getVeterinarioId(),
         cita.getTipo(),
         cita.getConsultorioId(),
+        cita.getDireccion(),
         cita.getInicio(),
         cita.getFin(),
         cita.getEstado(),

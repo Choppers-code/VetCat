@@ -4,6 +4,7 @@ import com.vetcat.citas.entity.Cita;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -35,4 +36,23 @@ public interface CitaRepository extends JpaRepository<Cita, Long> {
       @Param("hasta") Instant hasta,
       @Param("consultorioId") Long consultorioId,
       @Param("veterinarioId") Long veterinarioId);
+
+  long countByClienteKeycloakIdAndEstadoAndOrigen(
+      java.util.UUID clienteKeycloakId, String estado, String origen);
+
+  @Query(
+      """
+      select c from Cita c
+      where c.estado in ('PENDIENTE','CONFIRMADA')
+        and c.inicio < :fin and c.fin > :inicio
+        and (:consultorioId is null or c.consultorioId = :consultorioId)
+        and (:veterinarioId is null or c.veterinarioId = :veterinarioId)
+      """)
+  List<Cita> buscarActivasSolapadas(
+      @Param("inicio") Instant inicio,
+      @Param("fin") Instant fin,
+      @Param("consultorioId") Long consultorioId,
+      @Param("veterinarioId") Long veterinarioId);
+
+  Optional<Cita> findById(Long id);
 }
