@@ -1,6 +1,7 @@
 package com.vetcat.citas;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -357,21 +358,25 @@ class AgendaFlujosTest {
             + ".cita FOR EACH ROW EXECUTE FUNCTION "
             + esquemaA
             + ".fallar_cancelacion()");
-    mockMvc
-        .perform(
-            post("/api/v1/bloqueos")
-                .header(
-                    "Authorization",
-                    "Bearer "
-                        + tokens.emitir(VETERINARIO.toString(), clinicaA, List.of("veterinario")))
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(
-                    "{\"veterinarioId\":"
-                        + veterinarioIdA
-                        + ",\"inicio\":\"2027-01-04T09:00:00Z\","
-                        + "\"fin\":\"2027-01-04T11:00:00Z\",\"motivo\":\"Mantenimiento\"}"))
-        .andExpect(status().is5xxServerError());
+    assertThatThrownBy(
+            () ->
+                mockMvc.perform(
+                    post("/api/v1/bloqueos")
+                        .header(
+                            "Authorization",
+                            "Bearer "
+                                + tokens.emitir(
+                                    VETERINARIO.toString(), clinicaA, List.of("veterinario")))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                            "{\"veterinarioId\":"
+                                + veterinarioIdA
+                                + ",\"inicio\":\"2027-01-04T09:00:00Z\","
+                                + "\"fin\":\"2027-01-04T11:00:00Z\",\"motivo\":\"Mantenimiento\"}")))
+        .hasStackTraceContaining("fallo controlado");
     assertThat(texto("SELECT count(*) FROM " + esquemaA + ".bloqueo_agenda")).isEqualTo("0");
+    assertThat(texto("SELECT estado FROM " + esquemaA + ".cita WHERE id=1"))
+        .isEqualTo("CONFIRMADA");
   }
 
   @Test

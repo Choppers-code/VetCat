@@ -676,7 +676,9 @@ class EsquemaAgendaTest {
         .isEqualTo("CANCELADA");
     assertThat(texto("SELECT motivo_cancelacion FROM " + esquema + ".cita WHERE id = 1"))
         .isEqualTo("Capacitación");
-    assertThat(texto("SELECT cancelada_por IS NOT NULL FROM " + esquema + ".cita WHERE id = 1"))
+    assertThat(
+            texto(
+                "SELECT (cancelada_por IS NOT NULL)::text FROM " + esquema + ".cita WHERE id = 1"))
         .isEqualTo("true");
     assertThat(texto("SELECT count(*) FROM " + esquema + ".cita")).isEqualTo("1");
 
