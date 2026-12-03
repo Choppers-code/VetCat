@@ -14,6 +14,9 @@ spring:
 
 # Token de tenant (ADR-0003). La clave llega solo por entorno: sin ella la API no arranca.
 vetcat:
+  # Origen de la consola web; es el único que recibe CORS (ADR-0004).
+  consola:
+    origen: ${VETCAT_ADMIN_ORIGIN:http://localhost:8081}
   token:
     emisor: ${VETCAT_TOKEN_EMISOR:vetcat-api}
     vigencia: ${VETCAT_TOKEN_VIGENCIA:PT15M}

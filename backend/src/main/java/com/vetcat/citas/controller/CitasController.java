@@ -62,4 +62,31 @@ public class CitasController {
       @AuthenticationPrincipal Jwt identidad) {
     return Sobre.ok(citas.rechazarCancelacion(id, request, identidad));
   }
+
+  @PostMapping("/{id}/confirmar")
+  public Sobre<CitaResponse> confirmar(
+      @PathVariable long id, @AuthenticationPrincipal Jwt identidad) {
+    return Sobre.ok(citas.confirmar(id, identidad));
+  }
+
+  @PostMapping("/{id}/atender")
+  public Sobre<CitaResponse> atender(
+      @PathVariable long id, @AuthenticationPrincipal Jwt identidad) {
+    return Sobre.ok(citas.atender(id, identidad));
+  }
+
+  @PostMapping("/{id}/no-asistio")
+  public Sobre<CitaResponse> marcarNoAsistio(
+      @PathVariable long id, @AuthenticationPrincipal Jwt identidad) {
+    return Sobre.ok(citas.marcarNoAsistio(id, identidad));
+  }
+
+  @PostMapping("/{id}/reprogramar")
+  @ResponseStatus(HttpStatus.CREATED)
+  public Sobre<CitaResponse> reprogramar(
+      @PathVariable long id,
+      @Valid @RequestBody CitaRequest request,
+      @AuthenticationPrincipal Jwt identidad) {
+    return Sobre.ok(citas.reprogramar(id, request, identidad));
+  }
 }

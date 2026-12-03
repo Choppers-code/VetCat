@@ -2,11 +2,13 @@ package com.vetcat.security;
 
 import static org.springframework.security.config.http.SessionCreationPolicy.STATELESS;
 
+import java.util.List;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
+import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
@@ -15,6 +17,9 @@ import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.CorsConfigurationSource;
+import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 /**
  * Dos emisores, dos cadenas (ADR-0003).
@@ -40,6 +45,24 @@ public class SeguridadConfig {
     return decodificador;
   }
 
+  /**
+   * CORS de la consola web (ADR-0004): un solo origen, sin credenciales, porque los tokens viajan
+   * en la cabecera `Authorization`. Nunca `*`.
+   */
+  @Bean
+  public CorsConfigurationSource corsConfigurationSource(
+      @Value("${vetcat.consola.origen}") String origen) {
+    CorsConfiguration configuracion = new CorsConfiguration();
+    configuracion.setAllowedOrigins(List.of(origen));
+    configuracion.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE"));
+    configuracion.setAllowedHeaders(List.of("Authorization", "Content-Type"));
+    configuracion.setAllowCredentials(false);
+    configuracion.setMaxAge(3600L);
+    UrlBasedCorsConfigurationSource fuente = new UrlBasedCorsConfigurationSource();
+    fuente.registerCorsConfiguration("/api/**", configuracion);
+    return fuente;
+  }
+
   /** Sesión y plataforma: se autentican con el token de identidad de Keycloak. */
   @Bean
   @Order(1)
@@ -49,6 +72,7 @@ public class SeguridadConfig {
       ManejadorDeErroresDeSeguridad errores)
       throws Exception {
     http.securityMatcher("/api/v1/sesion/**", "/api/v1/plataforma/**")
+        .cors(Customizer.withDefaults())
         .authorizeHttpRequests(reglas -> reglas.anyRequest().authenticated())
         .oauth2ResourceServer(
             recurso ->
@@ -73,7 +97,8 @@ public class SeguridadConfig {
       @Qualifier("decodificadorDeTokenTenant") JwtDecoder decodificador,
       ManejadorDeErroresDeSeguridad errores)
       throws Exception {
-    http.authorizeHttpRequests(reglas -> reglas.anyRequest().authenticated())
+    http.cors(Customizer.withDefaults())
+        .authorizeHttpRequests(reglas -> reglas.anyRequest().authenticated())
         .oauth2ResourceServer(
             recurso ->
                 recurso

@@ -1,6 +1,8 @@
 package com.vetcat.security;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -29,7 +31,8 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
       "vetcat.tenant.paquetes=com.vetcat.tenancy.prueba,com.vetcat.citas.entity",
       "vetcat.token.clave=clave-de-prueba-con-mas-de-32-bytes-para-hmac",
       "vetcat.identidad.emisor=http://keycloak-de-prueba/realms/vetcat",
-      "vetcat.identidad.jwk-set-uri=http://127.0.0.1:1/certs"
+      "vetcat.identidad.jwk-set-uri=http://127.0.0.1:1/certs",
+      "vetcat.consola.origen=http://consola.local"
     })
 @AutoConfigureMockMvc
 class SeguridadTest {
@@ -120,5 +123,29 @@ class SeguridadTest {
     mockMvc
         .perform(get("/api/v1/sesion/clinicas").header("Authorization", "Bearer " + token))
         .andExpect(status().isUnauthorized());
+  }
+
+  /** ADR-0004: solo el origen de la consola, y sin credenciales. */
+  @Test
+  void el_origen_de_la_consola_recibe_cors() throws Exception {
+    mockMvc
+        .perform(
+            options("/api/v1/sesion/clinicas")
+                .header("Origin", "http://consola.local")
+                .header("Access-Control-Request-Method", "POST"))
+        .andExpect(status().isOk())
+        .andExpect(header().string("Access-Control-Allow-Origin", "http://consola.local"))
+        .andExpect(header().doesNotExist("Access-Control-Allow-Credentials"));
+  }
+
+  @Test
+  void un_origen_ajeno_no_recibe_cors() throws Exception {
+    mockMvc
+        .perform(
+            options("/api/v1/sesion/clinicas")
+                .header("Origin", "http://otro.local")
+                .header("Access-Control-Request-Method", "POST"))
+        .andExpect(status().isForbidden())
+        .andExpect(header().doesNotExist("Access-Control-Allow-Origin"));
   }
 }

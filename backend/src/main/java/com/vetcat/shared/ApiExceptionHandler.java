@@ -15,6 +15,8 @@ import com.vetcat.planes.service.PlanInvalidoException;
 import com.vetcat.planes.service.PlanNombreDuplicadoException;
 import com.vetcat.plataforma.service.ClinicaNoEncontradaException;
 import com.vetcat.plataforma.service.PlanNoDisponibleException;
+import com.vetcat.portal.service.CodigoInvalidoException;
+import com.vetcat.portal.service.PropietarioYaVinculadoException;
 import com.vetcat.propietarios.service.PropietarioNoEncontradoException;
 import com.vetcat.propietarios.service.TelefonoDuplicadoException;
 import com.vetcat.security.TokenTenantInvalidoException;
@@ -133,6 +135,18 @@ public class ApiExceptionHandler {
   @ExceptionHandler(MiembroExistenteException.class)
   @ResponseStatus(HttpStatus.CONFLICT)
   public Sobre<Void> miembroExistente(MiembroExistenteException excepcion) {
+    return Sobre.error(excepcion.getMessage());
+  }
+
+  @ExceptionHandler(CodigoInvalidoException.class)
+  @ResponseStatus(HttpStatus.UNPROCESSABLE_CONTENT)
+  public Sobre<Void> codigoInvalido(CodigoInvalidoException excepcion) {
+    return Sobre.error(excepcion.getMessage());
+  }
+
+  @ExceptionHandler(PropietarioYaVinculadoException.class)
+  @ResponseStatus(HttpStatus.CONFLICT)
+  public Sobre<Void> propietarioYaVinculado(PropietarioYaVinculadoException excepcion) {
     return Sobre.error(excepcion.getMessage());
   }
 

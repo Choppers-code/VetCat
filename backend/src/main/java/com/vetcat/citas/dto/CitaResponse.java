@@ -12,4 +12,5 @@ public record CitaResponse(
     Instant inicio,
     Instant fin,
     String estado,
-    String motivo) {}
+    String motivo,
+    Long reprogramadaDe) {}
