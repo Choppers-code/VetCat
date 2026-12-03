@@ -67,7 +67,6 @@ public interface PropietarioRepository extends JpaRepository<Propietario, Long> 
           "SELECT p.id FROM propietario p "
               + "JOIN vinculacion_portal v ON v.propietario_id = p.id "
               + "WHERE p.id = :id AND p.activo "
-              + "AND v.estado = 'ACTIVA' "
               + "AND v.keycloak_id = CAST(:cliente AS uuid) "
               + "FOR SHARE",
       nativeQuery = true)
