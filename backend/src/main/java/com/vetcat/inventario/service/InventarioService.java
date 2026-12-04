@@ -1,6 +1,8 @@
 package com.vetcat.inventario.service;
 
+import com.vetcat.inventario.dto.InventarioDtos.AjusteRequest;
 import com.vetcat.inventario.dto.InventarioDtos.EntradaRequest;
+import com.vetcat.inventario.dto.InventarioDtos.MovimientoResponse;
 import com.vetcat.inventario.dto.InventarioDtos.ProductoRequest;
 import com.vetcat.inventario.dto.InventarioDtos.ProductoResponse;
 import com.vetcat.inventario.repository.InventarioRepository;
@@ -76,17 +78,55 @@ public class InventarioService {
     if (tieneCaducidad && caducidad.isBefore(LocalDate.now(reloj))) {
       throw error(HttpStatus.UNPROCESSABLE_CONTENT, "La fecha de caducidad no puede ser pasada");
     }
-    UUID autor;
-    try {
-      autor = UUID.fromString(identidad.getSubject());
-    } catch (IllegalArgumentException excepcion) {
-      throw error(HttpStatus.UNPROCESSABLE_CONTENT, "El usuario de la sesión no es válido");
+    inventario.registrarEntrada(conceptoId, caducidad, request.cantidad(), autor(identidad));
+  }
+
+  @PreAuthorize("hasRole('clinica_admin')")
+  public void ajustarProducto(long conceptoId, AjusteRequest request, Jwt identidad) {
+    if (conceptoId <= 0 || request.cantidad() == null || request.cantidad() == 0) {
+      throw error(HttpStatus.UNPROCESSABLE_CONTENT, "El producto y la cantidad deben ser válidos");
     }
-    inventario.registrarEntrada(conceptoId, caducidad, request.cantidad(), autor);
+    inventario
+        .bloquearProducto(conceptoId)
+        .orElseThrow(() -> error(HttpStatus.NOT_FOUND, "El producto controlado no existe"));
+    int saldo = inventario.existenciaVigente(conceptoId);
+    long nuevoSaldo = (long) saldo + request.cantidad();
+    if (nuevoSaldo < 0 || nuevoSaldo > Integer.MAX_VALUE) {
+      throw error(HttpStatus.UNPROCESSABLE_CONTENT, "El ajuste no puede dejar un saldo inválido");
+    }
+    if (!inventario.ajustar(
+        conceptoId,
+        request.cantidad(),
+        request.motivo().strip(),
+        autor(identidad),
+        (int) nuevoSaldo)) {
+      throw error(HttpStatus.UNPROCESSABLE_CONTENT, "El ajuste supera el saldo vigente");
+    }
+  }
+
+  @Transactional(value = "tenantTransactionManager", readOnly = true)
+  @PreAuthorize("hasRole('clinica_admin')")
+  public List<MovimientoResponse> listarMovimientos(long conceptoId) {
+    if (conceptoId <= 0) {
+      throw error(
+          HttpStatus.UNPROCESSABLE_CONTENT, "El producto debe tener un identificador válido");
+    }
+    if (!inventario.existeProducto(conceptoId)) {
+      throw error(HttpStatus.NOT_FOUND, "El producto controlado no existe");
+    }
+    return inventario.listarMovimientos(conceptoId);
   }
 
   private long clinicaId() {
     return TenantContext.actual().orElseThrow(TenantAusenteException::new);
+  }
+
+  private static UUID autor(Jwt identidad) {
+    try {
+      return UUID.fromString(identidad.getSubject());
+    } catch (IllegalArgumentException excepcion) {
+      throw error(HttpStatus.UNPROCESSABLE_CONTENT, "El usuario de la sesión no es válido");
+    }
   }
 
   private static InventarioException error(HttpStatus estado, String mensaje) {

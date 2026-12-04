@@ -155,37 +155,67 @@ class EsquemaInventarioTest {
 
   @Test
   void restante_no_puede_ser_negativo_y_los_movimientos_son_inmutables() throws SQLException {
-    producto(CLINICA_A, 1, "pieza");
-    ejecuta(
-        "INSERT INTO "
-            + CLINICA_A
-            + ".entrada_inventario (concepto_id, cantidad_recibida, restante, registrada_por)"
-            + " VALUES (1, 2, 1, gen_random_uuid())");
+    long id = IDS.incrementAndGet();
+    producto(CLINICA_A, id, "pieza");
+    String entradaId =
+        consulta(
+            "INSERT INTO "
+                + CLINICA_A
+                + ".entrada_inventario (concepto_id, cantidad_recibida, restante, registrada_por)"
+                + " VALUES ("
+                + id
+                + ", 2, 1, gen_random_uuid()) RETURNING id");
     assertThatThrownBy(
             () ->
                 ejecuta(
-                    "UPDATE " + CLINICA_A + ".entrada_inventario SET restante = -1 WHERE id = 1"))
+                    "UPDATE "
+                        + CLINICA_A
+                        + ".entrada_inventario SET restante = -1 WHERE id = "
+                        + entradaId))
         .hasMessageContaining("entrada_inventario_restante_valido");
-    ejecuta(
-        "INSERT INTO "
-            + CLINICA_A
-            + ".movimiento_inventario (concepto_id, tipo, cantidad, saldo, autor_keycloak_id, motivo)"
-            + " VALUES (1, 'AJUSTE', 1, 1, gen_random_uuid(), 'inventario inicial')");
+    String movimientoId =
+        consulta(
+            "INSERT INTO "
+                + CLINICA_A
+                + ".movimiento_inventario (concepto_id, tipo, cantidad, saldo, autor_keycloak_id, motivo)"
+                + " VALUES ("
+                + id
+                + ", 'AJUSTE', 1, 1, gen_random_uuid(), 'inventario inicial') RETURNING id");
+    assertThatThrownBy(
+            () ->
+                ejecuta(
+                    "INSERT INTO "
+                        + CLINICA_A
+                        + ".movimiento_inventario (concepto_id, tipo, cantidad, saldo, autor_keycloak_id, motivo)"
+                        + " VALUES ("
+                        + id
+                        + ", 'AJUSTE', -1, -1, gen_random_uuid(), 'merma')"))
+        .hasMessageContaining("movimiento_inventario_saldo_no_negativo");
     assertThatThrownBy(
             () ->
                 ejecuta(
                     "INSERT INTO "
                         + CLINICA_A
                         + ".movimiento_inventario (concepto_id, tipo, cantidad, saldo, autor_keycloak_id)"
-                        + " VALUES (1, 'AJUSTE', -1, 0, gen_random_uuid())"))
+                        + " VALUES ("
+                        + id
+                        + ", 'AJUSTE', -1, 0, gen_random_uuid())"))
         .hasMessageContaining("movimiento_inventario_ajuste_con_motivo");
     assertThatThrownBy(
             () ->
                 ejecuta(
-                    "UPDATE " + CLINICA_A + ".movimiento_inventario SET saldo = 2 WHERE id = 1"))
+                    "UPDATE "
+                        + CLINICA_A
+                        + ".movimiento_inventario SET saldo = 2 WHERE id = "
+                        + movimientoId))
         .hasMessageContaining("inmutable");
     assertThatThrownBy(
-            () -> ejecuta("DELETE FROM " + CLINICA_A + ".movimiento_inventario WHERE id = 1"))
+            () ->
+                ejecuta(
+                    "DELETE FROM "
+                        + CLINICA_A
+                        + ".movimiento_inventario WHERE id = "
+                        + movimientoId))
         .hasMessageContaining("inmutable");
     assertThatThrownBy(() -> ejecuta("TRUNCATE " + CLINICA_A + ".movimiento_inventario"))
         .hasMessageContaining("inmutable");
@@ -193,33 +223,56 @@ class EsquemaInventarioTest {
 
   @Test
   void dos_esquemas_de_clinica_no_comparten_productos_ni_entradas() throws SQLException {
-    producto(CLINICA_A, 22, "caja");
-    producto(CLINICA_B, 22, "frasco");
+    long id = IDS.incrementAndGet();
+    producto(CLINICA_A, id, "caja");
+    producto(CLINICA_B, id, "frasco");
     ejecuta(
         "INSERT INTO "
             + CLINICA_A
             + ".entrada_inventario (concepto_id, cantidad_recibida, restante, registrada_por)"
-            + " VALUES (22, 3, 3, gen_random_uuid())");
+            + " VALUES ("
+            + id
+            + ", 3, 3, gen_random_uuid())");
 
     assertThat(
             consulta(
-                "SELECT unidad FROM " + CLINICA_A + ".inventario_producto WHERE concepto_id = 22"))
+                "SELECT unidad FROM "
+                    + CLINICA_A
+                    + ".inventario_producto WHERE concepto_id = "
+                    + id))
         .isEqualTo("caja");
     assertThat(
             consulta(
-                "SELECT unidad FROM " + CLINICA_B + ".inventario_producto WHERE concepto_id = 22"))
+                "SELECT unidad FROM "
+                    + CLINICA_B
+                    + ".inventario_producto WHERE concepto_id = "
+                    + id))
         .isEqualTo("frasco");
-    assertThat(consulta("SELECT count(*) FROM " + CLINICA_A + ".entrada_inventario"))
+    assertThat(
+            consulta(
+                "SELECT count(*) FROM "
+                    + CLINICA_A
+                    + ".entrada_inventario WHERE concepto_id = "
+                    + id))
         .isEqualTo("1");
-    assertThat(consulta("SELECT count(*) FROM " + CLINICA_B + ".entrada_inventario"))
+    assertThat(
+            consulta(
+                "SELECT count(*) FROM "
+                    + CLINICA_B
+                    + ".entrada_inventario WHERE concepto_id = "
+                    + id))
         .isEqualTo("0");
     ejecuta(
         "UPDATE "
             + CLINICA_A
-            + ".inventario_producto SET unidad = 'paquete' WHERE concepto_id = 22");
+            + ".inventario_producto SET unidad = 'paquete' WHERE concepto_id = "
+            + id);
     assertThat(
             consulta(
-                "SELECT unidad FROM " + CLINICA_B + ".inventario_producto WHERE concepto_id = 22"))
+                "SELECT unidad FROM "
+                    + CLINICA_B
+                    + ".inventario_producto WHERE concepto_id = "
+                    + id))
         .isEqualTo("frasco");
   }
 
@@ -248,6 +301,107 @@ class EsquemaInventarioTest {
     como(1, "veterinario", get("/api/v1/inventario/productos")).andExpect(status().isForbidden());
     como(SIN_INVENTARIO, "clinica_admin", get("/api/v1/inventario/productos"))
         .andExpect(status().isUnprocessableEntity());
+  }
+
+  @Test
+  void http_ajusta_con_motivo_y_el_ultimo_saldo_coincide_con_existencia() throws Exception {
+    long id = IDS.incrementAndGet();
+    configura(1, id, "caja", false).andExpect(status().isOk());
+    entrada(1, "clinica_admin", id, "{\"cantidad\":5}").andExpect(status().isCreated());
+
+    ajuste(1, "clinica_admin", id, "{\"cantidad\":-1}").andExpect(status().isUnprocessableEntity());
+    ajuste(1, "clinica_admin", id, "{\"cantidad\":0,\"motivo\":\"conteo\"}")
+        .andExpect(status().isUnprocessableEntity());
+    ajuste(1, "clinica_admin", id, "{\"cantidad\":-6,\"motivo\":\"merma\"}")
+        .andExpect(status().isUnprocessableEntity());
+    ajuste(1, "clinica_admin", id, "{\"cantidad\":1,\"motivo\":\"   \"}")
+        .andExpect(status().isUnprocessableEntity());
+    movimientos(1, "clinica_admin", id)
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.length()").value(1));
+
+    ajuste(1, "clinica_admin", id, "{\"cantidad\":3,\"motivo\":\"conteo fisico\"}")
+        .andExpect(status().isCreated());
+    ajuste(1, "clinica_admin", id, "{\"cantidad\":-2,\"motivo\":\"merma\"}")
+        .andExpect(status().isCreated());
+    movimientos(1, "clinica_admin", id)
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.length()").value(3))
+        .andExpect(jsonPath("$.data[0].tipo").value("AJUSTE"))
+        .andExpect(jsonPath("$.data[0].cantidad").value(-2))
+        .andExpect(jsonPath("$.data[0].saldo").value(6))
+        .andExpect(jsonPath("$.data[0].motivo").value("merma"))
+        .andExpect(jsonPath("$.data[0].autor").value(AUTOR.toString()))
+        .andExpect(jsonPath("$.data[1].cantidad").value(3))
+        .andExpect(jsonPath("$.data[1].saldo").value(8))
+        .andExpect(jsonPath("$.data[2].tipo").value("ENTRADA"))
+        .andExpect(jsonPath("$.data[2].saldo").value(5));
+    como(1, "clinica_admin", get("/api/v1/inventario/productos"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data[?(@.productoId == " + id + ")].existencia").value(contains(6)));
+  }
+
+  @Test
+  void http_aisla_el_historial_de_movimientos_entre_clinicas() throws Exception {
+    long id = IDS.incrementAndGet();
+    configura(1, id, "caja", false).andExpect(status().isOk());
+    entrada(1, "clinica_admin", id, "{\"cantidad\":3}").andExpect(status().isCreated());
+    ajuste(1, "clinica_admin", id, "{\"cantidad\":-1,\"motivo\":\"merma\"}")
+        .andExpect(status().isCreated());
+    configura(2, id, "frasco", false).andExpect(status().isOk());
+    entrada(2, "clinica_admin", id, "{\"cantidad\":7}").andExpect(status().isCreated());
+
+    movimientos(1, "clinica_admin", id)
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.length()").value(2))
+        .andExpect(jsonPath("$.data[0].tipo").value("AJUSTE"))
+        .andExpect(jsonPath("$.data[0].saldo").value(2));
+    movimientos(2, "clinica_admin", id)
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.length()").value(1))
+        .andExpect(jsonPath("$.data[0].tipo").value("ENTRADA"))
+        .andExpect(jsonPath("$.data[0].saldo").value(7));
+  }
+
+  @Test
+  void http_ajustes_e_historial_exigen_rol_y_plan() throws Exception {
+    mockMvc
+        .perform(get("/api/v1/inventario/productos/1/movimientos"))
+        .andExpect(status().isUnauthorized());
+    como(1, "veterinario", get("/api/v1/inventario/productos/1/movimientos"))
+        .andExpect(status().isForbidden());
+    ajuste(1, "veterinario", 1, "{\"cantidad\":1,\"motivo\":\"conteo\"}")
+        .andExpect(status().isForbidden());
+    como(SIN_INVENTARIO, "clinica_admin", get("/api/v1/inventario/productos/1/movimientos"))
+        .andExpect(status().isUnprocessableEntity());
+    ajuste(SIN_INVENTARIO, "clinica_admin", 1, "{\"cantidad\":1,\"motivo\":\"conteo\"}")
+        .andExpect(status().isUnprocessableEntity());
+  }
+
+  @Test
+  void ajuste_bloquea_la_fila_producto_antes_de_actualizar_saldo() throws Exception {
+    long id = IDS.incrementAndGet();
+    configura(1, id, "caja", false).andExpect(status().isOk());
+    entrada(1, "clinica_admin", id, "{\"cantidad\":1}").andExpect(status().isCreated());
+    ExecutorService ejecutor = Executors.newSingleThreadExecutor();
+    try (Connection conexion = POSTGRES.createConnection("")) {
+      conexion.setAutoCommit(false);
+      try (Statement sentencia = conexion.createStatement()) {
+        sentencia.execute("SET search_path TO " + CLINICA_A);
+        sentencia.executeUpdate(
+            "UPDATE inventario_producto SET stock_minimo = stock_minimo WHERE concepto_id = " + id);
+      }
+      Future<MvcResult> peticion =
+          ejecutor.submit(
+              () ->
+                  ajuste(1, "clinica_admin", id, "{\"cantidad\":1,\"motivo\":\"conteo\"}")
+                      .andReturn());
+      assertThat(esperaLockDeInventario()).isTrue();
+      conexion.commit();
+      assertThat(peticion.get(5, TimeUnit.SECONDS).getResponse().getStatus()).isEqualTo(201);
+    } finally {
+      ejecutor.shutdownNow();
+    }
   }
 
   @Test
@@ -340,6 +494,19 @@ class EsquemaInventarioTest {
         post("/api/v1/inventario/productos/" + id + "/entradas")
             .contentType(MediaType.APPLICATION_JSON)
             .content(cuerpo));
+  }
+
+  private ResultActions ajuste(long clinica, String rol, long id, String cuerpo) throws Exception {
+    return como(
+        clinica,
+        rol,
+        post("/api/v1/inventario/productos/" + id + "/ajustes")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(cuerpo));
+  }
+
+  private ResultActions movimientos(long clinica, String rol, long id) throws Exception {
+    return como(clinica, rol, get("/api/v1/inventario/productos/" + id + "/movimientos"));
   }
 
   private ResultActions como(long clinica, String rol, MockHttpServletRequestBuilder peticion)

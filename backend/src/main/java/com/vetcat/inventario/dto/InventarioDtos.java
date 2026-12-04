@@ -6,6 +6,8 @@ import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.util.UUID;
 
 public final class InventarioDtos {
 
@@ -18,6 +20,20 @@ public final class InventarioDtos {
 
   public record EntradaRequest(@NotNull @Positive Integer cantidad, LocalDate fechaCaducidad) {}
 
+  public record AjusteRequest(
+      @NotNull Integer cantidad, @NotBlank @Size(max = 500) String motivo) {}
+
   public record ProductoResponse(
       long productoId, String unidad, int stockMinimo, boolean tieneCaducidad, int existencia) {}
+
+  public record MovimientoResponse(
+      long id,
+      long productoId,
+      Long entradaId,
+      String tipo,
+      int cantidad,
+      int saldo,
+      UUID autor,
+      OffsetDateTime ocurridoEn,
+      String motivo) {}
 }

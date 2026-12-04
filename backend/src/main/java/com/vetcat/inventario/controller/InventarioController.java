@@ -1,6 +1,8 @@
 package com.vetcat.inventario.controller;
 
+import com.vetcat.inventario.dto.InventarioDtos.AjusteRequest;
 import com.vetcat.inventario.dto.InventarioDtos.EntradaRequest;
+import com.vetcat.inventario.dto.InventarioDtos.MovimientoResponse;
 import com.vetcat.inventario.dto.InventarioDtos.ProductoRequest;
 import com.vetcat.inventario.dto.InventarioDtos.ProductoResponse;
 import com.vetcat.inventario.service.InventarioService;
@@ -51,5 +53,20 @@ public class InventarioController {
       @AuthenticationPrincipal Jwt identidad) {
     inventario.registrarEntrada(id, request, identidad);
     return Sobre.ok(null);
+  }
+
+  @PostMapping("/productos/{id}/ajustes")
+  @ResponseStatus(HttpStatus.CREATED)
+  public Sobre<Void> ajustarProducto(
+      @PathVariable long id,
+      @Valid @RequestBody AjusteRequest request,
+      @AuthenticationPrincipal Jwt identidad) {
+    inventario.ajustarProducto(id, request, identidad);
+    return Sobre.ok(null);
+  }
+
+  @GetMapping("/productos/{id}/movimientos")
+  public Sobre<List<MovimientoResponse>> movimientos(@PathVariable long id) {
+    return Sobre.ok(inventario.listarMovimientos(id));
   }
 }
