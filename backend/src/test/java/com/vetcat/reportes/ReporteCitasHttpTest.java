@@ -142,6 +142,22 @@ class ReporteCitasHttpTest {
         estado);
   }
 
+  /** Una cita cancelada exige quién y por qué (CHECK de la agenda). */
+  private void citaCancelada(LocalDate dia, int hora, long veterinarioId) {
+    OffsetDateTime inicio =
+        dia.atTime(hora, 0).atZone(ZoneId.of("America/Mexico_City")).toOffsetDateTime();
+    jdbc.update(
+        "INSERT INTO "
+            + clinica.esquema()
+            + ".cita (mascota_id, veterinario_id, tipo, direccion, inicio, fin, estado,"
+            + " cancelada_por, motivo_cancelacion)"
+            + " VALUES (1, ?, 'DOMICILIO', 'Calle 1', ?, ?, 'CANCELADA', ?, 'Prueba')",
+        veterinarioId,
+        inicio,
+        inicio.plusMinutes(30),
+        veterinarioId);
+  }
+
   private static String hoy() {
     return LocalDate.now(ZoneOffset.UTC).minusDays(1).toString();
   }
@@ -153,7 +169,7 @@ class ReporteCitasHttpTest {
     cita(LocalDate.parse(dia), 10, "PENDIENTE", 102);
     cita(LocalDate.parse(dia), 11, "CONFIRMADA", 101);
     cita(LocalDate.parse(dia), 12, "ATENDIDA", 102);
-    cita(LocalDate.parse(dia), 13, "CANCELADA", 101);
+    citaCancelada(LocalDate.parse(dia), 13, 101);
 
     mockMvc
         .perform(
