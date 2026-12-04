@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:vetcat_app/features/cliente/repositorio_del_portal.dart';
 import 'package:vetcat_app/navegacion/destinos.dart';
 
 import 'apoyo.dart';
+import 'apoyo_portal.dart';
 
 void main() {
   late Entorno e;
@@ -16,6 +18,7 @@ void main() {
         clinica(1, roles: const ['cliente']),
       ]
       ..alAbrir[1] = sesionDe(1, roles: const ['cliente']);
+    e.extra.add(repositorioDelPortalProvider.overrideWithValue(PortalFalso()));
   });
 
   String ubicacion(WidgetTester tester) =>
@@ -42,10 +45,7 @@ void main() {
   testWidgets('las secciones sin backend dicen «Próximamente»', (tester) async {
     await e.entrar(tester);
 
-    for (final (etiqueta, ruta) in [
-      ('Citas', Rutas.clienteCitas),
-      ('Perfil', Rutas.clientePerfil),
-    ]) {
+    for (final (etiqueta, ruta) in [('Perfil', Rutas.clientePerfil)]) {
       await tester.tap(
         find.descendant(
           of: find.byType(NavigationBar),

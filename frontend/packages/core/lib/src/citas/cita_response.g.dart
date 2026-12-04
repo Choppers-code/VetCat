@@ -1,0 +1,46 @@
+// GENERATED CODE - DO NOT MODIFY BY HAND
+
+part of 'cita_response.dart';
+
+// **************************************************************************
+// JsonSerializableGenerator
+// **************************************************************************
+
+_CitaResponse _$CitaResponseFromJson(Map<String, dynamic> json) =>
+    _CitaResponse(
+      id: (json['id'] as num).toInt(),
+      mascotaId: (json['mascotaId'] as num).toInt(),
+      veterinarioId: (json['veterinarioId'] as num).toInt(),
+      tipo: $enumDecode(_$TipoDeCitaEnumMap, json['tipo']),
+      consultorioId: (json['consultorioId'] as num?)?.toInt(),
+      inicio: const HoraDeClinica().fromJson(json['inicio'] as String),
+      fin: const HoraDeClinica().fromJson(json['fin'] as String),
+      estado: $enumDecode(_$EstadoDeCitaEnumMap, json['estado']),
+      motivo: json['motivo'] as String?,
+    );
+
+Map<String, dynamic> _$CitaResponseToJson(_CitaResponse instance) =>
+    <String, dynamic>{
+      'id': instance.id,
+      'mascotaId': instance.mascotaId,
+      'veterinarioId': instance.veterinarioId,
+      'tipo': _$TipoDeCitaEnumMap[instance.tipo]!,
+      'consultorioId': instance.consultorioId,
+      'inicio': const HoraDeClinica().toJson(instance.inicio),
+      'fin': const HoraDeClinica().toJson(instance.fin),
+      'estado': _$EstadoDeCitaEnumMap[instance.estado]!,
+      'motivo': instance.motivo,
+    };
+
+const _$TipoDeCitaEnumMap = {
+  TipoDeCita.consultorio: 'CONSULTORIO',
+  TipoDeCita.domicilio: 'DOMICILIO',
+};
+
+const _$EstadoDeCitaEnumMap = {
+  EstadoDeCita.pendiente: 'PENDIENTE',
+  EstadoDeCita.confirmada: 'CONFIRMADA',
+  EstadoDeCita.atendida: 'ATENDIDA',
+  EstadoDeCita.noAsistio: 'NO_ASISTIO',
+  EstadoDeCita.cancelada: 'CANCELADA',
+};
