@@ -128,9 +128,9 @@ class ReporteCitasHttpTest {
   }
 
   /** Cita a las 10:00 de la zona de la clínica del día indicado. */
-  private void cita(LocalDate dia, String estado, long veterinarioId) {
+  private void cita(LocalDate dia, int hora, String estado, long veterinarioId) {
     OffsetDateTime inicio =
-        dia.atTime(10, 0).atZone(ZoneId.of("America/Mexico_City")).toOffsetDateTime();
+        dia.atTime(hora, 0).atZone(ZoneId.of("America/Mexico_City")).toOffsetDateTime();
     jdbc.update(
         "INSERT INTO "
             + clinica.esquema()
@@ -149,11 +149,11 @@ class ReporteCitasHttpTest {
   @Test
   void cuenta_por_estado_y_por_veterinario_con_sus_porcentajes() throws Exception {
     String dia = hoy();
-    cita(LocalDate.parse(dia), "PENDIENTE", 101);
-    cita(LocalDate.parse(dia), "PENDIENTE", 102);
-    cita(LocalDate.parse(dia), "CONFIRMADA", 101);
-    cita(LocalDate.parse(dia), "ATENDIDA", 102);
-    cita(LocalDate.parse(dia), "CANCELADA", 101);
+    cita(LocalDate.parse(dia), 9, "PENDIENTE", 101);
+    cita(LocalDate.parse(dia), 10, "PENDIENTE", 102);
+    cita(LocalDate.parse(dia), 11, "CONFIRMADA", 101);
+    cita(LocalDate.parse(dia), 12, "ATENDIDA", 102);
+    cita(LocalDate.parse(dia), 13, "CANCELADA", 101);
 
     mockMvc
         .perform(
