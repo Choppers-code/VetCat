@@ -105,8 +105,11 @@ public class CitasService {
             .zonaHorariaActiva(clinicaId)
             .orElseThrow(() -> error(HttpStatus.FORBIDDEN, "La clínica activa no está disponible"));
     RangoAgenda rango = rango(desde, hasta, zona);
-    return citas.buscarAgenda(
-        clinicaId, rango.desde(), rango.hasta(), veterinarioId, consultorioId);
+    return citas
+        .buscarAgenda(clinicaId, rango.desde(), rango.hasta(), veterinarioId, consultorioId)
+        .stream()
+        .map(fila -> CitaAgendaResponse.de(fila, zona))
+        .toList();
   }
 
   @Transactional(value = "tenantTransactionManager", readOnly = true)
@@ -550,7 +553,9 @@ public class CitasService {
     }
   }
 
-  private static CitaResponse respuesta(Cita cita) {
+  /** Inicio y fin en la zona horaria de la clínica, con su desplazamiento (como disponibilidad). */
+  private CitaResponse respuesta(Cita cita) {
+    ZoneId zona = zonaDeLaClinica();
     return new CitaResponse(
         cita.getId(),
         cita.getMascotaId(),
@@ -558,11 +563,17 @@ public class CitasService {
         cita.getTipo(),
         cita.getConsultorioId(),
         cita.getDireccion(),
-        cita.getInicio(),
-        cita.getFin(),
+        cita.getInicio().atZone(zona).toOffsetDateTime(),
+        cita.getFin().atZone(zona).toOffsetDateTime(),
         cita.getEstado(),
         cita.getMotivo(),
         cita.getReprogramadaDe());
+  }
+
+  private ZoneId zonaDeLaClinica() {
+    return TenantContext.actual()
+        .flatMap(clinicaId -> catalogo.zonaHorariaActiva(clinicaId))
+        .orElse(ZoneOffset.UTC);
   }
 
   private static AgendaException error(HttpStatus estado, String mensaje) {

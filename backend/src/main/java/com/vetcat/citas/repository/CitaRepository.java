@@ -1,6 +1,6 @@
 package com.vetcat.citas.repository;
 
-import com.vetcat.citas.dto.CitaAgendaResponse;
+import com.vetcat.citas.dto.CitaAgendaFila;
 import com.vetcat.citas.entity.Cita;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
@@ -49,7 +49,7 @@ public interface CitaRepository extends JpaRepository<Cita, Long> {
           ORDER BY c.inicio, c.id
           """,
       nativeQuery = true)
-  List<CitaAgendaResponse> buscarAgenda(
+  List<CitaAgendaFila> buscarAgenda(
       @Param("clinicaId") long clinicaId,
       @Param("desde") Instant desde,
       @Param("hasta") Instant hasta,
