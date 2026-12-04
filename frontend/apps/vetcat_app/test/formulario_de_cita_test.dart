@@ -70,7 +70,10 @@ class NuevaCitaFalso implements RepositorioDeNuevaCita {
 
   @override
   Future<List<VeterinarioResponse>> veterinarios() async => const [
-    VeterinarioResponse(id: 7, nombre: 'Dra. Ríos'),
+    VeterinarioResponse(
+      id: 7,
+      keycloakId: 'cedfdb1a-ad66-48ca-a5a4-26a8f784a1d8',
+    ),
   ];
 
   @override
@@ -164,7 +167,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Veterinario'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Dra. Ríos').last);
+    await tester.tap(find.text('Veterinario 7').last);
     await tester.pumpAndSettle();
   }
 

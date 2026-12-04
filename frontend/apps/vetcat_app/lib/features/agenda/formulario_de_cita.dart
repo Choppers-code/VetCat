@@ -5,6 +5,7 @@ import 'package:vetcat_ui/vetcat_ui.dart';
 
 import '../propietarios/pantallas_de_propietarios.dart';
 import '../propietarios/repositorio_de_propietarios.dart';
+import 'estilo_de_cita.dart';
 import 'repositorio_de_agenda.dart';
 import 'repositorio_de_nueva_cita.dart';
 
@@ -233,7 +234,7 @@ class _Estado extends ConsumerState<FormularioDeCita> {
             datos: veterinarios,
             valor: _veterinarioId,
             id: (v) => v.id,
-            nombre: (v) => v.nombre,
+            nombre: (v) => nombreDeVeterinario(v.id),
             alElegir: (id) {
               setState(() => _veterinarioId = id);
               _cargarFranjas();

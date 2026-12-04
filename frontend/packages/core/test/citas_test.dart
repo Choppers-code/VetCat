@@ -146,7 +146,7 @@ void _pruebasDeCitaRequest() {
         'Sala',
       );
       expect(
-        VeterinarioResponse.fromJson({'id': 7, 'nombre': 'Dra. Ríos'}).id,
+        VeterinarioResponse.fromJson({'id': 7, 'keycloakId': 'abc'}).id,
         7,
       );
     });

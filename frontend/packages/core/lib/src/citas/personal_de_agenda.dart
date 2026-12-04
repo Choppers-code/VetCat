@@ -18,20 +18,20 @@ class ConsultorioResponse {
   final bool activo;
 }
 
-/// Veterinario activo de la clínica, para el selector de la cita.
+/// Veterinario activo de la clínica (`GET /veterinarios`). El listado trae solo
+/// identificadores, sin nombre: la pantalla los muestra como «Veterinario N».
 ///
-/// **Supuesto**: `GET /veterinarios` figura en el issue #340 pero no en
-/// `docs/api/v1/openapi.yaml`; la forma `{id, nombre}` es la que pide el issue
-/// y hay que confirmarla cuando se publique el contrato.
+/// **Supuesto**: el endpoint llega con el PR #368 y todavía no figura en
+/// `docs/api/v1/openapi.yaml`; la forma `{id, keycloakId}` es la de ese PR.
 class VeterinarioResponse {
-  const VeterinarioResponse({required this.id, required this.nombre});
+  const VeterinarioResponse({required this.id, this.keycloakId});
 
   factory VeterinarioResponse.fromJson(Map<String, Object?> json) =>
       VeterinarioResponse(
         id: (json['id']! as num).toInt(),
-        nombre: json['nombre']! as String,
+        keycloakId: json['keycloakId'] as String?,
       );
 
   final int id;
-  final String nombre;
+  final String? keycloakId;
 }
