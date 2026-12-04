@@ -208,6 +208,8 @@ Cuatro puntos, en este orden. Si uno falla, el PR se devuelve con el motivo escr
 | Pruebas | Hay una prueba que falla sin el cambio. "No aplica" solo vale en documentación |
 | Nombres y sobre | Vocabulario en español, `{success, message, data}`, dinero sin `float`, sin lógica de negocio en el controlador |
 
+En inventario (#317), la integración temporal del catálogo se hace por un puerto interno. La revisión debe confirmar que no se inventó ni se modificó el esquema de conceptos: la existencia real y la comprobación de tipo `PRODUCTO` se conectan cuando entre #205.
+
 No se revisa el formato del código — eso lo hace el formateador — ni el estilo personal. Si para aprobar hay que reescribir el PR, el PR estaba mal separado.
 
 ## 10. Errores comunes

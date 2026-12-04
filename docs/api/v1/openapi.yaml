@@ -619,7 +619,7 @@ paths:
     parameters: [{$ref: '#/components/parameters/Id'}]
     put:
       summary: Configurar un producto controlado.
-      description: 'Solo clinica_admin. El concepto debe ser PRODUCTO; un SERVICIO responde 422. Exige inventario y ventas.'
+      description: 'Solo clinica_admin. El contrato exige concepto PRODUCTO. La validación real de existencia y tipo se conectará al integrar #205; hasta entonces se acepta el ID recibido en el tenant. Exige inventario y ventas.'
       operationId: configurarProductoInventario
       requestBody:
         required: true
