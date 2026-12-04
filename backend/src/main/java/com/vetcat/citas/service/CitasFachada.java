@@ -5,6 +5,9 @@ import com.vetcat.citas.entity.Cita;
 import com.vetcat.citas.repository.CitaRepository;
 import com.vetcat.shared.AgendaException;
 import com.vetcat.tenancy.TenantContext;
+import java.time.Instant;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -72,6 +75,27 @@ public class CitasFachada {
     }
     cita.cambiarEstado("ATENDIDA");
     citas.registrarCambio(citaId, "CITA_ATENDIDA", actor);
+  }
+
+  /** Citas por estado en el rango, para el reporte de citas (REP-001). */
+  @Transactional(value = "tenantTransactionManager", readOnly = true)
+  public Map<String, Long> conteosPorEstado(Instant desde, Instant hasta, Long veterinarioId) {
+    Map<String, Long> conteo = new LinkedHashMap<>();
+    for (CitaRepository.ConteoPorEstado fila : citas.contarPorEstado(desde, hasta, veterinarioId)) {
+      conteo.put(fila.getEstado(), fila.getCitas());
+    }
+    return conteo;
+  }
+
+  /** Citas por veterinario en el rango, de mayor a menor (REP-001). */
+  @Transactional(value = "tenantTransactionManager", readOnly = true)
+  public Map<Long, Long> conteosPorVeterinario(Instant desde, Instant hasta, Long veterinarioId) {
+    Map<Long, Long> conteo = new LinkedHashMap<>();
+    for (CitaRepository.ConteoPorVeterinario fila :
+        citas.contarPorVeterinario(desde, hasta, veterinarioId)) {
+      conteo.put(fila.getVeterinarioId(), fila.getCitas());
+    }
+    return conteo;
   }
 
   private Cita bloquear(long citaId) {
