@@ -366,6 +366,47 @@ class AgendaFlujosTest {
         .andExpect(status().isNotFound());
   }
 
+  /**
+   * Una cita que registró el personal no lleva el cliente: la propiedad sale de la vinculación de
+   * la mascota. El dueño puede pedir su cancelación; otro cliente de la clínica no la ve (#361).
+   */
+  @Test
+  void el_cliente_cancela_una_cita_que_registro_el_personal_para_su_mascota() throws Exception {
+    plan(clinicaA, true, false);
+    mascota(clinicaA, esquemaA, CLIENTE_A, "Luna");
+    ejecuta("INSERT INTO " + esquemaA + ".consultorio(nombre) VALUES ('Central')");
+    ejecuta(
+        "INSERT INTO "
+            + esquemaA
+            + ".cita(mascota_id,veterinario_id,tipo,consultorio_id,inicio,fin,estado,origen) "
+            + "VALUES (1,"
+            + veterinarioIdA
+            + ",'CONSULTORIO',1,'2027-01-04T10:00:00Z','2027-01-04T10:30:00Z',"
+            + "'CONFIRMADA','PERSONAL')");
+    ejecuta(
+        "INSERT INTO catalogo.usuario_clinica (keycloak_id,clinica_id,rol) VALUES ('"
+            + CLIENTE_B
+            + "',"
+            + clinicaA
+            + ",'cliente')");
+
+    mockMvc
+        .perform(
+            post("/api/v1/citas/1/solicitud-cancelacion")
+                .header("Authorization", token(CLIENTE_B, clinicaA, "cliente"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"motivo\":\"No es mía\"}"))
+        .andExpect(status().isNotFound());
+    mockMvc
+        .perform(
+            post("/api/v1/citas/1/solicitud-cancelacion")
+                .header("Authorization", token(CLIENTE_A, clinicaA, "cliente"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"motivo\":\"No puedo asistir\"}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.estado").value("PENDIENTE"));
+  }
+
   @Test
   void cancelacion_controlada_y_resolucion_idempotente() throws Exception {
     plan(clinicaA, true, false);

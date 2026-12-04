@@ -347,7 +347,10 @@ public class CitasService {
         citas
             .findForUpdateById(citaId)
             .orElseThrow(() -> error(HttpStatus.NOT_FOUND, "No se encontró la cita"));
-    if (!cliente.equals(cita.getClienteKeycloakId())) {
+    // Es suya si la pidió o si la mascota es de un propietario vinculado a su cuenta: las citas
+    // que registra el personal no llevan cliente_keycloak_id.
+    if (!cliente.equals(cita.getClienteKeycloakId())
+        && !propietarios.mascotaEsDelCliente(cita.getMascotaId(), cliente)) {
       throw error(HttpStatus.NOT_FOUND, "No se encontró la cita");
     }
     Instant limite = cita.getInicio().minus(Duration.ofHours(5));
