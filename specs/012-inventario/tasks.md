@@ -12,10 +12,10 @@
 
 ## Fase 2: Historia de usuario 1 — Productos y entradas (PR 2)
 
-- [ ] T004 [US1] Prueba de aislamiento: ningún producto ni entrada se lee o escribe desde otra clínica
-- [ ] T005 [US1] Prueba de autorización y de plan: 401, 403 por rol y función no disponible sin `inventario`
-- [ ] T006 [US1] Marcar un producto como controlado y rechazar servicios
-- [ ] T007 [US1] Registrar entradas con caducidad obligatoria o ausente según el producto
+- [x] T004 [US1] Prueba de aislamiento: ningún producto ni entrada se lee o escribe desde otra clínica
+- [x] T005 [US1] Prueba de autorización y de plan: 401, 403 por rol y función no disponible sin `inventario`
+- [x] T006 [US1] Marcar un producto como controlado y rechazar servicios
+- [x] T007 [US1] Registrar entradas con caducidad obligatoria o ausente según el producto
 
 ## Fase 3: Historia de usuario 3 — Ajustes e historial (PR 3)
 

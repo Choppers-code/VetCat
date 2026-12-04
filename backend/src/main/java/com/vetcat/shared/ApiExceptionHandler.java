@@ -5,6 +5,7 @@ import com.vetcat.configuracion.service.MiembroExistenteException;
 import com.vetcat.configuracion.service.MiembroNoEncontradoException;
 import com.vetcat.configuracion.service.PersonalInvalidoException;
 import com.vetcat.configuracion.service.UltimoAdministradorException;
+import com.vetcat.inventario.service.InventarioException;
 import com.vetcat.mascotas.service.CitasFuturasException;
 import com.vetcat.mascotas.service.MascotaNoEncontradaException;
 import com.vetcat.mascotas.service.PropietarioInactivoException;
@@ -88,6 +89,11 @@ public class ApiExceptionHandler {
   @ResponseStatus(HttpStatus.UNPROCESSABLE_CONTENT)
   public Sobre<Void> funcionNoDisponible(FuncionNoDisponibleException excepcion) {
     return Sobre.error(excepcion.getMessage());
+  }
+
+  @ExceptionHandler(InventarioException.class)
+  public ResponseEntity<Sobre<Void>> inventario(InventarioException excepcion) {
+    return ResponseEntity.status(excepcion.getEstado()).body(Sobre.error(excepcion.getMessage()));
   }
 
   @ExceptionHandler(LimiteDePlanException.class)
