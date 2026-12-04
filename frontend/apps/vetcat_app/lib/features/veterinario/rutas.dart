@@ -1,6 +1,7 @@
 import 'package:go_router/go_router.dart';
 
 import '../../navegacion/destinos.dart';
+import '../agenda/formulario_de_cita.dart';
 import '../agenda/pantalla_de_agenda.dart';
 import '../mascotas/ficha_de_mascota.dart';
 import 'inicio.dart';
@@ -17,6 +18,12 @@ final rutasDeVeterinario = ShellRoute(
         GoRoute(
           path: 'agenda',
           builder: (context, state) => const PantallaDeAgenda(),
+          routes: [
+            GoRoute(
+              path: 'nueva',
+              builder: (context, state) => const FormularioDeCita(),
+            ),
+          ],
         ),
         GoRoute(
           path: 'mascotas/:id',

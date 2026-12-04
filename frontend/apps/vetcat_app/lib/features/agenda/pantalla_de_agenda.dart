@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:vetcat_core/vetcat_core.dart';
 import 'package:vetcat_ui/vetcat_ui.dart';
 
+import '../../navegacion/destinos.dart';
 import 'estilo_de_cita.dart';
 import 'ficha_de_cita.dart';
 import 'leyenda_de_agenda.dart';
@@ -161,6 +163,11 @@ class _PantallaDeAgendaState extends ConsumerState<PantallaDeAgenda> {
                 onPressed: () =>
                     setState(() => _dia = _fecha(ref.read(ahoraProvider))),
                 child: const Text('Hoy'),
+              ),
+              FilledButton.icon(
+                onPressed: () => context.push(Rutas.nuevaCita),
+                icon: const Icon(Icons.add),
+                label: const Text('Nueva cita'),
               ),
             ],
           ),
