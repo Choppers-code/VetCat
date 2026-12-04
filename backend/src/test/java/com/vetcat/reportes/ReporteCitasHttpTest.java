@@ -13,6 +13,8 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
@@ -125,16 +127,18 @@ class ReporteCitasHttpTest {
     return "Bearer " + tokens.emitir("usuario-" + rol, clinica.id(), List.of(rol));
   }
 
-  /** Cita a las 10:00 de la zona de la clínica (UTC-6) del día indicado. */
+  /** Cita a las 10:00 de la zona de la clínica del día indicado. */
   private void cita(LocalDate dia, String estado, long veterinarioId) {
+    OffsetDateTime inicio =
+        dia.atTime(10, 0).atZone(ZoneId.of("America/Mexico_City")).toOffsetDateTime();
     jdbc.update(
         "INSERT INTO "
             + clinica.esquema()
             + ".cita (mascota_id, veterinario_id, tipo, direccion, inicio, fin, estado)"
-            + " VALUES (1, ?, 'DOMICILIO', 'Calle 1', ?::timestamptz, ?::timestamptz, ?)",
+            + " VALUES (1, ?, 'DOMICILIO', 'Calle 1', ?, ?, ?)",
         veterinarioId,
-        dia + " 16:00:00+00",
-        dia + " 16:30:00+00",
+        inicio,
+        inicio.plusMinutes(30),
         estado);
   }
 
