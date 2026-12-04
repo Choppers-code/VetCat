@@ -37,3 +37,31 @@ class HoraDeClinica implements JsonConverter<DateTime, String> {
         'T${d(object.hour)}:${d(object.minute)}:${d(object.second)}';
   }
 }
+
+/// Lee un instante en UTC (`...Z`) y lo deja como hora de pared del
+/// dispositivo, con la misma forma que [HoraDeClinica]: un `DateTime` en UTC
+/// cuyos campos (`hour`, `day`…) son los que se muestran.
+///
+/// El backend manda así las horas de `GET /citas` y de la respuesta de
+/// `POST /citas` (`Instant`), y la sesión no trae la zona de la clínica, así
+/// que se muestran en la hora del dispositivo. Es correcto mientras la persona
+/// esté en la zona de su clínica.
+class InstanteEnHoraLocal implements JsonConverter<DateTime, String> {
+  const InstanteEnHoraLocal();
+
+  @override
+  DateTime fromJson(String json) {
+    final local = DateTime.parse(json).toLocal();
+    return DateTime.utc(
+      local.year,
+      local.month,
+      local.day,
+      local.hour,
+      local.minute,
+      local.second,
+    );
+  }
+
+  @override
+  String toJson(DateTime object) => const HoraDeClinica().toJson(object);
+}

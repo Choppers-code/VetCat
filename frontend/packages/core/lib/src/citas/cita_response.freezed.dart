@@ -16,7 +16,7 @@ T _$identity<T>(T value) => value;
 /// @nodoc
 mixin _$CitaResponse {
 
- int get id; int get mascotaId; int get veterinarioId; TipoDeCita get tipo; int? get consultorioId;@HoraDeClinica() DateTime get inicio;@HoraDeClinica() DateTime get fin; EstadoDeCita get estado; String? get motivo;
+ int get id; int get mascotaId; int get veterinarioId; TipoDeCita get tipo; int? get consultorioId;@InstanteEnHoraLocal() DateTime get inicio;@InstanteEnHoraLocal() DateTime get fin; EstadoDeCita get estado; String? get motivo;
 /// Create a copy of CitaResponse
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -54,7 +54,7 @@ abstract mixin class $CitaResponseCopyWith<$Res>  {
   factory $CitaResponseCopyWith(CitaResponse value, $Res Function(CitaResponse) _then) = _$CitaResponseCopyWithImpl;
 @useResult
 $Res call({
- int id, int mascotaId, int veterinarioId, TipoDeCita tipo, int? consultorioId,@HoraDeClinica() DateTime inicio,@HoraDeClinica() DateTime fin, EstadoDeCita estado, String? motivo
+ int id, int mascotaId, int veterinarioId, TipoDeCita tipo, int? consultorioId,@InstanteEnHoraLocal() DateTime inicio,@InstanteEnHoraLocal() DateTime fin, EstadoDeCita estado, String? motivo
 });
 
 
@@ -167,7 +167,7 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( int id,  int mascotaId,  int veterinarioId,  TipoDeCita tipo,  int? consultorioId, @HoraDeClinica()  DateTime inicio, @HoraDeClinica()  DateTime fin,  EstadoDeCita estado,  String? motivo)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( int id,  int mascotaId,  int veterinarioId,  TipoDeCita tipo,  int? consultorioId, @InstanteEnHoraLocal()  DateTime inicio, @InstanteEnHoraLocal()  DateTime fin,  EstadoDeCita estado,  String? motivo)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _CitaResponse() when $default != null:
 return $default(_that.id,_that.mascotaId,_that.veterinarioId,_that.tipo,_that.consultorioId,_that.inicio,_that.fin,_that.estado,_that.motivo);case _:
@@ -188,7 +188,7 @@ return $default(_that.id,_that.mascotaId,_that.veterinarioId,_that.tipo,_that.co
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( int id,  int mascotaId,  int veterinarioId,  TipoDeCita tipo,  int? consultorioId, @HoraDeClinica()  DateTime inicio, @HoraDeClinica()  DateTime fin,  EstadoDeCita estado,  String? motivo)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( int id,  int mascotaId,  int veterinarioId,  TipoDeCita tipo,  int? consultorioId, @InstanteEnHoraLocal()  DateTime inicio, @InstanteEnHoraLocal()  DateTime fin,  EstadoDeCita estado,  String? motivo)  $default,) {final _that = this;
 switch (_that) {
 case _CitaResponse():
 return $default(_that.id,_that.mascotaId,_that.veterinarioId,_that.tipo,_that.consultorioId,_that.inicio,_that.fin,_that.estado,_that.motivo);case _:
@@ -208,7 +208,7 @@ return $default(_that.id,_that.mascotaId,_that.veterinarioId,_that.tipo,_that.co
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( int id,  int mascotaId,  int veterinarioId,  TipoDeCita tipo,  int? consultorioId, @HoraDeClinica()  DateTime inicio, @HoraDeClinica()  DateTime fin,  EstadoDeCita estado,  String? motivo)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( int id,  int mascotaId,  int veterinarioId,  TipoDeCita tipo,  int? consultorioId, @InstanteEnHoraLocal()  DateTime inicio, @InstanteEnHoraLocal()  DateTime fin,  EstadoDeCita estado,  String? motivo)?  $default,) {final _that = this;
 switch (_that) {
 case _CitaResponse() when $default != null:
 return $default(_that.id,_that.mascotaId,_that.veterinarioId,_that.tipo,_that.consultorioId,_that.inicio,_that.fin,_that.estado,_that.motivo);case _:
@@ -223,7 +223,7 @@ return $default(_that.id,_that.mascotaId,_that.veterinarioId,_that.tipo,_that.co
 @JsonSerializable()
 
 class _CitaResponse implements CitaResponse {
-  const _CitaResponse({required this.id, required this.mascotaId, required this.veterinarioId, required this.tipo, this.consultorioId, @HoraDeClinica() required this.inicio, @HoraDeClinica() required this.fin, required this.estado, this.motivo});
+  const _CitaResponse({required this.id, required this.mascotaId, required this.veterinarioId, required this.tipo, this.consultorioId, @InstanteEnHoraLocal() required this.inicio, @InstanteEnHoraLocal() required this.fin, required this.estado, this.motivo});
   factory _CitaResponse.fromJson(Map<String, dynamic> json) => _$CitaResponseFromJson(json);
 
 @override final  int id;
@@ -231,8 +231,8 @@ class _CitaResponse implements CitaResponse {
 @override final  int veterinarioId;
 @override final  TipoDeCita tipo;
 @override final  int? consultorioId;
-@override@HoraDeClinica() final  DateTime inicio;
-@override@HoraDeClinica() final  DateTime fin;
+@override@InstanteEnHoraLocal() final  DateTime inicio;
+@override@InstanteEnHoraLocal() final  DateTime fin;
 @override final  EstadoDeCita estado;
 @override final  String? motivo;
 
@@ -271,7 +271,7 @@ abstract mixin class _$CitaResponseCopyWith<$Res> implements $CitaResponseCopyWi
   factory _$CitaResponseCopyWith(_CitaResponse value, $Res Function(_CitaResponse) _then) = __$CitaResponseCopyWithImpl;
 @override @useResult
 $Res call({
- int id, int mascotaId, int veterinarioId, TipoDeCita tipo, int? consultorioId,@HoraDeClinica() DateTime inicio,@HoraDeClinica() DateTime fin, EstadoDeCita estado, String? motivo
+ int id, int mascotaId, int veterinarioId, TipoDeCita tipo, int? consultorioId,@InstanteEnHoraLocal() DateTime inicio,@InstanteEnHoraLocal() DateTime fin, EstadoDeCita estado, String? motivo
 });
 
 

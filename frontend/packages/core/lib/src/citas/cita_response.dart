@@ -29,7 +29,8 @@ enum EstadoDeCita {
 
 /// Una cita de la agenda (`GET /citas`, AGE-012). Trae solo identificadores:
 /// los nombres de la mascota y del veterinario no vienen en el contrato.
-/// [inicio] y [fin] están en la hora de la clínica (ver [HoraDeClinica]).
+/// [inicio] y [fin] llegan como instante UTC y se leen en la hora del
+/// dispositivo (ver [InstanteEnHoraLocal]).
 @freezed
 abstract class CitaResponse with _$CitaResponse {
   const factory CitaResponse({
@@ -38,8 +39,8 @@ abstract class CitaResponse with _$CitaResponse {
     required int veterinarioId,
     required TipoDeCita tipo,
     int? consultorioId,
-    @HoraDeClinica() required DateTime inicio,
-    @HoraDeClinica() required DateTime fin,
+    @InstanteEnHoraLocal() required DateTime inicio,
+    @InstanteEnHoraLocal() required DateTime fin,
     required EstadoDeCita estado,
     String? motivo,
   }) = _CitaResponse;

@@ -42,15 +42,18 @@ void main() {
         'veterinarioId': 2,
         'tipo': 'CONSULTORIO',
         'consultorioId': 1,
-        'inicio': '2026-12-03T09:00:00-06:00',
-        'fin': '2026-12-03T09:30:00-06:00',
+        'inicio': '2026-12-03T15:00:00Z',
+        'fin': '2026-12-03T15:30:00Z',
         'estado': 'NO_ASISTIO',
         'motivo': 'Vacuna',
       });
 
       expect(c.tipo, TipoDeCita.consultorio);
       expect(c.estado, EstadoDeCita.noAsistio);
-      expect(c.inicio.hour, 9);
+      // El instante se lee en la hora del dispositivo, como hora de pared.
+      final local = DateTime.utc(2026, 12, 3, 15).toLocal();
+      expect(c.inicio.hour, local.hour);
+      expect(c.inicio.isUtc, isTrue);
       expect(c.fin.difference(c.inicio), const Duration(minutes: 30));
       expect(c.motivo, 'Vacuna');
     });
@@ -62,8 +65,8 @@ void main() {
         'veterinarioId': 2,
         'tipo': 'DOMICILIO',
         'consultorioId': null,
-        'inicio': '2026-12-03T10:00:00-06:00',
-        'fin': '2026-12-03T10:30:00-06:00',
+        'inicio': '2026-12-03T16:00:00Z',
+        'fin': '2026-12-03T16:30:00Z',
         'estado': 'PENDIENTE',
       });
 
