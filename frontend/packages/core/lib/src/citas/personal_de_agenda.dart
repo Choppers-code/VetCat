@@ -18,20 +18,18 @@ class ConsultorioResponse {
   final bool activo;
 }
 
-/// Veterinario activo de la clínica (`GET /veterinarios`). El listado trae solo
-/// identificadores, sin nombre: la pantalla los muestra como «Veterinario N».
-///
-/// **Supuesto**: el endpoint llega con el PR #368 y todavía no figura en
-/// `docs/api/v1/openapi.yaml`; la forma `{id, keycloakId}` es la de ese PR.
+/// Veterinario activo de la clínica (`GET /veterinarios`). El catálogo no
+/// guarda nombres: el listado trae solo identificadores y la pantalla los
+/// muestra como «Veterinario N».
 class VeterinarioResponse {
-  const VeterinarioResponse({required this.id, this.keycloakId});
+  const VeterinarioResponse({required this.id, required this.keycloakId});
 
   factory VeterinarioResponse.fromJson(Map<String, Object?> json) =>
       VeterinarioResponse(
         id: (json['id']! as num).toInt(),
-        keycloakId: json['keycloakId'] as String?,
+        keycloakId: json['keycloakId']! as String,
       );
 
   final int id;
-  final String? keycloakId;
+  final String keycloakId;
 }
