@@ -5,6 +5,7 @@ export 'src/api_cliente.dart';
 export 'src/citas/cita_response.dart';
 export 'src/citas/hora_de_clinica.dart';
 export 'src/error_de_api.dart';
+export 'src/expediente/consulta_resumen_response.dart';
 export 'src/pagina.dart';
 export 'src/propietarios/mascota_response.dart';
 export 'src/propietarios/propietario.dart';
