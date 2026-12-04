@@ -1,0 +1,68 @@
+import 'package:flutter/material.dart';
+import 'package:vetcat_core/vetcat_core.dart';
+import 'package:vetcat_ui/vetcat_ui.dart';
+
+import 'estilo_de_cita.dart';
+
+String _dosCifras(int n) => n.toString().padLeft(2, '0');
+
+String _hora(DateTime d) => '${_dosCifras(d.hour)}:${_dosCifras(d.minute)}';
+
+String _fecha(DateTime d) =>
+    '${_dosCifras(d.day)}/${_dosCifras(d.month)}/${d.year}';
+
+/// Ficha de una cita. Solo lectura: confirmar, atender o marcar inasistencia
+/// son del veterinario asignado y la sesión aún no dice qué veterinario es el
+/// usuario, así que esas acciones llegan con la pantalla que lo sepa.
+Future<void> abrirFichaDeCita(BuildContext context, CitaResponse cita) =>
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (_) => FichaDeCita(cita: cita),
+    );
+
+class FichaDeCita extends StatelessWidget {
+  const FichaDeCita({required this.cita, super.key});
+
+  final CitaResponse cita;
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context).textTheme;
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          VetcatEspaciado.m,
+          0,
+          VetcatEspaciado.m,
+          VetcatEspaciado.m,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '${_fecha(cita.inicio)} · ${_hora(cita.inicio)} – ${_hora(cita.fin)}',
+              style: tema.titleMedium,
+            ),
+            const SizedBox(height: VetcatEspaciado.s),
+            EtiquetaDeEstado(cita.estado),
+            const SizedBox(height: VetcatEspaciado.s),
+            Text(
+              cita.tipo == TipoDeCita.domicilio
+                  ? 'A domicilio'
+                  : cita.consultorioNombre ?? 'En consultorio',
+            ),
+            Text(cita.mascotaEtiqueta),
+            if (cita.propietarioNombre != null) Text(cita.propietarioNombre!),
+            Text(nombreDeVeterinario(cita.veterinarioId)),
+            if (cita.motivo != null && cita.motivo!.isNotEmpty)
+              Text('Motivo: ${cita.motivo}'),
+            if (cita.estado == EstadoDeCita.cancelada)
+              const Text('Esta cita se canceló y su franja quedó libre.'),
+          ],
+        ),
+      ),
+    );
+  }
+}

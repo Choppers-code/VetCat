@@ -13,10 +13,13 @@ _CitaResponse _$CitaResponseFromJson(Map<String, dynamic> json) =>
       veterinarioId: (json['veterinarioId'] as num).toInt(),
       tipo: $enumDecode(_$TipoDeCitaEnumMap, json['tipo']),
       consultorioId: (json['consultorioId'] as num?)?.toInt(),
-      inicio: const HoraDeClinica().fromJson(json['inicio'] as String),
-      fin: const HoraDeClinica().fromJson(json['fin'] as String),
+      inicio: const InstanteEnHoraLocal().fromJson(json['inicio'] as String),
+      fin: const InstanteEnHoraLocal().fromJson(json['fin'] as String),
       estado: $enumDecode(_$EstadoDeCitaEnumMap, json['estado']),
       motivo: json['motivo'] as String?,
+      mascotaNombre: json['mascotaNombre'] as String?,
+      propietarioNombre: json['propietarioNombre'] as String?,
+      consultorioNombre: json['consultorioNombre'] as String?,
     );
 
 Map<String, dynamic> _$CitaResponseToJson(_CitaResponse instance) =>
@@ -26,10 +29,13 @@ Map<String, dynamic> _$CitaResponseToJson(_CitaResponse instance) =>
       'veterinarioId': instance.veterinarioId,
       'tipo': _$TipoDeCitaEnumMap[instance.tipo]!,
       'consultorioId': instance.consultorioId,
-      'inicio': const HoraDeClinica().toJson(instance.inicio),
-      'fin': const HoraDeClinica().toJson(instance.fin),
+      'inicio': const InstanteEnHoraLocal().toJson(instance.inicio),
+      'fin': const InstanteEnHoraLocal().toJson(instance.fin),
       'estado': _$EstadoDeCitaEnumMap[instance.estado]!,
       'motivo': instance.motivo,
+      'mascotaNombre': instance.mascotaNombre,
+      'propietarioNombre': instance.propietarioNombre,
+      'consultorioNombre': instance.consultorioNombre,
     };
 
 const _$TipoDeCitaEnumMap = {

@@ -1,0 +1,104 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:vetcat_core/vetcat_core.dart';
+
+void main() {
+  const hora = HoraDeClinica();
+
+  group('HoraDeClinica', () {
+    test('conserva la hora de pared sin pasarla a la zona del dispositivo', () {
+      final h = hora.fromJson('2026-12-03T09:30:00-06:00');
+
+      expect(h.hour, 9);
+      expect(h.minute, 30);
+      expect(h.day, 3);
+    });
+
+    test('una hora con Z o con fracciones se lee igual', () {
+      expect(hora.fromJson('2026-12-03T23:59:00Z').hour, 23);
+      expect(hora.fromJson('2026-12-03T08:05:00.123+01:00').minute, 5);
+    });
+
+    test('sin segundos también se entiende', () {
+      expect(hora.fromJson('2026-12-03T08:05').second, 0);
+    });
+
+    test('un texto que no es fecha falla con un error claro', () {
+      expect(() => hora.fromJson('ayer'), throwsFormatException);
+    });
+
+    test('al escribirla no agrega desplazamiento', () {
+      expect(
+        hora.toJson(DateTime.utc(2026, 12, 3, 9, 30)),
+        '2026-12-03T09:30:00',
+      );
+    });
+  });
+
+  group('CitaResponse', () {
+    test('lee la cita del contrato con su estado y su tipo', () {
+      final c = CitaResponse.fromJson({
+        'id': 7,
+        'mascotaId': 3,
+        'veterinarioId': 2,
+        'tipo': 'CONSULTORIO',
+        'consultorioId': 1,
+        'inicio': '2026-12-03T15:00:00Z',
+        'fin': '2026-12-03T15:30:00Z',
+        'estado': 'NO_ASISTIO',
+        'motivo': 'Vacuna',
+      });
+
+      expect(c.tipo, TipoDeCita.consultorio);
+      expect(c.estado, EstadoDeCita.noAsistio);
+      // El instante se lee en la hora del dispositivo, como hora de pared.
+      final local = DateTime.utc(2026, 12, 3, 15).toLocal();
+      expect(c.inicio.hour, local.hour);
+      expect(c.inicio.isUtc, isTrue);
+      expect(c.fin.difference(c.inicio), const Duration(minutes: 30));
+      expect(c.motivo, 'Vacuna');
+    });
+
+    test('lee los nombres del listado de la agenda y son opcionales', () {
+      final base = {
+        'id': 9,
+        'mascotaId': 3,
+        'veterinarioId': 2,
+        'tipo': 'CONSULTORIO',
+        'consultorioId': 1,
+        'inicio': '2026-12-03T15:00:00Z',
+        'fin': '2026-12-03T15:30:00Z',
+        'estado': 'PENDIENTE',
+      };
+      final sin = CitaResponse.fromJson(base);
+      expect(sin.mascotaEtiqueta, 'Mascota 3');
+      expect(sin.lugarEtiqueta, 'Consultorio');
+
+      final con = CitaResponse.fromJson({
+        ...base,
+        'mascotaNombre': 'Luna',
+        'propietarioNombre': 'Ana Torres',
+        'consultorioNombre': 'Consultorio 1',
+      });
+      expect(con.mascotaEtiqueta, 'Luna');
+      expect(con.propietarioNombre, 'Ana Torres');
+      expect(con.lugarEtiqueta, 'Consultorio 1');
+    });
+
+    test('una cita a domicilio no trae consultorio ni motivo', () {
+      final c = CitaResponse.fromJson({
+        'id': 8,
+        'mascotaId': 3,
+        'veterinarioId': 2,
+        'tipo': 'DOMICILIO',
+        'consultorioId': null,
+        'inicio': '2026-12-03T16:00:00Z',
+        'fin': '2026-12-03T16:30:00Z',
+        'estado': 'PENDIENTE',
+      });
+
+      expect(c.tipo, TipoDeCita.domicilio);
+      expect(c.consultorioId, isNull);
+      expect(c.motivo, isNull);
+    });
+  });
+}

@@ -50,6 +50,19 @@ abstract final class VetcatColores {
   static const Color sobreEstado = Color(0xFFFFFFFF);
 }
 
+/// Colores de la agenda (#196). Se usan para marcar a cada veterinario: nunca
+/// como único dato, siempre junto a su nombre.
+abstract final class VetcatAgenda {
+  static const List<Color> veterinarios = [
+    Color(0xFF0E7C86),
+    Color(0xFFD9573A),
+    Color(0xFF3F6FD1),
+    Color(0xFF8E5BC4),
+    Color(0xFF4C9A2A),
+    Color(0xFFB88A00),
+  ];
+}
+
 /// Escala tipográfica (tamaños en puntos lógicos). La fuente es la del
 /// sistema; no se añade ninguna dependencia de fuentes.
 abstract final class VetcatTipografia {
