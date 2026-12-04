@@ -1,10 +1,12 @@
 package com.vetcat.citas.service;
 
 import com.vetcat.catalogo.service.CatalogoFachada;
+import com.vetcat.citas.dto.CitaAgendaResponse;
 import com.vetcat.citas.dto.CitaRequest;
 import com.vetcat.citas.dto.CitaResponse;
 import com.vetcat.citas.dto.SolicitudCancelacionRequest;
 import com.vetcat.citas.dto.SolicitudCancelacionResponse;
+import com.vetcat.citas.dto.VeterinarioResponse;
 import com.vetcat.citas.entity.BloqueoAgenda;
 import com.vetcat.citas.entity.Cita;
 import com.vetcat.citas.entity.Consultorio;
@@ -24,9 +26,15 @@ import com.vetcat.tenancy.TenantContext;
 import jakarta.persistence.PersistenceException;
 import java.sql.SQLException;
 import java.time.Clock;
+import java.time.DateTimeException;
+import java.time.DayOfWeek;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.time.temporal.TemporalAdjusters;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -79,6 +87,77 @@ public class CitasService {
     this.planes = planes;
     this.reloj = reloj;
   }
+
+  @Transactional(value = "tenantTransactionManager", readOnly = true)
+  @PreAuthorize("hasAnyRole('clinica_admin', 'recepcionista', 'veterinario')")
+  public List<CitaAgendaResponse> consultarAgenda(
+      String desde, String hasta, Long veterinarioId, Long consultorioId) {
+    if ((veterinarioId != null && veterinarioId <= 0)
+        || (consultorioId != null && consultorioId <= 0)) {
+      throw error(
+          HttpStatus.UNPROCESSABLE_CONTENT, "Los filtros deben ser identificadores válidos");
+    }
+    long clinicaId =
+        TenantContext.actual()
+            .orElseThrow(() -> error(HttpStatus.FORBIDDEN, "La clínica activa no está disponible"));
+    ZoneId zona =
+        catalogo
+            .zonaHorariaActiva(clinicaId)
+            .orElseThrow(() -> error(HttpStatus.FORBIDDEN, "La clínica activa no está disponible"));
+    RangoAgenda rango = rango(desde, hasta, zona);
+    return citas.buscarAgenda(
+        clinicaId, rango.desde(), rango.hasta(), veterinarioId, consultorioId);
+  }
+
+  @Transactional(value = "tenantTransactionManager", readOnly = true)
+  @PreAuthorize("hasAnyRole('clinica_admin', 'recepcionista', 'veterinario')")
+  public List<VeterinarioResponse> veterinarios() {
+    long clinicaId =
+        TenantContext.actual()
+            .orElseThrow(() -> error(HttpStatus.FORBIDDEN, "La clínica activa no está disponible"));
+    return catalogo.veterinariosActivos(clinicaId).stream()
+        .map(veterinario -> new VeterinarioResponse(veterinario.id(), veterinario.keycloakId()))
+        .toList();
+  }
+
+  private RangoAgenda rango(String desde, String hasta, ZoneId zona) {
+    if (desde == null && hasta == null) {
+      LocalDate lunes =
+          reloj
+              .instant()
+              .atZone(zona)
+              .toLocalDate()
+              .with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+      return new RangoAgenda(
+          lunes.atStartOfDay(zona).toInstant(), lunes.plusWeeks(1).atStartOfDay(zona).toInstant());
+    }
+    if (desde == null || hasta == null) {
+      throw error(HttpStatus.UNPROCESSABLE_CONTENT, "Indica ambos límites del rango");
+    }
+    try {
+      Instant inicio = aInstanteLocal(desde, zona);
+      Instant fin = aInstanteLocal(hasta, zona);
+      if (!inicio.isBefore(fin)) {
+        throw error(HttpStatus.UNPROCESSABLE_CONTENT, "El rango debe terminar después de iniciar");
+      }
+      return new RangoAgenda(inicio, fin);
+    } catch (DateTimeException excepcion) {
+      throw error(
+          HttpStatus.UNPROCESSABLE_CONTENT,
+          "Las fechas deben ser válidas en la zona horaria de la clínica");
+    }
+  }
+
+  private static Instant aInstanteLocal(String fecha, ZoneId zona) {
+    LocalDateTime local = LocalDateTime.parse(fecha);
+    List<ZoneOffset> offsets = zona.getRules().getValidOffsets(local);
+    if (offsets.size() != 1) {
+      throw new DateTimeException("La hora local es ambigua o no existe");
+    }
+    return local.atOffset(offsets.getFirst()).toInstant();
+  }
+
+  private record RangoAgenda(Instant desde, Instant hasta) {}
 
   @PreAuthorize("hasAnyRole('clinica_admin', 'recepcionista', 'veterinario', 'cliente')")
   public CitaResponse crear(CitaRequest request, Jwt identidad) {

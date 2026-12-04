@@ -5,6 +5,8 @@ import com.vetcat.catalogo.repository.ClinicaRepository;
 import com.vetcat.catalogo.repository.UsuarioClinicaRepository;
 import java.time.ZoneId;
 import java.util.Collection;
+import java.util.Comparator;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
@@ -14,6 +16,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Transactional("catalogoTransactionManager")
 public class CatalogoFachada {
+
+  public record VeterinarioActivo(Long id, UUID keycloakId) {}
 
   private final ClinicaRepository clinicas;
   private final UsuarioClinicaRepository membresias;
@@ -58,6 +62,15 @@ public class CatalogoFachada {
     return membresias
         .findByKeycloakIdAndClinicaIdAndRolAndEstado(keycloakId, clinicaId, "veterinario", "ACTIVO")
         .map(UsuarioClinica::getId);
+  }
+
+  @Transactional(value = "catalogoTransactionManager", readOnly = true)
+  public List<VeterinarioActivo> veterinariosActivos(long clinicaId) {
+    return membresias.findByClinicaIdAndRolIn(clinicaId, List.of("veterinario")).stream()
+        .filter(membresia -> "ACTIVO".equals(membresia.getEstado()))
+        .sorted(Comparator.comparing(UsuarioClinica::getId))
+        .map(membresia -> new VeterinarioActivo(membresia.getId(), membresia.getKeycloakId()))
+        .toList();
   }
 
   @Transactional(value = "catalogoTransactionManager", readOnly = true)

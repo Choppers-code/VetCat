@@ -606,21 +606,24 @@ paths:
 
   /citas:
     get:
-      summary: Consultar la agenda por rango (AGE-012).
+      summary: Consultar la agenda de la semana o por rango (AGE-012).
       description: >-
         Roles: clinica_admin, recepcionista, veterinario. Los tres pueden
         consultar y filtrar la agenda de la clínica; para veterinario la lectura
         es de solo consulta. Los filtros no amplían el acceso fuera de la clínica
-        activa. Las fechas se interpretan en su zona horaria.
+        activa. Las fechas locales se interpretan en la zona horaria de la clínica.
+        Si no se indican fechas, devuelve la semana actual, de lunes a lunes,
+        calculada en esa zona. Deben indicarse ambas fechas o ninguna; el fin es
+        exclusivo y debe ser posterior al inicio.
       operationId: consultarAgenda
       parameters:
         - name: desde
           in: query
-          required: true
-          description: Inicio del rango, en la zona horaria de la clínica.
+          required: false
+          description: Inicio local del rango, formato YYYY-MM-DDTHH:mm:ss.
           schema:
             type: string
-            format: date-time
+            example: '2026-12-01T09:00:00'
         - name: veterinarioId
           in: query
           required: false
@@ -637,11 +640,11 @@ paths:
             format: int64
         - name: hasta
           in: query
-          required: true
-          description: Fin exclusivo del rango, en la zona horaria de la clínica.
+          required: false
+          description: Fin local exclusivo del rango, formato YYYY-MM-DDTHH:mm:ss.
           schema:
             type: string
-            format: date-time
+            example: '2026-12-08T09:00:00'
       responses:
         '200':
           $ref: '#/components/responses/Agenda'
@@ -651,6 +654,7 @@ paths:
           $ref: '#/components/responses/Prohibido'
         '422':
           $ref: '#/components/responses/EntradaInvalida'
+
     post:
       summary: Crear una cita en consultorio (AGE-001, AGE-002, AGE-003).
       description: >-
@@ -688,6 +692,33 @@ paths:
           $ref: '#/components/responses/Conflicto'
         '422':
           $ref: '#/components/responses/EntradaInvalida'
+
+  /veterinarios:
+    get:
+      summary: Consultar veterinarios activos de la clínica del token.
+      description: >-
+        Roles: clinica_admin, recepcionista, veterinario. La respuesta incluye
+        únicamente membresías activas de veterinario en la clínica del token.
+        El catálogo no almacena nombres; keycloakId identifica a la persona.
+      operationId: listarVeterinarios
+      responses:
+        '200':
+          description: Veterinarios activos de la clínica.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Respuesta'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/VeterinarioResponse'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/Prohibido'
 
   /citas/solicitudes:
     post:
@@ -2012,6 +2043,25 @@ components:
           type: [integer, 'null']
           format: int64
 
+    CitaAgendaResponse:
+      allOf:
+        - $ref: '#/components/schemas/CitaResponse'
+        - type: object
+          required: [mascotaNombre, propietarioId, propietarioNombre, veterinarioKeycloakId, consultorioNombre]
+          properties:
+            mascotaNombre: {type: string}
+            propietarioId: {type: integer, format: int64}
+            propietarioNombre: {type: string}
+            veterinarioKeycloakId: {type: [string, 'null'], format: uuid}
+            consultorioNombre: {type: [string, 'null']}
+
+    VeterinarioResponse:
+      type: object
+      required: [id, keycloakId]
+      properties:
+        id: {type: integer, format: int64}
+        keycloakId: {type: string, format: uuid}
+
     SolicitudCancelacionRequest:
       type: object
       required: [motivo]
@@ -2579,7 +2629,7 @@ components:
                   data:
                     type: array
                     items:
-                      $ref: '#/components/schemas/CitaResponse'
+                      $ref: '#/components/schemas/CitaAgendaResponse'
     CitaFicha:
       description: Cita creada.
       content:

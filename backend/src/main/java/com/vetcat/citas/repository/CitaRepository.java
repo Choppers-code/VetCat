@@ -1,5 +1,6 @@
 package com.vetcat.citas.repository;
 
+import com.vetcat.citas.dto.CitaAgendaResponse;
 import com.vetcat.citas.entity.Cita;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
@@ -14,6 +15,46 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface CitaRepository extends JpaRepository<Cita, Long> {
+
+  @Query(
+      value =
+          """
+          SELECT c.id AS "id",
+                 c.mascota_id AS "mascotaId",
+                 m.nombre AS "mascotaNombre",
+                 p.id AS "propietarioId",
+                 p.nombre AS "propietarioNombre",
+                 c.veterinario_id AS "veterinarioId",
+                 uc.keycloak_id AS "veterinarioKeycloakId",
+                 c.tipo AS "tipo",
+                 c.consultorio_id AS "consultorioId",
+                 co.nombre AS "consultorioNombre",
+                 c.direccion AS "direccion",
+                 c.inicio AS "inicio",
+                 c.fin AS "fin",
+                 c.estado AS "estado",
+                 c.motivo AS "motivo",
+                 c.reprogramada_de AS "reprogramadaDe"
+          FROM cita c
+          JOIN mascota m ON m.id = c.mascota_id
+          JOIN propietario p ON p.id = m.propietario_id
+          LEFT JOIN consultorio co ON co.id = c.consultorio_id
+          LEFT JOIN catalogo.usuario_clinica uc
+            ON uc.id = c.veterinario_id
+           AND uc.clinica_id = :clinicaId
+           AND uc.rol = 'veterinario'
+          WHERE c.inicio >= :desde AND c.inicio < :hasta
+            AND (:veterinarioId IS NULL OR c.veterinario_id = :veterinarioId)
+            AND (:consultorioId IS NULL OR c.consultorio_id = :consultorioId)
+          ORDER BY c.inicio, c.id
+          """,
+      nativeQuery = true)
+  List<CitaAgendaResponse> buscarAgenda(
+      @Param("clinicaId") long clinicaId,
+      @Param("desde") Instant desde,
+      @Param("hasta") Instant hasta,
+      @Param("veterinarioId") Long veterinarioId,
+      @Param("consultorioId") Long consultorioId);
 
   @Lock(LockModeType.PESSIMISTIC_WRITE)
   @Query("SELECT c FROM Cita c WHERE c.id = :id")

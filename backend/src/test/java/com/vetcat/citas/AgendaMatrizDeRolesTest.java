@@ -1,6 +1,7 @@
 package com.vetcat.citas;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -69,6 +70,10 @@ class AgendaMatrizDeRolesTest {
   private static final UUID VETERINARIO = UUID.fromString("30000000-0000-0000-0000-000000000001");
   private static final UUID OTRO_VETERINARIO =
       UUID.fromString("30000000-0000-0000-0000-000000000002");
+  private static final UUID VETERINARIO_SOLO_B =
+      UUID.fromString("30000000-0000-0000-0000-000000000003");
+  private static final UUID VETERINARIO_INACTIVO =
+      UUID.fromString("30000000-0000-0000-0000-000000000004");
   private static final UUID CLIENTE = UUID.fromString("40000000-0000-0000-0000-000000000001");
   private static final UUID ADMINISTRADOR = UUID.fromString("50000000-0000-0000-0000-000000000001");
   private static final UUID RECEPCION = UUID.fromString("60000000-0000-0000-0000-000000000001");
@@ -206,7 +211,9 @@ class AgendaMatrizDeRolesTest {
                   + DIA
                   + "&veterinarioId={vet}&consultorioId=1&duracionMinutos=30",
               null,
-              PERSONAL));
+              PERSONAL),
+          new Operacion("GET /api/v1/citas", "GET", "/api/v1/citas", null, PERSONAL),
+          new Operacion("GET /api/v1/veterinarios", "GET", "/api/v1/veterinarios", null, PERSONAL));
 
   @Container
   static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:17.11-alpine");
@@ -223,6 +230,7 @@ class AgendaMatrizDeRolesTest {
   private static String esquemaA;
   private static String esquemaB;
   private static long veterinarioId;
+  private static long veterinarioSoloBId;
 
   @Autowired MockMvc mockMvc;
   @Autowired TokenTenantService tokens;
@@ -280,6 +288,7 @@ class AgendaMatrizDeRolesTest {
               .formatted(esquema));
     }
     ejecuta("DELETE FROM catalogo.usuario_clinica");
+    ejecuta("UPDATE catalogo.clinica SET zona_horaria='America/Mexico_City' WHERE id=" + clinicaA);
     veterinarioId =
         Long.parseLong(
             valor(
@@ -313,7 +322,23 @@ class AgendaMatrizDeRolesTest {
             + RECEPCION
             + "', "
             + clinicaA
-            + ", 'recepcionista')");
+            + ", 'recepcionista'), ('"
+            + VETERINARIO_INACTIVO
+            + "', "
+            + clinicaA
+            + ", 'veterinario')");
+    ejecuta(
+        "UPDATE catalogo.usuario_clinica SET estado='INACTIVO' WHERE keycloak_id='"
+            + VETERINARIO_INACTIVO
+            + "'");
+    veterinarioSoloBId =
+        Long.parseLong(
+            valor(
+                "INSERT INTO catalogo.usuario_clinica (keycloak_id, clinica_id, rol) VALUES ('"
+                    + VETERINARIO_SOLO_B
+                    + "', "
+                    + clinicaB
+                    + ", 'veterinario') RETURNING id"));
     long plan =
         Long.parseLong(
             valor(
@@ -443,6 +468,72 @@ class AgendaMatrizDeRolesTest {
         .isEqualTo(antesB);
   }
 
+  @Test
+  void agenda_incluye_datos_relacionados_y_solo_citas_de_la_clinica_activa() throws Exception {
+    String rango = "?desde=2027-01-04T00:00:00&hasta=2027-01-05T00:00:00";
+    getComoVeterinario("/api/v1/citas" + rango, clinicaA)
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.length()").value(1))
+        .andExpect(jsonPath("$.data[0].mascotaNombre").value("Luna"))
+        .andExpect(jsonPath("$.data[0].propietarioNombre").value("Ana"))
+        .andExpect(jsonPath("$.data[0].veterinarioKeycloakId").value(VETERINARIO.toString()))
+        .andExpect(jsonPath("$.data[0].consultorioNombre").value("Central"))
+        .andExpect(jsonPath("$.data[0].estado").value("PENDIENTE"));
+
+    getComoVeterinario("/api/v1/citas" + rango, clinicaB)
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.length()").value(2));
+  }
+
+  @Test
+  void veterinarios_son_solo_los_activos_de_la_clinica_del_token() throws Exception {
+    getComoVeterinario("/api/v1/veterinarios", clinicaA)
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.length()").value(2))
+        .andExpect(
+            jsonPath("$.data[*].keycloakId")
+                .value(containsInAnyOrder(VETERINARIO.toString(), OTRO_VETERINARIO.toString())));
+
+    getComoVeterinario("/api/v1/veterinarios", clinicaB)
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.length()").value(2))
+        .andExpect(
+            jsonPath("$.data[*].keycloakId")
+                .value(containsInAnyOrder(VETERINARIO.toString(), VETERINARIO_SOLO_B.toString())));
+  }
+
+  @Test
+  void agenda_usa_zona_local_filtros_y_valida_el_rango() throws Exception {
+    String base = "/api/v1/citas?desde=2027-01-04T00:00:00&hasta=2027-01-04T04:00:00";
+    getComoVeterinario(base + "&veterinarioId=" + veterinarioId + "&consultorioId=1", clinicaA)
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.length()").value(1));
+
+    getComoVeterinario(base + "&veterinarioId=" + veterinarioSoloBId, clinicaA)
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data").isEmpty());
+
+    getComoVeterinario(base + "&consultorioId=999", clinicaA)
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data").isEmpty());
+
+    getComoVeterinario(
+            "/api/v1/citas?desde=2027-01-05T00:00:00&hasta=2027-01-04T00:00:00", clinicaA)
+        .andExpect(status().isUnprocessableEntity());
+
+    getComoVeterinario("/api/v1/citas?desde=2027-01-04T00:00:00", clinicaA)
+        .andExpect(status().isUnprocessableEntity());
+  }
+
+  @Test
+  void agenda_sin_rango_usa_la_semana_actual_de_la_zona_de_la_clinica() throws Exception {
+    Mockito.when(reloj.instant()).thenReturn(Instant.parse("2027-01-05T05:30:00Z"));
+
+    getComoVeterinario("/api/v1/citas", clinicaA)
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.length()").value(1));
+  }
+
   /** Falla si se quita el filtro por veterinario: otro veterinario no toca la cita ajena. */
   @Test
   void otro_veterinario_no_confirma_ni_resuelve_la_cita_ajena() throws Exception {
@@ -516,6 +607,10 @@ class AgendaMatrizDeRolesTest {
       MockHttpServletRequestBuilder peticion, UUID usuario, long clinica, String rol) {
     return peticion.header(
         "Authorization", "Bearer " + tokens.emitir(usuario.toString(), clinica, List.of(rol)));
+  }
+
+  private ResultActions getComoVeterinario(String ruta, long clinica) throws Exception {
+    return mockMvc.perform(conToken(get(ruta), VETERINARIO, clinica, "veterinario"));
   }
 
   /** Todo lo que una petición de la agenda podría cambiar en la clínica A. */
