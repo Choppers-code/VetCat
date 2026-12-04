@@ -42,6 +42,15 @@ public class PropietarioFachada {
     }
   }
 
+  /**
+   * La mascota es de un propietario activo vinculado al cliente. No lanza excepción: quien llama
+   * decide la respuesta sin marcar la transacción para deshacer.
+   */
+  @Transactional(value = "tenantTransactionManager", propagation = Propagation.MANDATORY)
+  public boolean mascotaEsDelCliente(long mascotaId, UUID clienteKeycloakId) {
+    return propietarios.mascotaEsDelCliente(mascotaId, clienteKeycloakId);
+  }
+
   /** Candado exclusivo del propietario, para dar de baja algo suyo. */
   @Transactional(value = "tenantTransactionManager", propagation = Propagation.MANDATORY)
   public void bloquear(long propietarioId) {

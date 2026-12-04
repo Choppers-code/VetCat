@@ -73,6 +73,18 @@ public interface PropietarioRepository extends JpaRepository<Propietario, Long> 
   Optional<Long> compartirActivoDelCliente(
       @Param("id") long id, @Param("cliente") java.util.UUID cliente);
 
+  /** La mascota activa es de un propietario activo vinculado a la cuenta del cliente. */
+  @Query(
+      value =
+          "SELECT EXISTS (SELECT 1 FROM mascota m "
+              + "JOIN propietario p ON p.id = m.propietario_id "
+              + "JOIN vinculacion_portal v ON v.propietario_id = p.id "
+              + "WHERE m.id = :mascota AND m.activo AND p.activo "
+              + "AND v.keycloak_id = CAST(:cliente AS uuid))",
+      nativeQuery = true)
+  boolean mascotaEsDelCliente(
+      @Param("mascota") long mascota, @Param("cliente") java.util.UUID cliente);
+
   /**
    * Id del propietario, activo o no, con un candado exclusivo hasta el fin de la transacción:
    * espera a quien lo retenga con {@link #compartirActivo} y le hace esperar.
