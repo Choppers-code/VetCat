@@ -1,6 +1,8 @@
 package com.vetcat.expediente;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -48,8 +50,8 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /**
- * Abrir y guardar consultas con dos clínicas reales (EXP-001 a EXP-004): aislamiento, roles,
- * versiones, auditoría y concurrencia.
+ * Consultas del expediente con dos clínicas reales (EXP-001 a EXP-008): aislamiento, roles,
+ * versiones, auditoría, cierre atómico con la cita y concurrencia.
  */
 @Testcontainers
 @SpringBootTest(
@@ -256,13 +258,15 @@ class ExpedienteTest {
         .andExpect(jsonPath("$.data.numeroVersion").value(2))
         .andExpect(jsonPath("$.data.motivo").doesNotExist());
 
-    assertThat(
-            valor(
-                "SELECT peso_kg || ' ' || autor_keycloak_id FROM %s.consulta_version WHERE numero = 1"
-                    .formatted(clinicaA.esquema())))
-        .isEqualTo("12.50 " + VET1);
-    assertThat(cuenta(clinicaA, "diagnostico", "texto = 'Gastritis'")).isEqualTo("2");
-    assertThat(cuenta(clinicaA, "receta_medicamento", "orden = 1")).isEqualTo("2");
+    como(VET1, "veterinario", clinicaA, get(CONSULTAS + "/" + id + "/versiones/1"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.pesoKg").value(12.5))
+        .andExpect(jsonPath("$.data.diagnosticos[0]").value("Gastritis"))
+        .andExpect(jsonPath("$.data.medicamentos[0].nombre").value("Omeprazol"))
+        .andExpect(jsonPath("$.data.autorKeycloakId").value(VET1.toString()));
+    como(VET1, "veterinario", clinicaA, get(CONSULTAS + "/" + id))
+        .andExpect(jsonPath("$.data.version.numero").value(2))
+        .andExpect(jsonPath("$.data.version.pesoKg").value(13.0));
     assertThat(cuenta(clinicaA, "consulta_version", "consulta_id = " + id)).isEqualTo("2");
   }
 
@@ -303,17 +307,215 @@ class ExpedienteTest {
   }
 
   @Test
-  void otro_veterinario_de_la_clinica_continua_la_consulta_con_su_nombre() throws Exception {
+  void otro_veterinario_de_la_clinica_continua_y_corrige_con_su_nombre() throws Exception {
     long id = abre(clinicaA, 1);
     guarda(id, 0, "12.5").andExpect(status().isOk());
     como(VET2, "veterinario", clinicaA, put(CONSULTAS + "/" + id), cuerpo(1, "12.5"))
         .andExpect(status().isOk());
 
+    como(VET1, "veterinario", clinicaA, get(CONSULTAS + "/" + id + "/versiones/2"))
+        .andExpect(jsonPath("$.data.autorKeycloakId").value(VET2.toString()));
+  }
+
+  @Test
+  void lista_las_versiones_con_los_campos_que_cambio_cada_una() throws Exception {
+    long id = abre(clinicaA, 1);
+    guarda(id, 0, "12.5").andExpect(status().isOk());
+    como(VET1, "veterinario", clinicaA, put(CONSULTAS + "/" + id), cuerpo(1, "13.0"))
+        .andExpect(status().isOk());
+
+    como(VET1, "veterinario", clinicaA, get(CONSULTAS + "/" + id + "/versiones"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.length()").value(2))
+        .andExpect(jsonPath("$.data[0].numero").value(2))
+        .andExpect(jsonPath("$.data[0].camposCambiados.length()").value(1))
+        .andExpect(jsonPath("$.data[0].camposCambiados[0]").value("pesoKg"))
+        .andExpect(jsonPath("$.data[1].numero").value(1))
+        .andExpect(jsonPath("$.data[1].camposCambiados.length()").value(9));
+    como(VET1, "veterinario", clinicaA, get(CONSULTAS + "/" + id + "/versiones/9"))
+        .andExpect(status().isNotFound());
+  }
+
+  // ---------- Leer con auditoría ----------
+
+  @Test
+  void cada_lectura_deja_su_registro_y_solo_leen_veterinario_y_administrador() throws Exception {
+    long id = abre(clinicaA, 1);
+    guarda(id, 0, "12.5").andExpect(status().isOk());
+
+    como(VET1, "veterinario", clinicaA, get(CONSULTAS + "/" + id)).andExpect(status().isOk());
+    como(UUID.randomUUID(), "clinica_admin", clinicaA, get(CONSULTAS + "/" + id))
+        .andExpect(status().isOk());
+    como(VET1, "veterinario", clinicaA, get(CONSULTAS + "/" + id + "/versiones"))
+        .andExpect(status().isOk());
+    como(VET1, "veterinario", clinicaA, get(CONSULTAS + "/" + id + "/versiones/1"))
+        .andExpect(status().isOk());
+    como(VET1, "veterinario", clinicaA, get("/api/v1/mascotas/1/consultas"))
+        .andExpect(status().isOk());
+
+    assertThat(cuenta(clinicaA, "auditoria", "accion = 'CONSULTA_LEIDA' AND entidad_id = " + id))
+        .isEqualTo("2");
+    assertThat(cuenta(clinicaA, "auditoria", "accion = 'VERSIONES_LEIDAS'")).isEqualTo("1");
+    assertThat(cuenta(clinicaA, "auditoria", "accion = 'VERSION_LEIDA'")).isEqualTo("1");
+    assertThat(cuenta(clinicaA, "auditoria", "accion = 'HISTORIAL_LEIDO' AND entidad_id = 1"))
+        .isEqualTo("1");
+  }
+
+  @Test
+  void si_la_auditoria_falla_la_lectura_no_entrega_datos() throws Exception {
+    long id = abre(clinicaA, 1);
+    guarda(id, 0, "12.5").andExpect(status().isOk());
+    String tabla = clinicaA.esquema() + ".auditoria";
+    ejecuta("ALTER TABLE " + tabla + " RENAME TO auditoria_apartada");
+    try {
+      assertThatThrownBy(() -> como(VET1, "veterinario", clinicaA, get(CONSULTAS + "/" + id)))
+          .hasMessageContaining("auditoria");
+      assertThatThrownBy(
+              () -> como(VET1, "veterinario", clinicaA, get("/api/v1/mascotas/1/consultas")))
+          .hasMessageContaining("auditoria");
+    } finally {
+      ejecuta("ALTER TABLE " + tabla + "_apartada RENAME TO auditoria");
+    }
+  }
+
+  @Test
+  void una_consulta_de_otra_clinica_no_existe_y_no_se_audita() throws Exception {
+    long enB = abre(clinicaB, 1);
+    // En la clínica A el identificador no existe, aunque en la B sí.
+    como(VET1, "veterinario", clinicaA, get(CONSULTAS + "/" + enB))
+        .andExpect(status().isNotFound());
+    como(VET1, "veterinario", clinicaA, get(CONSULTAS + "/" + enB + "/versiones"))
+        .andExpect(status().isNotFound());
+    como(VET1, "veterinario", clinicaA, put(CONSULTAS + "/" + enB), cuerpo(0, "10"))
+        .andExpect(status().isNotFound());
+    como(VET1, "veterinario", clinicaA, post(CONSULTAS + "/" + enB + "/cerrar"))
+        .andExpect(status().isNotFound());
+    como(VET1, "veterinario", clinicaA, get("/api/v1/mascotas/3/consultas"))
+        .andExpect(status().isNotFound());
+    assertThat(cuenta(clinicaA, "auditoria", "accion LIKE '%LEIDA%' OR accion LIKE '%LEIDO%'"))
+        .isEqualTo("0");
+  }
+
+  @Test
+  void el_historial_va_de_la_consulta_mas_reciente_a_la_mas_antigua_y_se_pagina() throws Exception {
+    long primera = abre(clinicaA, 1);
+    guarda(primera, 0, "12.5").andExpect(status().isOk());
+    long segunda = abre(clinicaA, 1);
+    abre(clinicaA, 2);
+    ejecuta("UPDATE %s.mascota SET activo = false WHERE id = 1".formatted(clinicaA.esquema()));
+
+    como(VET1, "veterinario", clinicaA, get("/api/v1/mascotas/1/consultas"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.total").value(2))
+        .andExpect(jsonPath("$.data.contenido[0].id").value(segunda))
+        .andExpect(jsonPath("$.data.contenido[0].diagnostico").doesNotExist())
+        .andExpect(jsonPath("$.data.contenido[1].id").value(primera))
+        .andExpect(jsonPath("$.data.contenido[1].motivo").value("Vómito"))
+        .andExpect(jsonPath("$.data.contenido[1].diagnostico").value("Gastritis"));
+    como(VET1, "veterinario", clinicaA, get("/api/v1/mascotas/1/consultas?page=1&size=1"))
+        .andExpect(jsonPath("$.data.contenido.length()").value(1))
+        .andExpect(jsonPath("$.data.contenido[0].id").value(primera));
+    como(VET1, "veterinario", clinicaA, get("/api/v1/mascotas/1/consultas?size=0"))
+        .andExpect(status().is(422));
+  }
+
+  // ---------- Cerrar ----------
+
+  @Test
+  void no_cierra_sin_diagnostico_o_sin_tratamiento_y_sigue_abierta() throws Exception {
+    long id = abre(clinicaA, 1);
+    como(VET1, "veterinario", clinicaA, post(CONSULTAS + "/" + id + "/cerrar"))
+        .andExpect(status().is(422));
+    como(
+            VET1,
+            "veterinario",
+            clinicaA,
+            put(CONSULTAS + "/" + id),
+            "{\"versionBase\": 0, \"diagnosticos\": [\"Gastritis\"]}")
+        .andExpect(status().isOk());
+    como(VET1, "veterinario", clinicaA, post(CONSULTAS + "/" + id + "/cerrar"))
+        .andExpect(status().is(422));
+    assertThat(valor("SELECT estado FROM %s.consulta".formatted(clinicaA.esquema())))
+        .isEqualTo("ABIERTA");
+  }
+
+  @Test
+  void cerrar_marca_atendida_la_cita_actualiza_el_peso_y_no_se_repite() throws Exception {
+    long cita = cita(clinicaA, VET1, "CONFIRMADA", 1);
+    long id = abreConCita(clinicaA, cita);
+    guarda(id, 0, "12.5").andExpect(status().isOk());
+
+    como(VET1, "veterinario", clinicaA, post(CONSULTAS + "/" + id + "/cerrar"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.estado").value("CERRADA"))
+        .andExpect(jsonPath("$.data.numeroVersion").value(1));
+
+    assertThat(estadoCita(clinicaA, cita)).isEqualTo("ATENDIDA");
+    assertThat(valor("SELECT peso_kg FROM %s.mascota WHERE id = 1".formatted(clinicaA.esquema())))
+        .isEqualTo("12.50");
     assertThat(
-            valor(
-                "SELECT autor_keycloak_id FROM %s.consulta_version WHERE numero = 2"
-                    .formatted(clinicaA.esquema())))
-        .isEqualTo(VET2.toString());
+            valor("SELECT cerrada_en IS NOT NULL FROM %s.consulta".formatted(clinicaA.esquema())))
+        .isEqualTo("t");
+    assertThat(cuenta(clinicaA, "auditoria", "accion = 'CITA_ATENDIDA'")).isEqualTo("1");
+    como(VET1, "veterinario", clinicaA, post(CONSULTAS + "/" + id + "/cerrar"))
+        .andExpect(status().isConflict());
+  }
+
+  @Test
+  void si_la_cita_ya_no_se_puede_marcar_atendida_la_consulta_no_se_cierra() throws Exception {
+    long cita = cita(clinicaA, VET1, "CONFIRMADA", 1);
+    long id = abreConCita(clinicaA, cita);
+    guarda(id, 0, "12.5").andExpect(status().isOk());
+    ejecuta(
+        "UPDATE %s.cita SET estado = 'CANCELADA', cancelada_por = veterinario_id, motivo_cancelacion = 'x'"
+                .formatted(clinicaA.esquema())
+            + " WHERE id = "
+            + cita);
+
+    como(VET1, "veterinario", clinicaA, post(CONSULTAS + "/" + id + "/cerrar"))
+        .andExpect(status().isConflict());
+    assertThat(valor("SELECT estado FROM %s.consulta".formatted(clinicaA.esquema())))
+        .isEqualTo("ABIERTA");
+    assertThat(valor("SELECT peso_kg FROM %s.mascota WHERE id = 1".formatted(clinicaA.esquema())))
+        .isNull();
+  }
+
+  @Test
+  void cerrar_una_consulta_sin_cita_no_toca_ninguna_cita() throws Exception {
+    long cita = cita(clinicaA, VET1, "CONFIRMADA", 1);
+    long id = abre(clinicaA, 1);
+    guarda(id, 0, "12.5").andExpect(status().isOk());
+
+    como(VET1, "veterinario", clinicaA, post(CONSULTAS + "/" + id + "/cerrar"))
+        .andExpect(status().isOk());
+    assertThat(estadoCita(clinicaA, cita)).isEqualTo("CONFIRMADA");
+  }
+
+  @Test
+  void corregir_una_cerrada_crea_version_y_solo_cambia_la_ficha_si_es_la_mas_reciente()
+      throws Exception {
+    long antigua = abre(clinicaA, 1);
+    guarda(antigua, 0, "10.0").andExpect(status().isOk());
+    como(VET1, "veterinario", clinicaA, post(CONSULTAS + "/" + antigua + "/cerrar"))
+        .andExpect(status().isOk());
+    long reciente = abre(clinicaA, 1);
+    guarda(reciente, 0, "12.0").andExpect(status().isOk());
+    como(VET1, "veterinario", clinicaA, post(CONSULTAS + "/" + reciente + "/cerrar"))
+        .andExpect(status().isOk());
+    assertThat(pesoFicha(clinicaA)).isEqualTo("12.00");
+
+    // Corregir la antigua conserva sus versiones y no mueve la ficha.
+    como(VET2, "veterinario", clinicaA, put(CONSULTAS + "/" + antigua), cuerpo(1, "11.0"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.estado").value("CERRADA"))
+        .andExpect(jsonPath("$.data.numeroVersion").value(2));
+    assertThat(pesoFicha(clinicaA)).isEqualTo("12.00");
+    assertThat(cuenta(clinicaA, "consulta_version", "consulta_id = " + antigua)).isEqualTo("2");
+
+    // Corregir la más reciente sí cambia la ficha.
+    como(VET1, "veterinario", clinicaA, put(CONSULTAS + "/" + reciente), cuerpo(1, "12.8"))
+        .andExpect(status().isOk());
+    assertThat(pesoFicha(clinicaA)).isEqualTo("12.80");
   }
 
   // ---------- Autorización ----------
@@ -327,26 +529,38 @@ class ExpedienteTest {
         .andExpect(status().isForbidden());
     como(persona, rol, clinicaA, put(CONSULTAS + "/" + id), cuerpo(0, "10"))
         .andExpect(status().isForbidden());
+    como(persona, rol, clinicaA, post(CONSULTAS + "/" + id + "/cerrar"))
+        .andExpect(status().isForbidden());
     assertThat(cuenta(clinicaA, "consulta", "true")).isEqualTo("1");
     assertThat(cuenta(clinicaA, "consulta_version", "true")).isEqualTo("0");
   }
 
-  @Test
-  void una_consulta_de_otra_clinica_no_existe_para_guardar() throws Exception {
-    long enB = abre(clinicaB, 1);
-    // En la clínica A el identificador no existe, aunque en la B sí.
-    como(VET1, "veterinario", clinicaA, put(CONSULTAS + "/" + enB), cuerpo(0, "10"))
-        .andExpect(status().isNotFound());
-    assertThat(cuenta(clinicaB, "consulta_version", "true")).isEqualTo("0");
+  @ParameterizedTest(name = "{0} no lee el expediente")
+  @ValueSource(strings = {"recepcionista", "cliente", "super_admin"})
+  void recepcionista_cliente_y_super_admin_no_leen_datos_clinicos(String rol) throws Exception {
+    long id = abre(clinicaA, 1);
+    UUID persona = UUID.randomUUID();
+    for (String ruta :
+        List.of(
+            CONSULTAS + "/" + id,
+            CONSULTAS + "/" + id + "/versiones",
+            CONSULTAS + "/" + id + "/versiones/1",
+            "/api/v1/mascotas/1/consultas")) {
+      como(persona, rol, clinicaA, get(ruta)).andExpect(status().isForbidden());
+    }
+    assertThat(cuenta(clinicaA, "auditoria", "accion LIKE '%LEIDA%' OR accion LIKE '%LEIDO%'"))
+        .isEqualTo("0");
   }
 
   @Test
   void sin_token_responde_401_y_no_cambia_nada() throws Exception {
-    abre(clinicaA, 1);
+    long id = abre(clinicaA, 1);
+    mockMvc.perform(get(CONSULTAS + "/" + id)).andExpect(status().isUnauthorized());
     mockMvc
         .perform(
             post(CONSULTAS).contentType(MediaType.APPLICATION_JSON).content("{\"mascotaId\":1}"))
         .andExpect(status().isUnauthorized());
+    mockMvc.perform(get("/api/v1/mascotas/1/consultas")).andExpect(status().isUnauthorized());
     assertThat(cuenta(clinicaA, "consulta", "true")).isEqualTo("1");
   }
 
@@ -373,6 +587,10 @@ class ExpedienteTest {
   private long abre(ClinicaResponse clinica, long mascota) throws Exception {
     return idDe(
         como(VET1, "veterinario", clinica, post(CONSULTAS), "{\"mascotaId\": " + mascota + "}"));
+  }
+
+  private long abreConCita(ClinicaResponse clinica, long cita) throws Exception {
+    return idDe(como(VET1, "veterinario", clinica, post(CONSULTAS), "{\"citaId\": " + cita + "}"));
   }
 
   private static long idDe(ResultActions respuesta) throws Exception {
@@ -453,6 +671,10 @@ class ExpedienteTest {
 
   private static String estadoCita(ClinicaResponse clinica, long cita) throws SQLException {
     return valor("SELECT estado FROM %s.cita WHERE id = %d".formatted(clinica.esquema(), cita));
+  }
+
+  private static String pesoFicha(ClinicaResponse clinica) throws SQLException {
+    return valor("SELECT peso_kg FROM %s.mascota WHERE id = 1".formatted(clinica.esquema()));
   }
 
   private static String cuenta(ClinicaResponse clinica, String tabla, String condicion)

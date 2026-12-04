@@ -3,6 +3,7 @@ package com.vetcat.mascotas.service;
 import com.vetcat.mascotas.dto.MascotaResponse;
 import com.vetcat.mascotas.entity.Mascota;
 import com.vetcat.mascotas.repository.MascotaRepository;
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Collection;
@@ -56,6 +57,17 @@ public class MascotaFachada {
         .filter(Mascota::isActivo)
         .map(MascotaFachada::aRespuesta)
         .orElseThrow(MascotaNoEncontradaException::new);
+  }
+
+  /** Indica si la mascota existe en la clínica activa, esté o no activa. */
+  public boolean existe(long id) {
+    return mascotas.existsById(id);
+  }
+
+  /** La ficha muestra el peso de la consulta cerrada más reciente (PRO-006). */
+  @Transactional(value = "tenantTransactionManager", propagation = Propagation.MANDATORY)
+  public void actualizarPeso(long id, BigDecimal pesoKg) {
+    mascotas.cambiarPeso(id, pesoKg, reloj.instant());
   }
 
   /** Mascotas activas de varios propietarios, agrupadas por propietario. */
