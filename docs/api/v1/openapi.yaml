@@ -267,6 +267,67 @@ paths:
         '422':
           $ref: '#/components/responses/EntradaInvalida'
 
+  /clinica/logo:
+    get:
+      summary: Logo de la clínica del token.
+      description: 'Solo el clinica_admin (CON-010). 404 si la clínica no tiene logo.'
+      operationId: descargarLogoClinica
+      responses:
+        '200':
+          description: Imagen del logo.
+          content:
+            image/png:
+              schema:
+                type: string
+                format: binary
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+        '404':
+          $ref: '#/components/responses/NoEncontrado'
+    put:
+      summary: Subir o reemplazar el logo.
+      description: >-
+        Solo el clinica_admin. PNG o JPG de hasta 500 KB; 422 si el tipo no vale
+        o si pasa del tope.
+      operationId: subirLogoClinica
+      requestBody:
+        required: true
+        content:
+          image/png:
+            schema:
+              type: string
+              format: binary
+          image/jpeg:
+            schema:
+              type: string
+              format: binary
+      responses:
+        '200':
+          $ref: '#/components/responses/Respuesta'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+        '422':
+          $ref: '#/components/responses/EntradaInvalida'
+    delete:
+      summary: Quitar el logo de la clínica.
+      description: 'Solo el clinica_admin (CON-010).'
+      operationId: quitarLogoClinica
+      responses:
+        '204':
+          description: Logo quitado.
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+
   /propietarios:
     post:
       summary: Registrar un propietario (PRO-001).

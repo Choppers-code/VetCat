@@ -1,6 +1,7 @@
 package com.vetcat.shared;
 
 import com.vetcat.configuracion.service.AutoasignacionDeRolesException;
+import com.vetcat.configuracion.service.LogoInvalidoException;
 import com.vetcat.configuracion.service.MiembroExistenteException;
 import com.vetcat.configuracion.service.MiembroNoEncontradoException;
 import com.vetcat.configuracion.service.PersonalInvalidoException;
@@ -129,6 +130,12 @@ public class ApiExceptionHandler {
   @ExceptionHandler(PagoPlanInvalidoException.class)
   @ResponseStatus(HttpStatus.UNPROCESSABLE_CONTENT)
   public Sobre<Void> pagoInvalido(PagoPlanInvalidoException excepcion) {
+    return Sobre.error(excepcion.getMessage());
+  }
+
+  @ExceptionHandler(LogoInvalidoException.class)
+  @ResponseStatus(HttpStatus.UNPROCESSABLE_CONTENT)
+  public Sobre<Void> logoInvalido(LogoInvalidoException excepcion) {
     return Sobre.error(excepcion.getMessage());
   }
 

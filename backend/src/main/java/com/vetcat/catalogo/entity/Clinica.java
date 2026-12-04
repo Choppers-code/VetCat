@@ -37,6 +37,11 @@ public class Clinica {
   @Column(name = "horario_atencion")
   private String horarioAtencion;
 
+  private byte[] logo;
+
+  @Column(name = "logo_tipo")
+  private String logoTipo;
+
   private String estado;
 
   @Column(name = "plan_id")
@@ -104,6 +109,26 @@ public class Clinica {
     this.telefonoContacto = telefono;
     this.correoContacto = correo;
     this.horarioAtencion = horarioAtencion;
+  }
+
+  /** Logo vigente, o {@code null} si la clínica no tiene (CON-010). */
+  public byte[] getLogo() {
+    return logo == null ? null : logo.clone();
+  }
+
+  public String getLogoTipo() {
+    return logoTipo;
+  }
+
+  /** Reemplaza el logo; el tipo debe ser `image/png` o `image/jpeg`. */
+  public void cambiarLogo(String tipo, byte[] contenido) {
+    this.logoTipo = tipo;
+    this.logo = contenido.clone();
+  }
+
+  public void quitarLogo() {
+    this.logoTipo = null;
+    this.logo = null;
   }
 
   public String getDireccion() {
