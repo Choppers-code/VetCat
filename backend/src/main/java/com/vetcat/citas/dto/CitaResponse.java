@@ -1,6 +1,6 @@
 package com.vetcat.citas.dto;
 
-import java.time.Instant;
+import java.time.OffsetDateTime;
 
 public record CitaResponse(
     Long id,
@@ -9,8 +9,8 @@ public record CitaResponse(
     String tipo,
     Long consultorioId,
     String direccion,
-    Instant inicio,
-    Instant fin,
+    OffsetDateTime inicio,
+    OffsetDateTime fin,
     String estado,
     String motivo,
     Long reprogramadaDe) {}

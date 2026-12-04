@@ -1,11 +1,15 @@
 package com.vetcat.portal.service;
 
+import com.vetcat.catalogo.service.CatalogoFachada;
 import com.vetcat.citas.service.CitasDelClienteFachada;
 import com.vetcat.citas.service.CitasDelClienteFachada.CitaDelCliente;
 import com.vetcat.mascotas.dto.MascotaResponse;
 import com.vetcat.mascotas.service.MascotaFachada;
 import com.vetcat.portal.dto.CitaPortalResponse;
 import com.vetcat.portal.repository.VinculacionPortalRepository;
+import com.vetcat.tenancy.TenantContext;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -26,14 +30,17 @@ public class PortalCitasService {
   private final VinculacionPortalRepository vinculaciones;
   private final MascotaFachada mascotas;
   private final CitasDelClienteFachada citas;
+  private final CatalogoFachada catalogo;
 
   public PortalCitasService(
       VinculacionPortalRepository vinculaciones,
       MascotaFachada mascotas,
-      CitasDelClienteFachada citas) {
+      CitasDelClienteFachada citas,
+      CatalogoFachada catalogo) {
     this.vinculaciones = vinculaciones;
     this.mascotas = mascotas;
     this.citas = citas;
+    this.catalogo = catalogo;
   }
 
   /** Citas del cliente; con {@code soloProximas}, las vivas que empiezan desde ahora. */
@@ -44,6 +51,11 @@ public class PortalCitasService {
             .collect(Collectors.toMap(MascotaResponse::id, MascotaResponse::nombre));
     List<CitaDelCliente> encontradas =
         soloProximas ? citas.proximasDe(nombres.keySet()) : citas.deMascotas(nombres.keySet());
+    // Hora de pared de la clínica, con su desplazamiento: la app no la convierte.
+    ZoneId zona =
+        TenantContext.actual()
+            .flatMap(clinicaId -> catalogo.zonaHorariaActiva(clinicaId))
+            .orElse(ZoneOffset.UTC);
     return encontradas.stream()
         .map(
             c ->
@@ -51,8 +63,8 @@ public class PortalCitasService {
                     c.id(),
                     c.mascotaId(),
                     nombres.get(c.mascotaId()),
-                    c.inicio(),
-                    c.fin(),
+                    c.inicio().atZone(zona).toOffsetDateTime(),
+                    c.fin().atZone(zona).toOffsetDateTime(),
                     c.estado(),
                     c.tipo(),
                     c.motivo()))

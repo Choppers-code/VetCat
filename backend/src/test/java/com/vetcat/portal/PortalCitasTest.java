@@ -164,7 +164,10 @@ class PortalCitasTest {
         .andExpect(jsonPath("$.data[0].tipo").value("CONSULTORIO"))
         .andExpect(jsonPath("$.data[0].veterinarioId").doesNotExist())
         .andExpect(jsonPath("$.data[0].consultorioId").doesNotExist())
-        .andExpect(jsonPath("$.data[0].direccion").doesNotExist());
+        .andExpect(jsonPath("$.data[0].direccion").doesNotExist())
+        // Hora de pared de la clínica con su desplazamiento, no UTC (la app no la convierte).
+        .andExpect(jsonPath("$.data[0].inicio").value(org.hamcrest.Matchers.endsWith("-06:00")))
+        .andExpect(jsonPath("$.data[0].fin").value(org.hamcrest.Matchers.endsWith("-06:00")));
     como(BETO, "cliente", clinicaA, RUTA)
         .andExpect(jsonPath("$.data.length()").value(1))
         .andExpect(jsonPath("$.data[0].mascotaNombre").value("Rex"));
