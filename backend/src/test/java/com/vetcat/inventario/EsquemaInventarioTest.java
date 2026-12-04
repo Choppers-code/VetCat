@@ -3,6 +3,7 @@ package com.vetcat.inventario;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.empty;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -232,9 +233,13 @@ class EsquemaInventarioTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data[?(@.productoId == " + id + ")].unidad").value(contains("caja")))
         .andExpect(jsonPath("$.data[?(@.productoId == " + id + ")].existencia").value(contains(3)));
+    long otroId = IDS.incrementAndGet();
+    configura(2, otroId, "frasco", false).andExpect(status().isOk());
     como(2, "clinica_admin", get("/api/v1/inventario/productos"))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.data.length()").value(0));
+        .andExpect(
+            jsonPath("$.data[?(@.productoId == " + otroId + ")].unidad").value(contains("frasco")))
+        .andExpect(jsonPath("$.data[?(@.productoId == " + id + ")]").value(empty()));
   }
 
   @Test
