@@ -27,8 +27,9 @@ enum EstadoDeCita {
   cancelada,
 }
 
-/// Una cita de la agenda (`GET /citas`, AGE-012). Trae solo identificadores:
-/// los nombres de la mascota y del veterinario no vienen en el contrato.
+/// Una cita (`GET /citas`, AGE-012; también la respuesta de `POST /citas`).
+/// Los nombres solo vienen en el listado de la agenda (`CitaAgendaResponse`),
+/// por eso son opcionales: sin ellos se muestran los identificadores.
 /// [inicio] y [fin] llegan como instante UTC y se leen en la hora del
 /// dispositivo (ver [InstanteEnHoraLocal]).
 @freezed
@@ -43,8 +44,20 @@ abstract class CitaResponse with _$CitaResponse {
     @InstanteEnHoraLocal() required DateTime fin,
     required EstadoDeCita estado,
     String? motivo,
+    String? mascotaNombre,
+    String? propietarioNombre,
+    String? consultorioNombre,
   }) = _CitaResponse;
 
   factory CitaResponse.fromJson(Map<String, Object?> json) =>
       _$CitaResponseFromJson(json);
+}
+
+/// Textos para mostrar una cita, con respaldo cuando faltan los nombres.
+extension EtiquetasDeCita on CitaResponse {
+  String get mascotaEtiqueta => mascotaNombre ?? 'Mascota $mascotaId';
+
+  String get lugarEtiqueta => tipo == TipoDeCita.domicilio
+      ? 'A domicilio'
+      : consultorioNombre ?? 'Consultorio';
 }

@@ -16,6 +16,9 @@ CitaResponse cita(
   TipoDeCita tipo = TipoDeCita.consultorio,
   String? motivo,
   int veterinarioId = 2,
+  String? mascotaNombre,
+  String? propietarioNombre,
+  String? consultorioNombre,
 }) => CitaResponse(
   id: id,
   mascotaId: 3,
@@ -26,6 +29,9 @@ CitaResponse cita(
   fin: inicio.add(const Duration(minutes: 30)),
   estado: estado,
   motivo: motivo,
+  mascotaNombre: mascotaNombre,
+  propietarioNombre: propietarioNombre,
+  consultorioNombre: consultorioNombre,
 );
 
 /// Agenda en memoria: devuelve las citas que caen en el rango pedido.
@@ -101,6 +107,26 @@ void main() {
         expect(find.text('09:00 – 09:30 · Consultorio'), findsOneWidget);
         expect(find.text('Pendiente'), findsOneWidget);
         expect(find.textContaining('Vacuna'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'con los nombres del contrato muestra mascota, propietario y consultorio',
+      (tester) async {
+        agenda.citas = [
+          cita(
+            1,
+            DateTime.utc(2026, 12, 3, 9),
+            mascotaNombre: 'Luna',
+            propietarioNombre: 'Ana Torres',
+            consultorioNombre: 'Consultorio 1',
+          ),
+        ];
+        await abrir(tester);
+
+        expect(find.text('09:00 – 09:30 · Consultorio 1'), findsOneWidget);
+        expect(find.textContaining('Luna · Ana Torres'), findsOneWidget);
+        expect(find.textContaining('Mascota 3'), findsNothing);
       },
     );
 

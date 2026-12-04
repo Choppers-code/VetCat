@@ -58,6 +58,32 @@ void main() {
       expect(c.motivo, 'Vacuna');
     });
 
+    test('lee los nombres del listado de la agenda y son opcionales', () {
+      final base = {
+        'id': 9,
+        'mascotaId': 3,
+        'veterinarioId': 2,
+        'tipo': 'CONSULTORIO',
+        'consultorioId': 1,
+        'inicio': '2026-12-03T15:00:00Z',
+        'fin': '2026-12-03T15:30:00Z',
+        'estado': 'PENDIENTE',
+      };
+      final sin = CitaResponse.fromJson(base);
+      expect(sin.mascotaEtiqueta, 'Mascota 3');
+      expect(sin.lugarEtiqueta, 'Consultorio');
+
+      final con = CitaResponse.fromJson({
+        ...base,
+        'mascotaNombre': 'Luna',
+        'propietarioNombre': 'Ana Torres',
+        'consultorioNombre': 'Consultorio 1',
+      });
+      expect(con.mascotaEtiqueta, 'Luna');
+      expect(con.propietarioNombre, 'Ana Torres');
+      expect(con.lugarEtiqueta, 'Consultorio 1');
+    });
+
     test('una cita a domicilio no trae consultorio ni motivo', () {
       final c = CitaResponse.fromJson({
         'id': 8,

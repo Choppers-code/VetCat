@@ -17,6 +17,9 @@ _CitaResponse _$CitaResponseFromJson(Map<String, dynamic> json) =>
       fin: const InstanteEnHoraLocal().fromJson(json['fin'] as String),
       estado: $enumDecode(_$EstadoDeCitaEnumMap, json['estado']),
       motivo: json['motivo'] as String?,
+      mascotaNombre: json['mascotaNombre'] as String?,
+      propietarioNombre: json['propietarioNombre'] as String?,
+      consultorioNombre: json['consultorioNombre'] as String?,
     );
 
 Map<String, dynamic> _$CitaResponseToJson(_CitaResponse instance) =>
@@ -30,6 +33,9 @@ Map<String, dynamic> _$CitaResponseToJson(_CitaResponse instance) =>
       'fin': const InstanteEnHoraLocal().toJson(instance.fin),
       'estado': _$EstadoDeCitaEnumMap[instance.estado]!,
       'motivo': instance.motivo,
+      'mascotaNombre': instance.mascotaNombre,
+      'propietarioNombre': instance.propietarioNombre,
+      'consultorioNombre': instance.consultorioNombre,
     };
 
 const _$TipoDeCitaEnumMap = {

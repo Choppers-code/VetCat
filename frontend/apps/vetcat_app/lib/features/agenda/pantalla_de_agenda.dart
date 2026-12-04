@@ -238,9 +238,7 @@ class _TarjetaDeCita extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final lugar = cita.tipo == TipoDeCita.domicilio
-        ? 'A domicilio'
-        : 'Consultorio';
+    final lugar = cita.lugarEtiqueta;
     final cancelada = cita.estado == EstadoDeCita.cancelada;
     // Una cita cancelada sigue a la vista, atenuada y tachada.
     return Opacity(
@@ -267,8 +265,11 @@ class _TarjetaDeCita extends StatelessWidget {
             ),
             subtitle: Text(
               [
-                'Mascota ${cita.mascotaId} · '
-                    '${nombreDeVeterinario(cita.veterinarioId)}',
+                [
+                  cita.mascotaEtiqueta,
+                  if (cita.propietarioNombre != null) cita.propietarioNombre!,
+                  nombreDeVeterinario(cita.veterinarioId),
+                ].join(' · '),
                 if (cita.motivo != null && cita.motivo!.isNotEmpty)
                   cita.motivo!,
               ].join('\n'),

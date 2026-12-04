@@ -29,7 +29,6 @@ class FichaDeCita extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tema = Theme.of(context).textTheme;
-    final domicilio = cita.tipo == TipoDeCita.domicilio;
     return SafeArea(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(
@@ -49,8 +48,13 @@ class FichaDeCita extends StatelessWidget {
             const SizedBox(height: VetcatEspaciado.s),
             EtiquetaDeEstado(cita.estado),
             const SizedBox(height: VetcatEspaciado.s),
-            Text(domicilio ? 'A domicilio' : 'En consultorio'),
-            Text('Mascota ${cita.mascotaId}'),
+            Text(
+              cita.tipo == TipoDeCita.domicilio
+                  ? 'A domicilio'
+                  : cita.consultorioNombre ?? 'En consultorio',
+            ),
+            Text(cita.mascotaEtiqueta),
+            if (cita.propietarioNombre != null) Text(cita.propietarioNombre!),
             Text(nombreDeVeterinario(cita.veterinarioId)),
             if (cita.motivo != null && cita.motivo!.isNotEmpty)
               Text('Motivo: ${cita.motivo}'),
