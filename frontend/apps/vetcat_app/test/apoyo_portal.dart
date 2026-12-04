@@ -1,0 +1,46 @@
+import 'package:vetcat_app/features/cliente/repositorio_del_portal.dart';
+import 'package:vetcat_core/vetcat_core.dart';
+
+import 'apoyo.dart';
+
+const luna = MascotaPortalResponse(
+  id: 9,
+  nombre: 'Luna',
+  especie: Especie.gato,
+  raza: 'Siamés',
+  pesoKg: 4.2,
+);
+const toby = MascotaPortalResponse(
+  id: 11,
+  nombre: 'Toby',
+  especie: Especie.ave,
+);
+
+class PortalFalso implements RepositorioDelPortal {
+  List<MascotaPortalResponse> lista = [luna, toby];
+  Object? error;
+  List<CitaPortalResponse> citasDe = [];
+  final pedidas = <bool>[];
+
+  @override
+  Future<List<MascotaPortalResponse>> mascotas() async {
+    if (error != null) throw error!;
+    return lista;
+  }
+
+  @override
+  Future<List<CitaPortalResponse>> citas({required bool proximas}) async {
+    pedidas.add(proximas);
+    if (error != null) throw error!;
+    return citasDe;
+  }
+
+  @override
+  Future<MascotaPortalResponse> mascota(int id) async {
+    if (error != null) throw error!;
+    return lista.firstWhere(
+      (m) => m.id == id,
+      orElse: () => throw errorDeApi(404, 'No encontrado'),
+    );
+  }
+}

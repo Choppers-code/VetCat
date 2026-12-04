@@ -2,6 +2,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../navegacion/destinos.dart';
 import 'inicio.dart';
+import 'mis_citas.dart';
 import 'mis_mascotas.dart';
 
 /// Árbol de la vista de cliente.
@@ -27,8 +28,7 @@ final rutasDeCliente = ShellRoute(
     ),
     GoRoute(
       path: Rutas.clienteCitas,
-      builder: (context, state) =>
-          const SeccionProximamente(titulo: 'Mis citas'),
+      builder: (context, state) => const PantallaMisCitas(),
     ),
     GoRoute(
       path: Rutas.clientePerfil,

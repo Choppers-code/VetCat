@@ -1,0 +1,309 @@
+// GENERATED CODE - DO NOT MODIFY BY HAND
+// coverage:ignore-file
+// ignore_for_file: type=lint, type=warning, deprecated_member_use, deprecated_member_use_from_same_package
+// ignore_for_file: unused_element, deprecated_member_use, deprecated_member_use_from_same_package, use_function_type_syntax_for_parameters, unnecessary_const, avoid_init_to_null, invalid_override_different_default_values_named, prefer_expression_function_bodies, annotate_overrides, invalid_annotation_target, unnecessary_question_mark
+
+part of 'cita_response.dart';
+
+// **************************************************************************
+// FreezedGenerator
+// **************************************************************************
+
+// GENERATED CODE - DO NOT MODIFY BY HAND
+// dart format off
+T _$identity<T>(T value) => value;
+
+/// @nodoc
+mixin _$CitaResponse {
+
+ int get id; int get mascotaId; int get veterinarioId; TipoDeCita get tipo; int? get consultorioId;@HoraDeClinica() DateTime get inicio;@HoraDeClinica() DateTime get fin; EstadoDeCita get estado; String? get motivo;
+/// Create a copy of CitaResponse
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$CitaResponseCopyWith<CitaResponse> get copyWith => _$CitaResponseCopyWithImpl<CitaResponse>(this as CitaResponse, _$identity);
+
+  /// Serializes this CitaResponse to a JSON map.
+  Map<String, dynamic> toJson();
+
+
+@override
+bool operator ==(Object other) {
+  final _this = this as CitaResponse;
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is CitaResponse&&(identical(other.id, _this.id) || other.id == _this.id)&&(identical(other.mascotaId, _this.mascotaId) || other.mascotaId == _this.mascotaId)&&(identical(other.veterinarioId, _this.veterinarioId) || other.veterinarioId == _this.veterinarioId)&&(identical(other.tipo, _this.tipo) || other.tipo == _this.tipo)&&(identical(other.consultorioId, _this.consultorioId) || other.consultorioId == _this.consultorioId)&&(identical(other.inicio, _this.inicio) || other.inicio == _this.inicio)&&(identical(other.fin, _this.fin) || other.fin == _this.fin)&&(identical(other.estado, _this.estado) || other.estado == _this.estado)&&(identical(other.motivo, _this.motivo) || other.motivo == _this.motivo));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode {
+  final _this = this as CitaResponse;
+  return Object.hash(runtimeType,_this.id,_this.mascotaId,_this.veterinarioId,_this.tipo,_this.consultorioId,_this.inicio,_this.fin,_this.estado,_this.motivo);
+}
+
+@override
+String toString() {
+  final _this = this as CitaResponse;
+  return 'CitaResponse(id: ${_this.id}, mascotaId: ${_this.mascotaId}, veterinarioId: ${_this.veterinarioId}, tipo: ${_this.tipo}, consultorioId: ${_this.consultorioId}, inicio: ${_this.inicio}, fin: ${_this.fin}, estado: ${_this.estado}, motivo: ${_this.motivo})';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $CitaResponseCopyWith<$Res>  {
+  factory $CitaResponseCopyWith(CitaResponse value, $Res Function(CitaResponse) _then) = _$CitaResponseCopyWithImpl;
+@useResult
+$Res call({
+ int id, int mascotaId, int veterinarioId, TipoDeCita tipo, int? consultorioId,@HoraDeClinica() DateTime inicio,@HoraDeClinica() DateTime fin, EstadoDeCita estado, String? motivo
+});
+
+
+
+
+}
+/// @nodoc
+class _$CitaResponseCopyWithImpl<$Res>
+    implements $CitaResponseCopyWith<$Res> {
+  _$CitaResponseCopyWithImpl(this._self, this._then);
+
+  final CitaResponse _self;
+  final $Res Function(CitaResponse) _then;
+
+/// Create a copy of CitaResponse
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? mascotaId = null,Object? veterinarioId = null,Object? tipo = null,Object? consultorioId = freezed,Object? inicio = null,Object? fin = null,Object? estado = null,Object? motivo = freezed,}) {
+  return _then(CitaResponse(
+id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
+as int,mascotaId: null == mascotaId ? _self.mascotaId : mascotaId // ignore: cast_nullable_to_non_nullable
+as int,veterinarioId: null == veterinarioId ? _self.veterinarioId : veterinarioId // ignore: cast_nullable_to_non_nullable
+as int,tipo: null == tipo ? _self.tipo : tipo // ignore: cast_nullable_to_non_nullable
+as TipoDeCita,consultorioId: freezed == consultorioId ? _self.consultorioId : consultorioId // ignore: cast_nullable_to_non_nullable
+as int?,inicio: null == inicio ? _self.inicio : inicio // ignore: cast_nullable_to_non_nullable
+as DateTime,fin: null == fin ? _self.fin : fin // ignore: cast_nullable_to_non_nullable
+as DateTime,estado: null == estado ? _self.estado : estado // ignore: cast_nullable_to_non_nullable
+as EstadoDeCita,motivo: freezed == motivo ? _self.motivo : motivo // ignore: cast_nullable_to_non_nullable
+as String?,
+  ));
+}
+
+}
+
+
+/// Adds pattern-matching-related methods to [CitaResponse].
+extension CitaResponsePatterns on CitaResponse {
+/// A variant of `map` that fallback to returning `orElse`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>(TResult Function( _CitaResponse value)?  $default,{required TResult orElse(),}){
+final _that = this;
+switch (_that) {
+case _CitaResponse() when $default != null:
+return $default(_that);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// Callbacks receives the raw object, upcasted.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case final Subclass2 value:
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult map<TResult extends Object?>(TResult Function( _CitaResponse value)  $default,){
+final _that = this;
+switch (_that) {
+case _CitaResponse():
+return $default(_that);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `map` that fallback to returning `null`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>(TResult? Function( _CitaResponse value)?  $default,){
+final _that = this;
+switch (_that) {
+case _CitaResponse() when $default != null:
+return $default(_that);case _:
+  return null;
+
+}
+}
+/// A variant of `when` that fallback to an `orElse` callback.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( int id,  int mascotaId,  int veterinarioId,  TipoDeCita tipo,  int? consultorioId, @HoraDeClinica()  DateTime inicio, @HoraDeClinica()  DateTime fin,  EstadoDeCita estado,  String? motivo)?  $default,{required TResult orElse(),}) {final _that = this;
+switch (_that) {
+case _CitaResponse() when $default != null:
+return $default(_that.id,_that.mascotaId,_that.veterinarioId,_that.tipo,_that.consultorioId,_that.inicio,_that.fin,_that.estado,_that.motivo);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// As opposed to `map`, this offers destructuring.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case Subclass2(:final field2):
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( int id,  int mascotaId,  int veterinarioId,  TipoDeCita tipo,  int? consultorioId, @HoraDeClinica()  DateTime inicio, @HoraDeClinica()  DateTime fin,  EstadoDeCita estado,  String? motivo)  $default,) {final _that = this;
+switch (_that) {
+case _CitaResponse():
+return $default(_that.id,_that.mascotaId,_that.veterinarioId,_that.tipo,_that.consultorioId,_that.inicio,_that.fin,_that.estado,_that.motivo);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `when` that fallback to returning `null`
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( int id,  int mascotaId,  int veterinarioId,  TipoDeCita tipo,  int? consultorioId, @HoraDeClinica()  DateTime inicio, @HoraDeClinica()  DateTime fin,  EstadoDeCita estado,  String? motivo)?  $default,) {final _that = this;
+switch (_that) {
+case _CitaResponse() when $default != null:
+return $default(_that.id,_that.mascotaId,_that.veterinarioId,_that.tipo,_that.consultorioId,_that.inicio,_that.fin,_that.estado,_that.motivo);case _:
+  return null;
+
+}
+}
+
+}
+
+/// @nodoc
+@JsonSerializable()
+
+class _CitaResponse implements CitaResponse {
+  const _CitaResponse({required this.id, required this.mascotaId, required this.veterinarioId, required this.tipo, this.consultorioId, @HoraDeClinica() required this.inicio, @HoraDeClinica() required this.fin, required this.estado, this.motivo});
+  factory _CitaResponse.fromJson(Map<String, dynamic> json) => _$CitaResponseFromJson(json);
+
+@override final  int id;
+@override final  int mascotaId;
+@override final  int veterinarioId;
+@override final  TipoDeCita tipo;
+@override final  int? consultorioId;
+@override@HoraDeClinica() final  DateTime inicio;
+@override@HoraDeClinica() final  DateTime fin;
+@override final  EstadoDeCita estado;
+@override final  String? motivo;
+
+/// Create a copy of CitaResponse
+/// with the given fields replaced by the non-null parameter values.
+@override @JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+_$CitaResponseCopyWith<_CitaResponse> get copyWith => __$CitaResponseCopyWithImpl<_CitaResponse>(this, _$identity);
+
+@override
+Map<String, dynamic> toJson() {
+  return _$CitaResponseToJson(this, );
+}
+
+@override
+bool operator ==(Object other) {
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _CitaResponse&&(identical(other.id, id) || other.id == id)&&(identical(other.mascotaId, mascotaId) || other.mascotaId == mascotaId)&&(identical(other.veterinarioId, veterinarioId) || other.veterinarioId == veterinarioId)&&(identical(other.tipo, tipo) || other.tipo == tipo)&&(identical(other.consultorioId, consultorioId) || other.consultorioId == consultorioId)&&(identical(other.inicio, inicio) || other.inicio == inicio)&&(identical(other.fin, fin) || other.fin == fin)&&(identical(other.estado, estado) || other.estado == estado)&&(identical(other.motivo, motivo) || other.motivo == motivo));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode {
+    return Object.hash(runtimeType,id,mascotaId,veterinarioId,tipo,consultorioId,inicio,fin,estado,motivo);
+}
+
+@override
+String toString() {
+    return 'CitaResponse(id: $id, mascotaId: $mascotaId, veterinarioId: $veterinarioId, tipo: $tipo, consultorioId: $consultorioId, inicio: $inicio, fin: $fin, estado: $estado, motivo: $motivo)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class _$CitaResponseCopyWith<$Res> implements $CitaResponseCopyWith<$Res> {
+  factory _$CitaResponseCopyWith(_CitaResponse value, $Res Function(_CitaResponse) _then) = __$CitaResponseCopyWithImpl;
+@override @useResult
+$Res call({
+ int id, int mascotaId, int veterinarioId, TipoDeCita tipo, int? consultorioId,@HoraDeClinica() DateTime inicio,@HoraDeClinica() DateTime fin, EstadoDeCita estado, String? motivo
+});
+
+
+
+
+}
+/// @nodoc
+class __$CitaResponseCopyWithImpl<$Res>
+    implements _$CitaResponseCopyWith<$Res> {
+  __$CitaResponseCopyWithImpl(this._self, this._then);
+
+  final _CitaResponse _self;
+  final $Res Function(_CitaResponse) _then;
+
+/// Create a copy of CitaResponse
+/// with the given fields replaced by the non-null parameter values.
+@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? mascotaId = null,Object? veterinarioId = null,Object? tipo = null,Object? consultorioId = freezed,Object? inicio = null,Object? fin = null,Object? estado = null,Object? motivo = freezed,}) {
+  return _then(_CitaResponse(
+id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
+as int,mascotaId: null == mascotaId ? _self.mascotaId : mascotaId // ignore: cast_nullable_to_non_nullable
+as int,veterinarioId: null == veterinarioId ? _self.veterinarioId : veterinarioId // ignore: cast_nullable_to_non_nullable
+as int,tipo: null == tipo ? _self.tipo : tipo // ignore: cast_nullable_to_non_nullable
+as TipoDeCita,consultorioId: freezed == consultorioId ? _self.consultorioId : consultorioId // ignore: cast_nullable_to_non_nullable
+as int?,inicio: null == inicio ? _self.inicio : inicio // ignore: cast_nullable_to_non_nullable
+as DateTime,fin: null == fin ? _self.fin : fin // ignore: cast_nullable_to_non_nullable
+as DateTime,estado: null == estado ? _self.estado : estado // ignore: cast_nullable_to_non_nullable
+as EstadoDeCita,motivo: freezed == motivo ? _self.motivo : motivo // ignore: cast_nullable_to_non_nullable
+as String?,
+  ));
+}
+
+
+}
+
+// dart format on

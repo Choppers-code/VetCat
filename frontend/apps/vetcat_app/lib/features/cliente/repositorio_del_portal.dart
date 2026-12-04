@@ -26,6 +26,19 @@ class RepositorioDelPortal {
     convertir: (datos) =>
         MascotaPortalResponse.fromJson(datos! as Map<String, Object?>),
   );
+
+  /// Citas del cliente (POR-002). Con [proximas], solo las pendientes o
+  /// confirmadas que empiezan desde ahora; si no, todas, de la más reciente a
+  /// la más antigua.
+  Future<List<CitaPortalResponse>> citas({required bool proximas}) =>
+      _api.obtener(
+        '/portal/citas',
+        parametros: {'proximas': proximas},
+        convertir: (datos) => [
+          for (final e in datos! as List<Object?>)
+            CitaPortalResponse.fromJson(e! as Map<String, Object?>),
+        ],
+      );
 }
 
 final repositorioDelPortalProvider = Provider<RepositorioDelPortal>(
@@ -43,4 +56,10 @@ final miMascotaProvider = FutureProvider.autoDispose
     .family<MascotaPortalResponse, int>((ref, id) {
       ref.watch(clinicaIdProvider);
       return ref.watch(repositorioDelPortalProvider).mascota(id);
+    });
+
+final misCitasProvider = FutureProvider.autoDispose
+    .family<List<CitaPortalResponse>, bool>((ref, proximas) {
+      ref.watch(clinicaIdProvider);
+      return ref.watch(repositorioDelPortalProvider).citas(proximas: proximas);
     });
