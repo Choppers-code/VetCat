@@ -12,8 +12,8 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Puerta de la agenda para el expediente: toma una cita para abrir su consulta. Corre siempre
- * dentro de la transacción de quien llama, con la cita bloqueada.
+ * Puerta de la agenda para el expediente: toma una cita para abrir su consulta y la marca atendida
+ * al cerrarla. Corre siempre dentro de la transacción de quien llama, con la cita bloqueada.
  */
 @Service
 public class CitasFachada {
@@ -56,6 +56,22 @@ public class CitasFachada {
           "La cita no admite una consulta desde el estado " + cita.getEstado());
     }
     return new CitaParaConsulta(cita.getMascotaId(), cita.getMotivo());
+  }
+
+  /**
+   * Marca atendida la cita de una consulta que se cierra, en la misma transacción.
+   *
+   * @throws AgendaException 409 si la cita ya no está confirmada
+   */
+  @Transactional(value = "tenantTransactionManager", propagation = Propagation.MANDATORY)
+  public void marcarAtendida(long citaId, UUID actor) {
+    Cita cita = bloquear(citaId);
+    if (!"CONFIRMADA".equals(cita.getEstado())) {
+      throw new AgendaException(
+          HttpStatus.CONFLICT, "La consulta no se puede cerrar: la cita está " + cita.getEstado());
+    }
+    cita.cambiarEstado("ATENDIDA");
+    citas.registrarCambio(citaId, "CITA_ATENDIDA", actor);
   }
 
   private Cita bloquear(long citaId) {

@@ -38,6 +38,13 @@ public interface MascotaRepository extends JpaRepository<Mascota, Long> {
   void cambiarActivo(
       @Param("id") long id, @Param("activo") boolean activo, @Param("ahora") Instant ahora);
 
+  @Modifying(flushAutomatically = true, clearAutomatically = true)
+  @Query("UPDATE Mascota m SET m.pesoKg = :peso, m.actualizadoEn = :ahora WHERE m.id = :id")
+  void cambiarPeso(
+      @Param("id") long id,
+      @Param("peso") java.math.BigDecimal peso,
+      @Param("ahora") Instant ahora);
+
   /** Nombre que contiene el texto, sin acentos ni mayúsculas y sin comodines. */
   String COINCIDE =
       """
