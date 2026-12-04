@@ -232,6 +232,41 @@ paths:
         '422':
           $ref: '#/components/responses/EntradaInvalida'
 
+  /clinica/datos:
+    get:
+      summary: Datos generales de la clínica del token.
+      description: 'Solo el clinica_admin (CON-001).'
+      operationId: consultarDatosClinica
+      responses:
+        '200':
+          $ref: '#/components/responses/DatosClinicaFicha'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+    put:
+      summary: Editar los datos generales de la clínica.
+      description: >-
+        Solo el clinica_admin. Edita nombre, dirección, teléfono, correo y horario
+        de atención; la zona horaria la fija el super_admin (CLI-003) y aquí solo
+        se devuelve.
+      operationId: editarDatosClinica
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DatosClinicaRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/DatosClinicaFicha'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+        '422':
+          $ref: '#/components/responses/EntradaInvalida'
+
   /propietarios:
     post:
       summary: Registrar un propietario (PRO-001).
@@ -2427,6 +2462,42 @@ components:
         planNombre:
           type: string
 
+    DatosClinicaRequest:
+      type: object
+      required: [nombre]
+      properties:
+        nombre:
+          type: string
+          maxLength: 100
+        direccion:
+          type: [string, "null"]
+          maxLength: 300
+        telefono:
+          type: [string, "null"]
+          maxLength: 30
+        correo:
+          type: [string, "null"]
+          format: email
+          maxLength: 200
+        horarioAtencion:
+          type: [string, "null"]
+          maxLength: 200
+    DatosClinicaResponse:
+      type: object
+      properties:
+        nombre:
+          type: string
+        direccion:
+          type: [string, "null"]
+        telefono:
+          type: [string, "null"]
+        correo:
+          type: [string, "null"]
+        horarioAtencion:
+          type: [string, "null"]
+        zonaHoraria:
+          type: string
+
     PlanRequest:
       type: object
       required: [nombre]
@@ -3086,6 +3157,17 @@ components:
                 properties:
                   data:
                     $ref: '#/components/schemas/PlanDeClinicaResponse'
+    DatosClinicaFicha:
+      description: Datos generales de la clínica.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Respuesta'
+              - type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/DatosClinicaResponse'
     EntradaInvalida:
       description: La entrada no supera la validación.
       content:
