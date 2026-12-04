@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:vetcat_app/features/expediente/repositorio_de_expediente.dart';
 import 'package:vetcat_app/features/mascotas/repositorio_de_mascotas.dart';
 import 'package:vetcat_app/features/propietarios/repositorio_de_propietarios.dart';
 import 'package:vetcat_app/navegacion/destinos.dart';
 import 'package:vetcat_core/vetcat_core.dart';
 
 import 'apoyo.dart';
+import 'apoyo_expediente.dart';
 import 'propietarios_test.dart' show PropietariosFalso, ana, luna;
 
 class MascotasFalso implements RepositorioDeMascotas {
@@ -40,6 +42,7 @@ void main() {
     e.extra.addAll([
       repositorioDeMascotasProvider.overrideWithValue(mascotas),
       repositorioDePropietariosProvider.overrideWithValue(propietarios),
+      repositorioDeExpedienteProvider.overrideWithValue(ExpedienteFalso()),
     ]);
   });
 

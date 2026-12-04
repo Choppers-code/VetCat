@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:vetcat_core/vetcat_core.dart';
 import 'package:vetcat_ui/vetcat_ui.dart';
 
+import '../expediente/historial_clinico.dart';
 import '../propietarios/estado_de_propietarios.dart';
 import '../propietarios/pantallas_de_propietarios.dart';
 import 'repositorio_de_mascotas.dart';
@@ -76,6 +77,8 @@ class _Datos extends StatelessWidget {
         const SizedBox(height: VetcatEspaciado.m),
         Text('Propietario', style: textos.titleMedium),
         _Propietario(m.propietarioId),
+        const SizedBox(height: VetcatEspaciado.l),
+        HistorialClinico(mascotaId: m.id),
       ],
     );
   }
