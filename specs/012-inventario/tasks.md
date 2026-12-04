@@ -19,9 +19,9 @@
 
 ## Fase 3: Historia de usuario 3 — Ajustes e historial (PR 3)
 
-- [ ] T008 [US3] Prueba: el saldo del último movimiento coincide con el stock (SC-003)
-- [ ] T009 [US3] Ajustar con motivo obligatorio y auditar
-- [ ] T010 [US3] Historial de movimientos de un producto
+- [x] T008 [US3] Prueba: el saldo del último movimiento coincide con el stock (SC-003)
+- [x] T009 [US3] Ajustar con motivo obligatorio y auditar
+- [x] T010 [US3] Historial de movimientos de un producto
 
 ## Fase 4: Historia de usuario 4 — Alertas (PR 4)
 
