@@ -365,6 +365,40 @@ paths:
         '422':
           $ref: '#/components/responses/EntradaInvalida'
 
+  /consultorios/{id}/citas-afectadas:
+    get:
+      summary: Citas futuras que se verían afectadas por desactivar el consultorio.
+      description: >-
+        Solo el clinica_admin (CON-005 a CON-009). Lista las citas activas futuras
+        del consultorio, en la zona de la clínica; no cancela nada.
+      operationId: citasAfectadasDelConsultorio
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          $ref: '#/components/responses/CitasAfectadasFicha'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+
+  /veterinarios/{id}/citas-afectadas:
+    get:
+      summary: Citas futuras que se verían afectadas por desactivar al veterinario.
+      description: >-
+        Solo el clinica_admin (CON-005 a CON-009). Lista las citas activas futuras
+        del veterinario, en la zona de la clínica; no cancela nada.
+      operationId: citasAfectadasDelVeterinario
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          $ref: '#/components/responses/CitasAfectadasFicha'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+
   /propietarios:
     post:
       summary: Registrar un propietario (PRO-001).
@@ -1889,6 +1923,80 @@ paths:
           $ref: '#/components/responses/EntradaInvalida'
 
 
+  /conceptos:
+    get:
+      summary: Catálogo de conceptos de caja.
+      description: >-
+        Solo el clinica_admin y solo si el plan incluye `ventas` (FAC-001). Por
+        defecto solo los activos; `incluirInactivos` los trae todos.
+      operationId: listarConceptos
+      parameters:
+        - name: incluirInactivos
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: false
+      responses:
+        '200':
+          $ref: '#/components/responses/ConceptosDeCaja'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+        '422':
+          $ref: '#/components/responses/EntradaInvalida'
+    post:
+      summary: Crear un concepto.
+      description: 'Solo el clinica_admin. Nombre único sin distinguir mayúsculas: 409 si se repite.'
+      operationId: crearConcepto
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConceptoRequest'
+      responses:
+        '201':
+          $ref: '#/components/responses/ConceptoFicha'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+        '409':
+          $ref: '#/components/responses/Conflicto'
+        '422':
+          $ref: '#/components/responses/EntradaInvalida'
+
+  /conceptos/{id}:
+    put:
+      summary: Editar un concepto o desactivarlo.
+      description: >-
+        Solo el clinica_admin. Un concepto con ventas no se borra: se desactiva con
+        `activo: false`.
+      operationId: editarConcepto
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConceptoRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/ConceptoFicha'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+        '404':
+          $ref: '#/components/responses/NoEncontrado'
+        '409':
+          $ref: '#/components/responses/Conflicto'
+        '422':
+          $ref: '#/components/responses/EntradaInvalida'
+
 components:
   securitySchemes:
     bearerAuth:
@@ -2632,6 +2740,61 @@ components:
                 type: integer
                 format: int64
 
+    CitaAfectadaResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        mascotaId:
+          type: integer
+          format: int64
+        veterinarioId:
+          type: integer
+          format: int64
+        consultorioId:
+          type: [integer, "null"]
+        inicio:
+          type: string
+          format: date-time
+        fin:
+          type: string
+          format: date-time
+        estado:
+          type: string
+          enum: [PENDIENTE, CONFIRMADA]
+
+    ConceptoRequest:
+      type: object
+      required: [nombre, tipo, precio]
+      properties:
+        nombre:
+          type: string
+          maxLength: 120
+        tipo:
+          type: string
+          enum: [SERVICIO, PRODUCTO]
+        precio:
+          type: number
+          minimum: 0
+        activo:
+          type: boolean
+    ConceptoResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        nombre:
+          type: string
+        tipo:
+          type: string
+          enum: [SERVICIO, PRODUCTO]
+        precio:
+          type: number
+        activo:
+          type: boolean
+
     PlanRequest:
       type: object
       required: [nombre]
@@ -3313,6 +3476,43 @@ components:
                 properties:
                   data:
                     $ref: '#/components/schemas/ReporteCitasResponse'
+    CitasAfectadasFicha:
+      description: Citas futuras que se verían afectadas.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Respuesta'
+              - type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CitaAfectadaResponse'
+    ConceptoFicha:
+      description: Concepto del catálogo de caja.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Respuesta'
+              - type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ConceptoResponse'
+    ConceptosDeCaja:
+      description: Conceptos de la clínica, por nombre.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Respuesta'
+              - type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ConceptoResponse'
     EntradaInvalida:
       description: La entrada no supera la validación.
       content:

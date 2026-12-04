@@ -60,6 +60,21 @@ public interface CitaRepository extends JpaRepository<Cita, Long> {
   @Query("SELECT c FROM Cita c WHERE c.id = :id")
   Optional<Cita> findForUpdateById(@Param("id") Long id);
 
+  /** Citas activas futuras de un consultorio, de un veterinario o de ambos (CON-005 a CON-009). */
+  @Query(
+      """
+      select c from Cita c
+      where c.estado in ('PENDIENTE', 'CONFIRMADA')
+        and c.inicio > :ahora
+        and (:consultorioId is null or c.consultorioId = :consultorioId)
+        and (:veterinarioId is null or c.veterinarioId = :veterinarioId)
+      order by c.inicio
+      """)
+  List<Cita> activasFuturas(
+      @Param("ahora") Instant ahora,
+      @Param("consultorioId") Long consultorioId,
+      @Param("veterinarioId") Long veterinarioId);
+
   @Query(
       value =
           """
