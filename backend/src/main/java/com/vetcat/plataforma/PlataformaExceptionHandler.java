@@ -1,0 +1,19 @@
+package com.vetcat.plataforma;
+
+import com.vetcat.plataforma.service.ClinicaNoEncontradaException;
+import com.vetcat.shared.Sobre;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+
+/** Errores de la administración de plataforma. */
+@RestControllerAdvice
+public class PlataformaExceptionHandler {
+
+  @ExceptionHandler(ClinicaNoEncontradaException.class)
+  @ResponseStatus(HttpStatus.NOT_FOUND)
+  public Sobre<Void> clinicaNoEncontrada(ClinicaNoEncontradaException excepcion) {
+    return Sobre.error(excepcion.getMessage());
+  }
+}
