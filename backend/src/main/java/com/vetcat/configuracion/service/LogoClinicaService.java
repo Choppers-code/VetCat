@@ -5,6 +5,7 @@ import com.vetcat.catalogo.repository.ClinicaRepository;
 import com.vetcat.configuracion.dto.LogoResponse;
 import com.vetcat.plataforma.service.ClinicaNoEncontradaException;
 import java.util.Optional;
+import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -34,8 +35,8 @@ public class LogoClinicaService {
 
   @Transactional("catalogoTransactionManager")
   public LogoResponse guardar(long clinicaId, String tipo, byte[] contenido) {
-    String normalizado = tipo == null ? "" : tipo.toLowerCase();
-    if (!normalizado.equals("image/png") && !normalizado.equals("image/jpeg")) {
+    String normalizado = tipoDeImagen(tipo);
+    if (normalizado == null) {
       throw new LogoInvalidoException("El logo debe ser PNG o JPG");
     }
     if (contenido == null || contenido.length == 0) {
@@ -52,6 +53,20 @@ public class LogoClinicaService {
   @Transactional("catalogoTransactionManager")
   public void quitar(long clinicaId) {
     buscar(clinicaId).quitarLogo();
+  }
+
+  /** Tipo normalizado sin parámetros; {@code null} si no es PNG ni JPG. */
+  private static String tipoDeImagen(String tipo) {
+    if (tipo == null || tipo.isBlank()) {
+      return null;
+    }
+    try {
+      MediaType medio = MediaType.parseMediaType(tipo);
+      String base = medio.getType() + "/" + medio.getSubtype();
+      return base.equals("image/png") || base.equals("image/jpeg") ? base : null;
+    } catch (IllegalArgumentException noEsUnTipo) {
+      return null;
+    }
   }
 
   private Clinica buscar(long clinicaId) {
