@@ -114,6 +114,55 @@ public interface CitaRepository extends JpaRepository<Cita, Long> {
       @Param("consultorioId") Long consultorioId,
       @Param("veterinarioId") Long veterinarioId);
 
+  /** Conteo por estado para el reporte de citas (REP-001). */
+  interface ConteoPorEstado {
+
+    String getEstado();
+
+    Long getCitas();
+  }
+
+  /** Conteo por veterinario para el reporte de citas (REP-001). */
+  interface ConteoPorVeterinario {
+
+    Long getVeterinarioId();
+
+    Long getCitas();
+  }
+
+  @Query(
+      value =
+          """
+          SELECT estado AS estado, count(*) AS citas
+          FROM cita
+          WHERE inicio >= :desde AND inicio < :hasta
+            AND (CAST(:veterinarioId AS bigint) IS NULL
+                 OR veterinario_id = CAST(:veterinarioId AS bigint))
+          GROUP BY estado
+          """,
+      nativeQuery = true)
+  List<ConteoPorEstado> contarPorEstado(
+      @Param("desde") Instant desde,
+      @Param("hasta") Instant hasta,
+      @Param("veterinarioId") Long veterinarioId);
+
+  @Query(
+      value =
+          """
+          SELECT veterinario_id AS veterinarioId, count(*) AS citas
+          FROM cita
+          WHERE inicio >= :desde AND inicio < :hasta
+            AND (CAST(:veterinarioId AS bigint) IS NULL
+                 OR veterinario_id = CAST(:veterinarioId AS bigint))
+          GROUP BY veterinario_id
+          ORDER BY count(*) DESC
+          """,
+      nativeQuery = true)
+  List<ConteoPorVeterinario> contarPorVeterinario(
+      @Param("desde") Instant desde,
+      @Param("hasta") Instant hasta,
+      @Param("veterinarioId") Long veterinarioId);
+
   long countByClienteKeycloakIdAndEstadoAndOrigen(
       java.util.UUID clienteKeycloakId, String estado, String origen);
 

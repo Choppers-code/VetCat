@@ -21,6 +21,7 @@ import com.vetcat.portal.service.CodigoInvalidoException;
 import com.vetcat.portal.service.PropietarioYaVinculadoException;
 import com.vetcat.propietarios.service.PropietarioNoEncontradoException;
 import com.vetcat.propietarios.service.TelefonoDuplicadoException;
+import com.vetcat.reportes.service.RangoDeReporteInvalidoException;
 import com.vetcat.security.TokenTenantInvalidoException;
 import com.vetcat.sesion.SinAccesoALaClinicaException;
 import jakarta.validation.ConstraintViolationException;
@@ -136,6 +137,12 @@ public class ApiExceptionHandler {
   @ExceptionHandler(LogoInvalidoException.class)
   @ResponseStatus(HttpStatus.UNPROCESSABLE_CONTENT)
   public Sobre<Void> logoInvalido(LogoInvalidoException excepcion) {
+    return Sobre.error(excepcion.getMessage());
+  }
+
+  @ExceptionHandler(RangoDeReporteInvalidoException.class)
+  @ResponseStatus(HttpStatus.UNPROCESSABLE_CONTENT)
+  public Sobre<Void> rangoDeReporteInvalido(RangoDeReporteInvalidoException excepcion) {
     return Sobre.error(excepcion.getMessage());
   }
 

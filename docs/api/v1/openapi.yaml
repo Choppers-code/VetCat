@@ -328,6 +328,43 @@ paths:
         '403':
           $ref: '#/components/responses/Prohibido'
 
+  /reportes/citas:
+    get:
+      summary: Citas por estado y por veterinario en un rango.
+      description: >-
+        Solo el clinica_admin y solo si el plan incluye la función reportes
+        (REP-001). El rango se interpreta en la zona de la clínica y admite como
+        máximo 366 días; sin citas devuelve ceros.
+      operationId: reporteDeCitas
+      parameters:
+        - name: desde
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+        - name: hasta
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+        - name: veterinarioId
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          $ref: '#/components/responses/ReporteCitasFicha'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+        '422':
+          $ref: '#/components/responses/EntradaInvalida'
+
   /propietarios:
     post:
       summary: Registrar un propietario (PRO-001).
@@ -2559,6 +2596,42 @@ components:
         zonaHoraria:
           type: string
 
+    ReporteCitasResponse:
+      type: object
+      properties:
+        desde:
+          type: string
+          format: date
+        hasta:
+          type: string
+          format: date
+        total:
+          type: integer
+          format: int64
+        porEstado:
+          type: array
+          items:
+            type: object
+            properties:
+              estado:
+                type: string
+              citas:
+                type: integer
+                format: int64
+              porcentaje:
+                type: number
+        porVeterinario:
+          type: array
+          items:
+            type: object
+            properties:
+              veterinarioId:
+                type: integer
+                format: int64
+              citas:
+                type: integer
+                format: int64
+
     PlanRequest:
       type: object
       required: [nombre]
@@ -3229,6 +3302,17 @@ components:
                 properties:
                   data:
                     $ref: '#/components/schemas/DatosClinicaResponse'
+    ReporteCitasFicha:
+      description: Reporte de citas del rango.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Respuesta'
+              - type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ReporteCitasResponse'
     EntradaInvalida:
       description: La entrada no supera la validación.
       content:
