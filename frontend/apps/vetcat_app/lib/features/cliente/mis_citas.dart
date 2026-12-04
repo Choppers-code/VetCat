@@ -62,6 +62,30 @@ class PantallaMisCitas extends ConsumerStatefulWidget {
 class _Estado extends ConsumerState<PantallaMisCitas> {
   bool _proximas = true;
 
+  /// Pide el motivo y manda la solicitud. La cita no cambia de estado: la
+  /// decide el veterinario. El backend valida las 5 horas y su mensaje se
+  /// muestra tal cual.
+  Future<void> _pedirCancelacion(CitaPortalResponse cita) async {
+    final motivo = await showDialog<String>(
+      context: context,
+      builder: (_) => const _DialogoDeMotivo(),
+    );
+    if (motivo == null || !mounted) return;
+    final mensajes = ScaffoldMessenger.of(context);
+    try {
+      await ref
+          .read(repositorioDelPortalProvider)
+          .pedirCancelacion(cita.id, motivo);
+      mensajes.showSnackBar(
+        const SnackBar(
+          content: Text('Solicitud enviada. La clínica la confirmará.'),
+        ),
+      );
+    } on Object catch (e) {
+      mensajes.showSnackBar(SnackBar(content: Text(_texto(e))));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final citas = ref.watch(misCitasProvider(_proximas));
@@ -95,7 +119,13 @@ class _Estado extends ConsumerState<PantallaMisCitas> {
                     padding: const EdgeInsets.symmetric(
                       horizontal: VetcatEspaciado.m,
                     ),
-                    children: [for (final c in lista) _Tarjeta(c)],
+                    children: [
+                      for (final c in lista)
+                        _Tarjeta(
+                          c,
+                          alPedirCancelacion: () => _pedirCancelacion(c),
+                        ),
+                    ],
                   ),
           ),
         ),
@@ -105,9 +135,10 @@ class _Estado extends ConsumerState<PantallaMisCitas> {
 }
 
 class _Tarjeta extends StatelessWidget {
-  const _Tarjeta(this.cita);
+  const _Tarjeta(this.cita, {required this.alPedirCancelacion});
 
   final CitaPortalResponse cita;
+  final VoidCallback alPedirCancelacion;
 
   @override
   Widget build(BuildContext context) {
@@ -137,9 +168,61 @@ class _Tarjeta extends StatelessWidget {
                 color: _colorDelEstado(cita.estado),
               ),
             ),
+            if (cita.estado == EstadoDeCita.pendiente ||
+                cita.estado == EstadoDeCita.confirmada)
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  onPressed: alPedirCancelacion,
+                  child: const Text('Pedir cancelación'),
+                ),
+              ),
           ],
         ),
       ),
+    );
+  }
+}
+
+class _DialogoDeMotivo extends StatefulWidget {
+  const _DialogoDeMotivo();
+
+  @override
+  State<_DialogoDeMotivo> createState() => _EstadoDelDialogo();
+}
+
+class _EstadoDelDialogo extends State<_DialogoDeMotivo> {
+  final _controlador = TextEditingController();
+
+  @override
+  void dispose() {
+    _controlador.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Pedir cancelación'),
+      content: TextField(
+        controller: _controlador,
+        maxLength: 500,
+        maxLines: 3,
+        decoration: const InputDecoration(labelText: 'Motivo'),
+        onChanged: (_) => setState(() {}),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Volver'),
+        ),
+        FilledButton(
+          onPressed: _controlador.text.trim().isEmpty
+              ? null
+              : () => Navigator.pop(context, _controlador.text.trim()),
+          child: const Text('Enviar solicitud'),
+        ),
+      ],
     );
   }
 }

@@ -39,6 +39,19 @@ class RepositorioDelPortal {
             CitaPortalResponse.fromJson(e! as Map<String, Object?>),
         ],
       );
+
+  /// Pide cancelar una cita propia (AGE-008). No la cancela: la decide el
+  /// veterinario. El backend exige 5 horas de anticipación (422) y repetir la
+  /// petición devuelve la solicitud pendiente que ya existe.
+  Future<SolicitudCancelacionResponse> pedirCancelacion(
+    int citaId,
+    String motivo,
+  ) => _api.enviar(
+    '/citas/$citaId/solicitud-cancelacion',
+    cuerpo: {'motivo': motivo},
+    convertir: (datos) =>
+        SolicitudCancelacionResponse.fromJson(datos! as Map<String, Object?>),
+  );
 }
 
 final repositorioDelPortalProvider = Provider<RepositorioDelPortal>(

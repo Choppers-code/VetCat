@@ -114,5 +114,91 @@ void main() {
       expect(find.textContaining('NullPointer'), findsNothing);
       expect(find.text('Reintentar'), findsOneWidget);
     });
+
+    group('pedir cancelación (AGE-008)', () {
+      testWidgets('manda el motivo y avisa que la clínica la confirmará', (
+        tester,
+      ) async {
+        portal.citasDe = [cita(7, DateTime.utc(2026, 12, 20, 16))];
+        await irACitas(tester);
+
+        await tester.tap(find.text('Pedir cancelación'));
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byType(TextField), 'Surgió un viaje');
+        await tester.pump();
+        await tester.tap(find.text('Enviar solicitud'));
+        await tester.pumpAndSettle();
+
+        expect(portal.cancelaciones, [(7, 'Surgió un viaje')]);
+        expect(
+          find.text('Solicitud enviada. La clínica la confirmará.'),
+          findsOneWidget,
+        );
+        // La cita no cambia: la decide el veterinario.
+        expect(find.text('Confirmada'), findsOneWidget);
+      });
+
+      testWidgets('sin motivo no se puede enviar', (tester) async {
+        portal.citasDe = [cita(7, DateTime.utc(2026, 12, 20, 16))];
+        await irACitas(tester);
+
+        await tester.tap(find.text('Pedir cancelación'));
+        await tester.pumpAndSettle();
+        final boton = tester.widget<FilledButton>(
+          find.widgetWithText(FilledButton, 'Enviar solicitud'),
+        );
+        expect(boton.onPressed, isNull);
+      });
+
+      testWidgets('«Volver» no manda nada', (tester) async {
+        portal.citasDe = [cita(7, DateTime.utc(2026, 12, 20, 16))];
+        await irACitas(tester);
+
+        await tester.tap(find.text('Pedir cancelación'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Volver'));
+        await tester.pumpAndSettle();
+
+        expect(portal.cancelaciones, isEmpty);
+      });
+
+      testWidgets('el 422 de las 5 horas se muestra tal cual', (tester) async {
+        portal.citasDe = [cita(7, DateTime.utc(2026, 12, 20, 16))];
+        portal.errorAlCancelar = errorDeApi(
+          422,
+          'Solo se puede solicitar la cancelación con al menos 5 horas de '
+          'anticipación',
+        );
+        await irACitas(tester);
+
+        await tester.tap(find.text('Pedir cancelación'));
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byType(TextField), 'Ya no puedo');
+        await tester.pump();
+        await tester.tap(find.text('Enviar solicitud'));
+        await tester.pumpAndSettle();
+
+        expect(find.textContaining('al menos 5 horas'), findsOneWidget);
+        expect(portal.cancelaciones, isEmpty);
+      });
+
+      testWidgets('las citas atendidas o canceladas no ofrecen cancelar', (
+        tester,
+      ) async {
+        portal.citasDe = [
+          cita(1, DateTime.utc(2026, 11, 1, 16), estado: EstadoDeCita.atendida),
+          cita(
+            2,
+            DateTime.utc(2026, 11, 2, 16),
+            estado: EstadoDeCita.cancelada,
+          ),
+        ];
+        await irACitas(tester);
+        await tester.tap(find.text('Historial'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Pedir cancelación'), findsNothing);
+      });
+    });
   });
 }

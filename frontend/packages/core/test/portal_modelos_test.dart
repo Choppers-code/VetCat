@@ -37,4 +37,16 @@ void main() {
     expect(m.pesoKg, 4.2);
     expect(m.fechaNacimiento, isNull);
   });
+
+  test('la solicitud de cancelación lee su estado y el motivo', () {
+    final s = SolicitudCancelacionResponse.fromJson({
+      'id': 3,
+      'citaId': 7,
+      'estado': 'PENDIENTE',
+      'motivo': 'Surgió un viaje',
+    });
+
+    expect(s.citaId, 7);
+    expect(s.estado, EstadoDeSolicitud.pendiente);
+  });
 }
