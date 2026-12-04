@@ -6,9 +6,9 @@
 
 ## Fase 1: Base (PR 1)
 
-- [ ] T001 Añadir al contrato OpenAPI los paths de productos, entradas, ajustes, historial y alertas
-- [ ] T002 Prueba de esquema: la cantidad restante no puede ser negativa y los movimientos no se modifican ni se borran
-- [ ] T003 Crear la migración de clínica con las tablas, los CHECK y los triggers
+- [x] T001 Añadir al contrato OpenAPI los paths de productos, entradas, ajustes, historial y alertas
+- [x] T002 Prueba de esquema: la cantidad restante no puede ser negativa y los movimientos no se modifican ni se borran
+- [x] T003 Crear la migración de clínica con las tablas, los CHECK y los triggers
 
 ## Fase 2: Historia de usuario 1 — Productos y entradas (PR 2)
 

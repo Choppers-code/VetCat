@@ -604,6 +604,106 @@ paths:
         '401': {$ref: '#/components/responses/NoAutenticado'}
         '403': {$ref: '#/components/responses/Prohibido'}
 
+  /inventario/productos:
+    get:
+      summary: Consultar productos controlados del inventario.
+      description: 'Solo clinica_admin. Exige las funciones inventario y ventas; sin inventario responde 422.'
+      operationId: listarProductosInventario
+      responses:
+        '200': {description: Productos controlados y existencias vigentes., content: {application/json: {schema: {allOf: [{$ref: '#/components/schemas/Respuesta'}, {type: object, properties: {data: {type: array, items: {$ref: '#/components/schemas/ProductoInventarioResponse'}}}}]}}}}
+        '401': {$ref: '#/components/responses/NoAutenticado'}
+        '403': {$ref: '#/components/responses/Prohibido'}
+        '422': {$ref: '#/components/responses/EntradaInvalida'}
+
+  /inventario/productos/{id}:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    put:
+      summary: Configurar un producto controlado.
+      description: 'Solo clinica_admin. El concepto debe ser PRODUCTO; un SERVICIO responde 422. Exige inventario y ventas.'
+      operationId: configurarProductoInventario
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ProductoInventarioRequest'}
+      responses:
+        '200': {$ref: '#/components/responses/JsonExito'}
+        '401': {$ref: '#/components/responses/NoAutenticado'}
+        '403': {$ref: '#/components/responses/Prohibido'}
+        '404': {$ref: '#/components/responses/NoEncontrado'}
+        '422': {$ref: '#/components/responses/EntradaInvalida'}
+
+  /inventario/productos/{id}/entradas:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    post:
+      summary: Registrar una entrada de stock.
+      description: 'Roles: clinica_admin y recepcionista. Cantidad entera positiva; fechaCaducidad obligatoria solo si el producto caduca y no puede ser pasada. Exige inventario y ventas.'
+      operationId: registrarEntradaInventario
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/EntradaInventarioRequest'}
+      responses:
+        '201': {$ref: '#/components/responses/JsonExito'}
+        '401': {$ref: '#/components/responses/NoAutenticado'}
+        '403': {$ref: '#/components/responses/Prohibido'}
+        '404': {$ref: '#/components/responses/NoEncontrado'}
+        '422': {$ref: '#/components/responses/EntradaInvalida'}
+
+  /inventario/productos/{id}/ajustes:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    post:
+      summary: Ajustar las existencias con motivo.
+      description: 'Solo clinica_admin. El ajuste no puede dejar stock negativo y queda auditado. Exige inventario y ventas.'
+      operationId: ajustarInventario
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AjusteInventarioRequest'}
+      responses:
+        '201': {$ref: '#/components/responses/JsonExito'}
+        '401': {$ref: '#/components/responses/NoAutenticado'}
+        '403': {$ref: '#/components/responses/Prohibido'}
+        '404': {$ref: '#/components/responses/NoEncontrado'}
+        '422': {$ref: '#/components/responses/EntradaInvalida'}
+
+  /inventario/productos/{id}/movimientos:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    get:
+      summary: Consultar el historial inmutable de movimientos.
+      description: 'Solo clinica_admin. Incluye entradas, ventas, devoluciones y ajustes. Exige inventario y ventas.'
+      operationId: consultarMovimientosInventario
+      responses:
+        '200': {description: 'Movimientos del producto, del más reciente al más antiguo.', content: {application/json: {schema: {allOf: [{$ref: '#/components/schemas/Respuesta'}, {type: object, properties: {data: {type: array, items: {$ref: '#/components/schemas/MovimientoInventarioResponse'}}}}]}}}}
+        '401': {$ref: '#/components/responses/NoAutenticado'}
+        '403': {$ref: '#/components/responses/Prohibido'}
+        '404': {$ref: '#/components/responses/NoEncontrado'}
+        '422': {$ref: '#/components/responses/EntradaInvalida'}
+
+  /inventario/alertas/stock-bajo:
+    get:
+      summary: Consultar productos en o bajo su stock mínimo.
+      description: 'Solo clinica_admin. Exige inventario y ventas.'
+      operationId: consultarStockBajo
+      responses:
+        '200': {description: Productos ordenados por existencia., content: {application/json: {schema: {allOf: [{$ref: '#/components/schemas/Respuesta'}, {type: object, properties: {data: {type: array, items: {$ref: '#/components/schemas/AlertaStockBajoResponse'}}}}]}}}}
+        '401': {$ref: '#/components/responses/NoAutenticado'}
+        '403': {$ref: '#/components/responses/Prohibido'}
+        '422': {$ref: '#/components/responses/EntradaInvalida'}
+
+  /inventario/alertas/caducidades:
+    get:
+      summary: Consultar entradas caducadas o próximas a caducar.
+      description: 'Solo clinica_admin. Incluye entradas con existencia y caducidad en 30 días o menos, ordenadas por fecha; exige inventario y ventas.'
+      operationId: consultarCaducidadesInventario
+      responses:
+        '200': {description: Entradas por fecha de caducidad ascendente., content: {application/json: {schema: {allOf: [{$ref: '#/components/schemas/Respuesta'}, {type: object, properties: {data: {type: array, items: {$ref: '#/components/schemas/AlertaCaducidadResponse'}}}}]}}}}
+        '401': {$ref: '#/components/responses/NoAutenticado'}
+        '403': {$ref: '#/components/responses/Prohibido'}
+        '422': {$ref: '#/components/responses/EntradaInvalida'}
+
   /citas:
     get:
       summary: Consultar la agenda por rango (AGE-012).
@@ -1947,6 +2047,70 @@ components:
         proximaDosis: {type: string, format: date}
         diasRestantes: {type: integer, description: 'Negativo cuando está vencida.'}
         estado: {type: string, enum: [VENCIDA, PROXIMA]}
+
+    ProductoInventarioRequest:
+      type: object
+      required: [unidad, stockMinimo, tieneCaducidad]
+      properties:
+        unidad: {type: string, minLength: 1, maxLength: 30}
+        stockMinimo: {type: integer, minimum: 0}
+        tieneCaducidad: {type: boolean}
+
+    ProductoInventarioResponse:
+      type: object
+      required: [productoId, unidad, stockMinimo, tieneCaducidad, existencia]
+      properties:
+        productoId: {type: integer, format: int64}
+        unidad: {type: string}
+        stockMinimo: {type: integer}
+        tieneCaducidad: {type: boolean}
+        existencia: {type: integer, minimum: 0}
+
+    EntradaInventarioRequest:
+      type: object
+      required: [cantidad]
+      properties:
+        cantidad: {type: integer, minimum: 1}
+        fechaCaducidad: {type: [string, 'null'], format: date, description: 'Obligatoria si el producto tiene caducidad; no puede ser anterior a hoy.'}
+
+    AjusteInventarioRequest:
+      type: object
+      required: [cantidad, motivo]
+      properties:
+        cantidad: {type: integer, not: {const: 0}, description: 'Cambio firmado; no puede dejar existencias negativas.'}
+        motivo: {type: string, minLength: 1, maxLength: 500}
+
+    MovimientoInventarioResponse:
+      type: object
+      required: [id, productoId, tipo, cantidad, saldo, autor, ocurridoEn]
+      properties:
+        id: {type: integer, format: int64}
+        productoId: {type: integer, format: int64}
+        entradaId: {type: [integer, 'null'], format: int64}
+        tipo: {type: string, enum: [ENTRADA, VENTA, DEVOLUCION, AJUSTE]}
+        cantidad: {type: integer, description: 'Cambio firmado de existencias.'}
+        saldo: {type: integer, minimum: 0}
+        autor: {type: string, format: uuid}
+        ocurridoEn: {type: string, format: date-time}
+        motivo: {type: [string, 'null']}
+
+    AlertaStockBajoResponse:
+      type: object
+      required: [productoId, existencia, stockMinimo]
+      properties:
+        productoId: {type: integer, format: int64}
+        existencia: {type: integer, minimum: 0}
+        stockMinimo: {type: integer, minimum: 0}
+
+    AlertaCaducidadResponse:
+      type: object
+      required: [productoId, entradaId, fechaCaducidad, restante, diasRestantes]
+      properties:
+        productoId: {type: integer, format: int64}
+        entradaId: {type: integer, format: int64}
+        fechaCaducidad: {type: string, format: date}
+        restante: {type: integer, minimum: 1}
+        diasRestantes: {type: integer, description: 'Negativo cuando la entrada ya caducó.'}
 
     Sexo:
       type: string
