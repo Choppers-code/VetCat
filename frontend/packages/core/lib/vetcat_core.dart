@@ -6,6 +6,7 @@ export 'src/error_de_api.dart';
 export 'src/pagina.dart';
 export 'src/propietarios/mascota_response.dart';
 export 'src/propietarios/propietario.dart';
+export 'src/portal/mascota_portal_response.dart';
 export 'src/proveedor_de_token.dart';
 export 'src/sesion/clinica_del_usuario.dart';
 export 'src/sesion/sesion_response.dart';

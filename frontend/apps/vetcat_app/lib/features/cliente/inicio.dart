@@ -29,13 +29,23 @@ class MarcoDeCliente extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ubicacion = GoRouterState.of(context).uri.path;
-    final actual = _secciones.indexWhere((s) => s.ruta == ubicacion);
-    // «Atrás» fuera de Inicio lleva a Inicio; en Inicio sale de la app. Si hay
-    // un menú abierto, solo lo cierra.
+    // Una pantalla dentro de una sección (la ficha de una mascota) deja
+    // resaltada su sección. Inicio es la raíz de todas: se prueba al final.
+    final actual = _secciones.indexWhere(
+      (s) => s.ruta != Rutas.cliente && Rutas.pertenece(ubicacion, s.ruta),
+    );
+    // «Atrás» vuelve a la pantalla anterior si la hay; fuera de Inicio, sin
+    // anterior, lleva a Inicio; en Inicio sale de la app. Si hay un menú
+    // abierto, solo lo cierra.
     return PopScope(
       canPop: ubicacion == Rutas.cliente,
       onPopInvokedWithResult: (salio, _) {
-        if (!salio) context.go(Rutas.cliente);
+        if (salio) return;
+        if (context.canPop()) {
+          context.pop();
+        } else {
+          context.go(Rutas.cliente);
+        }
       },
       child: Scaffold(
         body: hijo,

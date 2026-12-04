@@ -1,0 +1,46 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:vetcat_core/vetcat_core.dart';
+
+import '../sesion/controlador_de_clinica.dart';
+
+/// Llamadas del portal del cliente (contrato `docs/api/v1/openapi.yaml`).
+class RepositorioDelPortal {
+  RepositorioDelPortal(this._api);
+
+  final ApiCliente _api;
+
+  /// Mascotas activas vinculadas a la cuenta (POR-001). Lista vacía si la
+  /// cuenta aún no está vinculada.
+  Future<List<MascotaPortalResponse>> mascotas() => _api.obtener(
+    '/portal/mascotas',
+    convertir: (datos) => [
+      for (final e in datos! as List<Object?>)
+        MascotaPortalResponse.fromJson(e! as Map<String, Object?>),
+    ],
+  );
+
+  /// Una mascota propia; la propiedad se comprueba en el backend en cada
+  /// petición y una ajena responde 404.
+  Future<MascotaPortalResponse> mascota(int id) => _api.obtener(
+    '/portal/mascotas/$id',
+    convertir: (datos) =>
+        MascotaPortalResponse.fromJson(datos! as Map<String, Object?>),
+  );
+}
+
+final repositorioDelPortalProvider = Provider<RepositorioDelPortal>(
+  (ref) => RepositorioDelPortal(ref.watch(apiProvider)),
+);
+
+/// Otra clínica o cuenta no hereda la lista (IDA-003).
+final misMascotasProvider =
+    FutureProvider.autoDispose<List<MascotaPortalResponse>>((ref) {
+      ref.watch(clinicaIdProvider);
+      return ref.watch(repositorioDelPortalProvider).mascotas();
+    });
+
+final miMascotaProvider = FutureProvider.autoDispose
+    .family<MascotaPortalResponse, int>((ref, id) {
+      ref.watch(clinicaIdProvider);
+      return ref.watch(repositorioDelPortalProvider).mascota(id);
+    });
