@@ -4,8 +4,11 @@ import com.vetcat.inventario.dto.InventarioDtos.MovimientoResponse;
 import com.vetcat.inventario.dto.InventarioDtos.ProductoResponse;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
+import java.sql.Timestamp;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -145,9 +148,22 @@ public class InventarioRepository {
                     ((Number) fila[4]).intValue(),
                     ((Number) fila[5]).intValue(),
                     (UUID) fila[6],
-                    (OffsetDateTime) fila[7],
+                    ocurridoEn(fila[7]),
                     (String) fila[8]))
         .toList();
+  }
+
+  private static OffsetDateTime ocurridoEn(Object valor) {
+    if (valor instanceof OffsetDateTime fecha) {
+      return fecha;
+    }
+    if (valor instanceof Timestamp fecha) {
+      return fecha.toInstant().atOffset(ZoneOffset.UTC);
+    }
+    if (valor instanceof Instant fecha) {
+      return fecha.atOffset(ZoneOffset.UTC);
+    }
+    throw new IllegalStateException("Tipo inesperado para ocurrido_en: " + valor.getClass());
   }
 
   public int existenciaVigente(long conceptoId) {
