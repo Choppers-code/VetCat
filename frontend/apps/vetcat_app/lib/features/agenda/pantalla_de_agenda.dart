@@ -166,6 +166,7 @@ class _PantallaDeAgendaState extends ConsumerState<PantallaDeAgenda> {
               ),
               Wrap(
                 spacing: VetcatEspaciado.s,
+                runSpacing: VetcatEspaciado.s,
                 children: [
                   FilledButton.icon(
                     onPressed: () => context.push(Rutas.nuevaCita),
