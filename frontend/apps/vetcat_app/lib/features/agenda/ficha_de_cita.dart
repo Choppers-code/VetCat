@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:vetcat_core/vetcat_core.dart';
 import 'package:vetcat_ui/vetcat_ui.dart';
 
+import 'acciones_de_cita.dart';
 import 'estilo_de_cita.dart';
 
 String _dosCifras(int n) => n.toString().padLeft(2, '0');
@@ -11,9 +12,8 @@ String _hora(DateTime d) => '${_dosCifras(d.hour)}:${_dosCifras(d.minute)}';
 String _fecha(DateTime d) =>
     '${_dosCifras(d.day)}/${_dosCifras(d.month)}/${d.year}';
 
-/// Ficha de una cita. Solo lectura: confirmar, atender o marcar inasistencia
-/// son del veterinario asignado y la sesión aún no dice qué veterinario es el
-/// usuario, así que esas acciones llegan con la pantalla que lo sepa.
+/// Ficha de una cita. El veterinario de la cita puede confirmarla o marcar la
+/// inasistencia; marcarla atendida llega con la consulta cerrada.
 Future<void> abrirFichaDeCita(BuildContext context, CitaResponse cita) =>
     showModalBottomSheet<void>(
       context: context,
@@ -60,6 +60,10 @@ class FichaDeCita extends StatelessWidget {
               Text('Motivo: ${cita.motivo}'),
             if (cita.estado == EstadoDeCita.cancelada)
               const Text('Esta cita se canceló y su franja quedó libre.'),
+            AccionesDeCita(
+              cita: cita,
+              alTerminar: () => Navigator.of(context).pop(),
+            ),
           ],
         ),
       ),

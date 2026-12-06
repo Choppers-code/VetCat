@@ -1,0 +1,293 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:vetcat_app/features/agenda/bandeja_de_solicitudes.dart';
+import 'package:vetcat_app/features/agenda/ficha_de_cita.dart';
+import 'package:vetcat_app/features/agenda/repositorio_de_agenda.dart';
+import 'package:vetcat_app/features/agenda/repositorio_de_solicitudes.dart';
+import 'package:vetcat_app/features/expediente/repositorio_de_expediente.dart';
+import 'package:vetcat_app/features/sesion/controlador_de_clinica.dart';
+import 'package:vetcat_app/sesion/tokens_de_identidad.dart';
+import 'package:vetcat_core/vetcat_core.dart';
+import 'package:vetcat_ui/vetcat_ui.dart';
+
+import 'agenda_test.dart' show AgendaFalsa, cita;
+import 'apoyo.dart';
+
+/// Cambios de estado en memoria: confirmar quita la cita de las pendientes,
+/// como haría el backend.
+class SolicitudesFalsas implements RepositorioDeSolicitudes {
+  SolicitudesFalsas(this.agenda);
+
+  final AgendaFalsa agenda;
+  Object? error;
+  final confirmadas = <int>[];
+  final sinAsistir = <int>[];
+
+  @override
+  Future<CitaResponse> confirmar(int id) async {
+    if (error != null) throw error!;
+    confirmadas.add(id);
+    final original = agenda.citas.firstWhere((c) => c.id == id);
+    agenda.citas = [
+      for (final c in agenda.citas)
+        if (c.id == id) c.copyWith(estado: EstadoDeCita.confirmada) else c,
+    ];
+    return original.copyWith(estado: EstadoDeCita.confirmada);
+  }
+
+  @override
+  Future<CitaResponse> marcarNoAsistio(int id) async {
+    if (error != null) throw error!;
+    sinAsistir.add(id);
+    return agenda.citas.firstWhere((c) => c.id == id);
+  }
+}
+
+String _jwtCon(Map<String, Object?> carga) {
+  String parte(Object? o) => base64Url.encode(utf8.encode(jsonEncode(o)));
+  return '${parte({'alg': 'none'})}.${parte(carga)}.firma';
+}
+
+void main() {
+  // Jueves 3 de diciembre de 2026.
+  final hoy = DateTime(2026, 12, 3, 9);
+  late AgendaFalsa agenda;
+  late SolicitudesFalsas solicitudes;
+
+  setUp(() {
+    agenda = AgendaFalsa();
+    solicitudes = SolicitudesFalsas(agenda);
+  });
+
+  Future<void> abrir(
+    WidgetTester tester, {
+    Widget home = const BandejaDeSolicitudes(),
+    List<String> roles = const ['veterinario'],
+  }) async {
+    tester.view.physicalSize = const Size(800, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          repositorioDeAgendaProvider.overrideWithValue(agenda),
+          repositorioDeSolicitudesProvider.overrideWithValue(solicitudes),
+          ahoraProvider.overrideWithValue(hoy),
+          clinicaIdProvider.overrideWithValue(1),
+          sujetoProvider.overrideWithValue('yo'),
+          rolesProvider.overrideWithValue(roles),
+        ],
+        child: MaterialApp(theme: VetcatTema.claro, home: home),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  test('el sujeto sale del token de acceso, y un token ilegible no rompe', () {
+    TokensDeIdentidad con(String acceso) => TokensDeIdentidad(
+      acceso: acceso,
+      refresco: null,
+      idToken: null,
+      vence: DateTime(2030),
+    );
+    expect(con(_jwtCon({'sub': 'abc-123'})).sujeto, 'abc-123');
+    expect(con(_jwtCon({'otro': 1})).sujeto, isNull);
+    expect(con('acceso').sujeto, isNull);
+    expect(con('a.%%%.c').sujeto, isNull);
+  });
+
+  testWidgets('lista solo las pendientes, la más próxima primero', (
+    tester,
+  ) async {
+    agenda.citas = [
+      cita(
+        2,
+        DateTime(2026, 12, 8, 10),
+        estado: EstadoDeCita.pendiente,
+        mascotaNombre: 'Rocky',
+      ),
+      cita(
+        1,
+        DateTime(2026, 12, 4, 9),
+        estado: EstadoDeCita.pendiente,
+        mascotaNombre: 'Luna',
+      ),
+      cita(
+        3,
+        DateTime(2026, 12, 5, 9),
+        estado: EstadoDeCita.confirmada,
+        mascotaNombre: 'Toby',
+      ),
+    ];
+    await abrir(tester);
+
+    expect(find.text('Luna'), findsOneWidget);
+    expect(find.text('Rocky'), findsOneWidget);
+    expect(find.text('Toby'), findsNothing);
+    expect(
+      tester.getTopLeft(find.text('Luna')).dy,
+      lessThan(tester.getTopLeft(find.text('Rocky')).dy),
+    );
+  });
+
+  testWidgets('sin pendientes lo dice', (tester) async {
+    await abrir(tester);
+
+    expect(
+      find.textContaining('No hay solicitudes por confirmar'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('solo la cita del usuario lleva el botón de confirmar', (
+    tester,
+  ) async {
+    agenda.citas = [
+      cita(
+        1,
+        DateTime(2026, 12, 4, 9),
+        estado: EstadoDeCita.pendiente,
+        veterinarioKeycloakId: 'yo',
+      ),
+      cita(
+        2,
+        DateTime(2026, 12, 4, 11),
+        estado: EstadoDeCita.pendiente,
+        veterinarioId: 5,
+        veterinarioKeycloakId: 'otro',
+      ),
+    ];
+    await abrir(tester);
+
+    expect(find.text('Confirmar'), findsOneWidget);
+    expect(find.text('Veterinario 5'), findsOneWidget);
+  });
+
+  testWidgets('un rol que no es veterinario no ve el botón', (tester) async {
+    agenda.citas = [
+      cita(
+        1,
+        DateTime(2026, 12, 4, 9),
+        estado: EstadoDeCita.pendiente,
+        veterinarioKeycloakId: 'yo',
+      ),
+    ];
+    await abrir(tester, roles: const ['recepcionista']);
+
+    expect(find.text('Confirmar'), findsNothing);
+  });
+
+  testWidgets('confirmar quita la cita de la bandeja sin recargar', (
+    tester,
+  ) async {
+    agenda.citas = [
+      cita(
+        1,
+        DateTime(2026, 12, 4, 9),
+        estado: EstadoDeCita.pendiente,
+        mascotaNombre: 'Luna',
+        veterinarioKeycloakId: 'yo',
+      ),
+    ];
+    await abrir(tester);
+
+    await tester.tap(find.text('Confirmar'));
+    await tester.pumpAndSettle();
+
+    expect(solicitudes.confirmadas, [1]);
+    expect(find.text('Luna'), findsNothing);
+    expect(
+      find.textContaining('No hay solicitudes por confirmar'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('un 409 muestra el mensaje del backend y deja la cita', (
+    tester,
+  ) async {
+    agenda.citas = [
+      cita(
+        1,
+        DateTime(2026, 12, 4, 9),
+        estado: EstadoDeCita.pendiente,
+        mascotaNombre: 'Luna',
+        veterinarioKeycloakId: 'yo',
+      ),
+    ];
+    solicitudes.error = errorDeApi(
+      409,
+      'No se puede realizar la transición desde el estado CANCELADA',
+    );
+    await abrir(tester);
+
+    await tester.tap(find.text('Confirmar'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('desde el estado CANCELADA'), findsOneWidget);
+    expect(find.text('Luna'), findsOneWidget);
+  });
+
+  testWidgets('un 403 no enseña el texto crudo del backend', (tester) async {
+    agenda.citas = [
+      cita(
+        1,
+        DateTime(2026, 12, 4, 9),
+        estado: EstadoDeCita.pendiente,
+        veterinarioKeycloakId: 'yo',
+      ),
+    ];
+    solicitudes.error = errorDeApi(403, 'La cita pertenece a otro veterinario');
+    await abrir(tester);
+
+    await tester.tap(find.text('Confirmar'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('pertenece a otro'), findsNothing);
+    expect(find.byType(SnackBar), findsOneWidget);
+  });
+
+  testWidgets(
+    'la ficha deja marcar la inasistencia de una cita que ya empezó',
+    (tester) async {
+      agenda.citas = [
+        cita(
+          7,
+          DateTime(2026, 12, 3, 8),
+          estado: EstadoDeCita.confirmada,
+          veterinarioKeycloakId: 'yo',
+        ),
+      ];
+      await abrir(
+        tester,
+        home: Scaffold(body: FichaDeCita(cita: agenda.citas[0])),
+      );
+
+      await tester.tap(find.text('No asistió'));
+      await tester.pumpAndSettle();
+
+      expect(solicitudes.sinAsistir, [7]);
+    },
+  );
+
+  testWidgets('la ficha no ofrece la inasistencia de una cita futura', (
+    tester,
+  ) async {
+    agenda.citas = [
+      cita(
+        7,
+        DateTime(2026, 12, 3, 15),
+        estado: EstadoDeCita.confirmada,
+        veterinarioKeycloakId: 'yo',
+      ),
+    ];
+    await abrir(
+      tester,
+      home: Scaffold(body: FichaDeCita(cita: agenda.citas[0])),
+    );
+
+    expect(find.text('No asistió'), findsNothing);
+  });
+}
