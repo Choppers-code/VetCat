@@ -85,4 +85,20 @@ void main() {
     expect(c.diagnosticos, isEmpty);
     expect(c.medicamentos, isEmpty);
   });
+
+  test('el carnet del portal lee las fechas y la marca de vencida', () {
+    final c = CarnetVacunaResponse.fromJson({
+      'vacunaId': 3,
+      'vacunaNombre': 'Rabia',
+      'fechaAplicacion': '2026-01-10',
+      'proximaDosis': '2026-12-01',
+      'vencida': true,
+    });
+
+    expect(c.vacunaId, 3);
+    expect(c.vacunaNombre, 'Rabia');
+    expect(c.fechaAplicacion, DateTime(2026, 1, 10));
+    expect(c.proximaDosis, DateTime(2026, 12, 1));
+    expect(c.vencida, isTrue);
+  });
 }

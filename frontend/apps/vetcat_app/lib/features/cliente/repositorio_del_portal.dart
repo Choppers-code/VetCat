@@ -38,6 +38,17 @@ class RepositorioDelPortal {
     ],
   );
 
+  /// Carnet de vacunación de una mascota propia (POR-003): vacuna, fecha de
+  /// aplicación y próxima dosis, sin lote ni aplicador. Una mascota ajena
+  /// responde 404.
+  Future<List<CarnetVacunaResponse>> carnet(int mascotaId) => _api.obtener(
+    '/portal/mascotas/$mascotaId/vacunas',
+    convertir: (datos) => [
+      for (final e in datos! as List<Object?>)
+        CarnetVacunaResponse.fromJson(e! as Map<String, Object?>),
+    ],
+  );
+
   /// Citas del cliente (POR-002). Con [proximas], solo las pendientes o
   /// confirmadas que empiezan desde ahora; si no, todas, de la más reciente a
   /// la más antigua.
@@ -94,4 +105,12 @@ final consultasDeMiMascotaProvider = FutureProvider.autoDispose
     .family<List<ConsultaPortalResponse>, int>((ref, mascotaId) {
       ref.watch(clinicaIdProvider);
       return ref.watch(repositorioDelPortalProvider).consultas(mascotaId);
+    });
+
+/// El carnet tampoco se guarda: se pide al abrir la ficha y otra clínica no
+/// hereda lo anterior (IDA-003).
+final carnetDeMiMascotaProvider = FutureProvider.autoDispose
+    .family<List<CarnetVacunaResponse>, int>((ref, mascotaId) {
+      ref.watch(clinicaIdProvider);
+      return ref.watch(repositorioDelPortalProvider).carnet(mascotaId);
     });
