@@ -6,13 +6,17 @@ import 'package:vetcat_app/features/expediente/repositorio_de_expediente.dart';
 import 'package:vetcat_app/features/mascotas/ficha_de_mascota.dart';
 import 'package:vetcat_app/features/mascotas/repositorio_de_mascotas.dart';
 import 'package:vetcat_app/features/propietarios/repositorio_de_propietarios.dart';
+import 'package:vetcat_app/features/vacunas/repositorio_de_aplicaciones.dart';
+import 'package:vetcat_app/features/vacunas/repositorio_de_vacunas.dart';
 import 'package:vetcat_app/navegacion/destinos.dart';
 import 'package:vetcat_core/vetcat_core.dart';
 import 'package:vetcat_ui/vetcat_ui.dart';
 
 import 'apoyo.dart';
 import 'apoyo_expediente.dart';
+import 'cartilla_de_vacunas_test.dart' show AplicacionesFalsas, aplicada;
 import 'propietarios_test.dart' show PropietariosFalso, ana, luna;
+import 'vacunas_test.dart' show VacunasFalsas;
 
 class MascotasFalso implements RepositorioDeMascotas {
   MascotaResponse respuesta = luna.copyWith(
@@ -58,6 +62,21 @@ void main() {
       repositorioDeMascotasProvider.overrideWithValue(mascotas),
       repositorioDePropietariosProvider.overrideWithValue(propietarios),
       repositorioDeExpedienteProvider.overrideWithValue(ExpedienteFalso()),
+      repositorioDeAplicacionesProvider.overrideWithValue(
+        AplicacionesFalsas({1: 365})
+          ..lista = [aplicada(1, 1, DateTime(2026, 6, 1))],
+      ),
+      repositorioDeVacunasProvider.overrideWithValue(
+        VacunasFalsas()
+          ..lista = const [
+            VacunaDelCatalogo(
+              id: 1,
+              nombre: 'Triple felina',
+              especie: Especie.gato,
+              intervaloDias: 365,
+            ),
+          ],
+      ),
     ]);
   });
 
@@ -126,6 +145,19 @@ void main() {
       );
     }
     expect(mascotas.consultas, [9]);
+  });
+
+  testWidgets('la pestaña Vacunas tiene la cartilla y el botón de aplicar', (
+    tester,
+  ) async {
+    await abrirMascota(tester);
+
+    await tester.tap(find.widgetWithText(Tab, 'Vacunas'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Triple felina'), findsOneWidget);
+    expect(find.text('Aplicada el 01/06/2026'), findsOneWidget);
+    expect(find.text('Aplicar vacuna'), findsOneWidget);
   });
 
   testWidgets('recepción no ve pestañas ni historial', (tester) async {

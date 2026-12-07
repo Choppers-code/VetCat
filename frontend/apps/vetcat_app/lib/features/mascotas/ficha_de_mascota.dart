@@ -8,6 +8,7 @@ import '../expediente/historial_clinico.dart';
 import '../expediente/repositorio_de_expediente.dart';
 import '../propietarios/estado_de_propietarios.dart';
 import '../propietarios/pantallas_de_propietarios.dart';
+import '../vacunas/cartilla_de_vacunas.dart';
 import 'repositorio_de_mascotas.dart';
 
 /// Lo que dice el backend cuando rechaza los datos; para el resto, el texto
@@ -37,8 +38,9 @@ String? edadDe(DateTime nacimiento, DateTime hoy) {
 }
 
 /// Ficha de una mascota (PRO-005): cabecera con su retrato y lo esencial a la
-/// vista; debajo, su historial clínico para quien puede leerlo (EXP-007) y sus
-/// datos generales. Recepción solo ve los datos.
+/// vista; debajo, su historial clínico (EXP-007) y su cartilla de vacunas
+/// (VAC-005) para quien puede leerlos, y sus datos generales. Recepción solo
+/// ve los datos.
 class FichaDeMascota extends ConsumerWidget {
   const FichaDeMascota({required this.id, super.key});
 
@@ -98,13 +100,14 @@ class _Ficha extends ConsumerWidget {
       );
     }
     return DefaultTabController(
-      length: 2,
+      length: 3,
       child: Column(
         children: [
           _Cabecera(mascota),
           const TabBar(
             tabs: [
               Tab(text: 'Historial'),
+              Tab(text: 'Vacunas'),
               Tab(text: 'Datos'),
             ],
           ),
@@ -115,6 +118,7 @@ class _Ficha extends ConsumerWidget {
                   padding: const EdgeInsets.all(VetcatEspaciado.m),
                   children: [HistorialClinico(mascotaId: mascota.id)],
                 ),
+                CartillaDeVacunas(mascota: mascota),
                 datos,
               ],
             ),
