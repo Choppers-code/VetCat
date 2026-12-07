@@ -1,7 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:vetcat_core/vetcat_core.dart';
+import 'package:vetcat_ui/vetcat_ui.dart';
 
 import '../../navegacion/destinos.dart';
+import '../sesion/controlador_de_clinica.dart';
+import 'repositorio_del_portal.dart';
+import 'textos_del_portal.dart';
 
 /// Una sección de la barra inferior de la vista de cliente.
 class _Seccion {
@@ -66,29 +72,247 @@ class MarcoDeCliente extends StatelessWidget {
   }
 }
 
-/// Relleno hasta que exista el portal del cliente.
-class InicioDeCliente extends StatelessWidget {
+/// Cuántos elementos caben en cada resumen del inicio.
+const _maximoResumen = 3;
+
+/// Inicio del cliente (POR-001, POR-002): bienvenida, accesos y un resumen de
+/// sus próximas citas y mascotas. Nunca muestra datos clínicos ni de ejemplo.
+class InicioDeCliente extends ConsumerWidget {
   const InicioDeCliente({super.key});
 
   @override
-  Widget build(BuildContext context) =>
-      const Center(child: Text('Vista de cliente'));
+  Widget build(BuildContext context, WidgetRef ref) {
+    final clinica = ref.watch(
+      clinicaProvider.select((e) => e is EnClinica ? e.sesion.nombre : null),
+    );
+    final citas = ref.watch(misCitasProvider(true));
+    final mascotas = ref.watch(misMascotasProvider);
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(VetcatEspaciado.m),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _Bienvenida(clinica: clinica),
+          const SizedBox(height: VetcatEspaciado.l),
+          Row(
+            children: [
+              Expanded(
+                child: _Acceso(
+                  icono: Icons.pets,
+                  titulo: 'Ver mascotas',
+                  alTocar: () => context.go(Rutas.clienteMascotas),
+                ),
+              ),
+              const SizedBox(width: VetcatEspaciado.m),
+              Expanded(
+                child: _Acceso(
+                  icono: Icons.event,
+                  titulo: 'Ver citas',
+                  alTocar: () => context.go(Rutas.clienteCitas),
+                ),
+              ),
+            ],
+          ),
+          _TituloDeSeccion(
+            titulo: 'Próximas citas',
+            alVerTodas: () => context.go(Rutas.clienteCitas),
+          ),
+          citas.when(
+            loading: () => const _Cargando(),
+            error: (e, _) => VetcatMensaje(
+              textoDelPortal(e),
+              alReintentar: () => ref.invalidate(misCitasProvider(true)),
+            ),
+            data: (lista) => lista.isEmpty
+                ? const VetcatMensaje('No tienes citas próximas.')
+                : _ResumenDeCitas(lista),
+          ),
+          _TituloDeSeccion(
+            titulo: 'Mis mascotas',
+            alVerTodas: () => context.go(Rutas.clienteMascotas),
+          ),
+          mascotas.when(
+            loading: () => const _Cargando(),
+            error: (e, _) => VetcatMensaje(
+              textoDelPortal(e),
+              alReintentar: () => ref.invalidate(misMascotasProvider),
+            ),
+            data: (lista) => lista.isEmpty
+                ? const VetcatMensaje(
+                    'Aún no tienes mascotas vinculadas. '
+                    'Pídele a tu clínica un código de vinculación.',
+                  )
+                : _ResumenDeMascotas(lista),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
-/// Sección que aún no tiene backend: nunca muestra datos inventados.
-class SeccionProximamente extends StatelessWidget {
-  const SeccionProximamente({required this.titulo, super.key});
+/// Marca, ilustraciones y saludo. El nombre de la clínica viene de la sesión
+/// abierta; no hay nombres de persona en el token.
+class _Bienvenida extends StatelessWidget {
+  const _Bienvenida({this.clinica});
 
-  final String titulo;
+  final String? clinica;
 
   @override
-  Widget build(BuildContext context) => Center(
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
+  Widget build(BuildContext context) {
+    final textos = Theme.of(context).textTheme;
+    return Column(
       children: [
-        Text(titulo, style: Theme.of(context).textTheme.titleLarge),
-        const SizedBox(height: 8),
-        const Text('Próximamente'),
+        const FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              VetcatPerro(tamano: 64),
+              SizedBox(width: VetcatEspaciado.s),
+              VetcatMarca(),
+              SizedBox(width: VetcatEspaciado.s),
+              VetcatGato(tamano: 56),
+            ],
+          ),
+        ),
+        const SizedBox(height: VetcatEspaciado.m),
+        Text(
+          'Hola, te damos la bienvenida',
+          style: textos.titleMedium,
+          textAlign: TextAlign.center,
+        ),
+        if (clinica != null) ...[
+          const SizedBox(height: VetcatEspaciado.xs),
+          Text(
+            clinica!,
+            style: textos.bodyMedium?.copyWith(
+              color: VetcatColores.textoSecundario,
+            ),
+            textAlign: TextAlign.center,
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// Tarjeta grande que lleva a una sección.
+class _Acceso extends StatelessWidget {
+  const _Acceso({
+    required this.icono,
+    required this.titulo,
+    required this.alTocar,
+  });
+
+  final IconData icono;
+  final String titulo;
+  final VoidCallback alTocar;
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: alTocar,
+        child: Padding(
+          padding: const EdgeInsets.all(VetcatEspaciado.m),
+          child: Column(
+            children: [
+              Icon(
+                icono,
+                size: VetcatEspaciado.xl,
+                color: tema.colorScheme.primary,
+              ),
+              const SizedBox(height: VetcatEspaciado.s),
+              Text(titulo, style: tema.textTheme.labelLarge),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TituloDeSeccion extends StatelessWidget {
+  const _TituloDeSeccion({required this.titulo, this.alVerTodas});
+
+  final String titulo;
+  final VoidCallback? alVerTodas;
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(
+        top: VetcatEspaciado.l,
+        bottom: VetcatEspaciado.s,
+      ),
+      child: Row(
+        children: [
+          Expanded(child: Text(titulo, style: tema.textTheme.titleMedium)),
+          if (alVerTodas != null)
+            TextButton(onPressed: alVerTodas, child: const Text('Ver todas')),
+        ],
+      ),
+    );
+  }
+}
+
+class _Cargando extends StatelessWidget {
+  const _Cargando();
+
+  @override
+  Widget build(BuildContext context) => const Padding(
+    padding: EdgeInsets.all(VetcatEspaciado.m),
+    child: Center(child: CircularProgressIndicator()),
+  );
+}
+
+/// Las próximas citas, sin consultorio, veterinario ni datos clínicos.
+class _ResumenDeCitas extends StatelessWidget {
+  const _ResumenDeCitas(this.citas);
+
+  final List<CitaPortalResponse> citas;
+
+  @override
+  Widget build(BuildContext context) => Card(
+    child: Column(
+      children: [
+        for (final (i, c) in citas.take(_maximoResumen).indexed) ...[
+          if (i > 0) const Divider(),
+          ListTile(
+            leading: const Icon(Icons.event),
+            title: Text(c.mascotaNombre),
+            subtitle: Text('${cuando(c.inicio)} · ${estadoDeCita(c.estado)}'),
+          ),
+        ],
+      ],
+    ),
+  );
+}
+
+/// Las mascotas vinculadas, solo con sus datos generales.
+class _ResumenDeMascotas extends StatelessWidget {
+  const _ResumenDeMascotas(this.mascotas);
+
+  final List<MascotaPortalResponse> mascotas;
+
+  @override
+  Widget build(BuildContext context) => Card(
+    child: Column(
+      children: [
+        for (final (i, m) in mascotas.take(_maximoResumen).indexed) ...[
+          if (i > 0) const Divider(),
+          ListTile(
+            leading: const Icon(Icons.pets),
+            title: Text(m.nombre),
+            subtitle: Text(m.especie.etiqueta),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => context.push(Rutas.clienteMascota(m.id)),
+          ),
+        ],
       ],
     ),
   );

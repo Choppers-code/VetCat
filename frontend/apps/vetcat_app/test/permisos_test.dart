@@ -56,7 +56,7 @@ void main() {
     await irA(tester, Rutas.cliente);
 
     expect(sinPermiso, findsOneWidget);
-    expect(find.text('Vista de cliente'), findsNothing);
+    expect(find.text('Próximas citas'), findsNothing);
   });
 
   testWidgets('«Ir al inicio» devuelve a la vista propia', (tester) async {
@@ -67,7 +67,7 @@ void main() {
     await tester.tap(find.text('Ir al inicio'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Vista de cliente'), findsOneWidget);
+    expect(find.text('Próximas citas'), findsOneWidget);
     expect(sinPermiso, findsNothing);
   });
 
@@ -131,6 +131,6 @@ void main() {
     await atras(tester);
     await tester.tap(find.text('Ir al inicio'));
     await tester.pumpAndSettle();
-    expect(find.text('Vista de cliente'), findsOneWidget);
+    expect(find.text('Próximas citas'), findsOneWidget);
   });
 }

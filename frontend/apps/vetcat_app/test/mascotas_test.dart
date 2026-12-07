@@ -147,7 +147,7 @@ void main() {
       ..alAbrir[1] = sesionDe(1, roles: const ['cliente']);
     await e.entrar(tester);
 
-    GoRouter.of(tester.element(find.text('Vista de cliente')))
+    GoRouter.of(tester.element(find.text('Próximas citas')))
         .go(Rutas.mascota(9));
     await tester.pumpAndSettle();
 

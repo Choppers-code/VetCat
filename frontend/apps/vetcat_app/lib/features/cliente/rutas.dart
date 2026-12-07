@@ -4,6 +4,7 @@ import '../../navegacion/destinos.dart';
 import 'inicio.dart';
 import 'mis_citas.dart';
 import 'mis_mascotas.dart';
+import 'perfil.dart';
 
 /// Árbol de la vista de cliente.
 final rutasDeCliente = ShellRoute(
@@ -32,7 +33,7 @@ final rutasDeCliente = ShellRoute(
     ),
     GoRoute(
       path: Rutas.clientePerfil,
-      builder: (context, state) => const SeccionProximamente(titulo: 'Perfil'),
+      builder: (context, state) => const PerfilDeCliente(),
     ),
   ],
 );

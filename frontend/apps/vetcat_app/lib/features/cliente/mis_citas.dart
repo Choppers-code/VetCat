@@ -3,44 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:vetcat_core/vetcat_core.dart';
 import 'package:vetcat_ui/vetcat_ui.dart';
 
-import '../propietarios/pantallas_de_propietarios.dart';
 import 'repositorio_del_portal.dart';
-
-/// En 422 el mensaje del sobre es del dominio (por ejemplo, el plan sin
-/// portal) y se muestra; el resto lleva el texto fijo de su tipo.
-String _texto(Object error) => switch (error) {
-  ErrorDeApi(tipo: TipoDeError.entradaInvalida, :final mensaje) => mensaje,
-  _ => textoDeError(error),
-};
-
-const _dias = ['lun', 'mar', 'mié', 'jue', 'vie', 'sáb', 'dom'];
-const _meses = [
-  'ene',
-  'feb',
-  'mar',
-  'abr',
-  'may',
-  'jun',
-  'jul',
-  'ago',
-  'sep',
-  'oct',
-  'nov',
-  'dic',
-];
-
-String _cuando(DateTime d) =>
-    '${_dias[d.weekday - 1]} ${d.day} ${_meses[d.month - 1]} · '
-    '${d.hour.toString().padLeft(2, '0')}:'
-    '${d.minute.toString().padLeft(2, '0')}';
-
-String _estado(EstadoDeCita e) => switch (e) {
-  EstadoDeCita.pendiente => 'Pendiente de confirmar',
-  EstadoDeCita.confirmada => 'Confirmada',
-  EstadoDeCita.atendida => 'Atendida',
-  EstadoDeCita.noAsistio => 'No asististe',
-  EstadoDeCita.cancelada => 'Cancelada',
-};
+import 'textos_del_portal.dart';
 
 Color _colorDelEstado(EstadoDeCita e) => switch (e) {
   EstadoDeCita.pendiente => VetcatColores.aviso,
@@ -82,7 +46,7 @@ class _Estado extends ConsumerState<PantallaMisCitas> {
         ),
       );
     } on Object catch (e) {
-      mensajes.showSnackBar(SnackBar(content: Text(_texto(e))));
+      mensajes.showSnackBar(SnackBar(content: Text(textoDelPortal(e))));
     }
   }
 
@@ -106,7 +70,7 @@ class _Estado extends ConsumerState<PantallaMisCitas> {
           child: citas.when(
             loading: () => const Center(child: CircularProgressIndicator()),
             error: (e, _) => VetcatMensaje(
-              _texto(e),
+              textoDelPortal(e),
               alReintentar: () => ref.invalidate(misCitasProvider(_proximas)),
             ),
             data: (lista) => lista.isEmpty
@@ -151,7 +115,7 @@ class _Tarjeta extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              _cuando(cita.inicio),
+              cuando(cita.inicio),
               style: textos.titleMedium?.copyWith(
                 decoration: cancelada ? TextDecoration.lineThrough : null,
               ),
@@ -163,7 +127,7 @@ class _Tarjeta extends StatelessWidget {
             const SizedBox(height: VetcatEspaciado.xs),
             // El estado va siempre con texto: el color solo refuerza.
             Text(
-              _estado(cita.estado),
+              estadoDeCita(cita.estado),
               style: textos.labelLarge?.copyWith(
                 color: _colorDelEstado(cita.estado),
               ),
