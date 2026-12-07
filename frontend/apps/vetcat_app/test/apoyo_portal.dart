@@ -23,6 +23,16 @@ class PortalFalso implements RepositorioDelPortal {
   final pedidas = <bool>[];
   final cancelaciones = <(int, String)>[];
   Object? errorAlCancelar;
+  List<ConsultaPortalResponse> consultasDe = [];
+  Object? errorDeConsultas;
+  final consultasPedidas = <int>[];
+
+  @override
+  Future<List<ConsultaPortalResponse>> consultas(int mascotaId) async {
+    consultasPedidas.add(mascotaId);
+    if (errorDeConsultas != null) throw errorDeConsultas!;
+    return consultasDe;
+  }
 
   @override
   Future<List<MascotaPortalResponse>> mascotas() async {

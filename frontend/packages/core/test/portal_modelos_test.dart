@@ -49,4 +49,40 @@ void main() {
     expect(s.citaId, 7);
     expect(s.estado, EstadoDeSolicitud.pendiente);
   });
+
+  test('la consulta del portal conserva la hora de pared de la clínica', () {
+    final c = ConsultaPortalResponse.fromJson({
+      'id': 3,
+      'fecha': '2026-12-04T23:30:00-06:00',
+      'motivo': 'Vómito',
+      'diagnosticos': ['Gastritis'],
+      'tratamientos': ['Dieta blanda'],
+      'medicamentos': [
+        {
+          'nombre': 'Omeprazol',
+          'dosis': '5 mg',
+          'frecuencia': 'cada 24 h',
+          'duracion': '5 días',
+          'indicaciones': null,
+        },
+      ],
+    });
+
+    // Ni UTC ni la zona del dispositivo: el 4 a las 23:30, como en la clínica.
+    expect(c.fecha, DateTime(2026, 12, 4, 23, 30));
+    expect(c.diagnosticos, ['Gastritis']);
+    expect(c.medicamentos.single.nombre, 'Omeprazol');
+  });
+
+  test('la consulta del portal sin listas ni motivo no falla', () {
+    final c = ConsultaPortalResponse.fromJson({
+      'id': 4,
+      'fecha': '2026-12-01T09:00:00Z',
+    });
+
+    expect(c.fecha, DateTime(2026, 12, 1, 9));
+    expect(c.motivo, isNull);
+    expect(c.diagnosticos, isEmpty);
+    expect(c.medicamentos, isEmpty);
+  });
 }

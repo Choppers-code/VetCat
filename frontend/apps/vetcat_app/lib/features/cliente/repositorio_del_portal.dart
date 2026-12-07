@@ -27,6 +27,17 @@ class RepositorioDelPortal {
         MascotaPortalResponse.fromJson(datos! as Map<String, Object?>),
   );
 
+  /// Consultas cerradas de una mascota propia, de la más reciente a la más
+  /// antigua (POR-004). Cada lectura queda auditada en el backend; una mascota
+  /// ajena responde 404.
+  Future<List<ConsultaPortalResponse>> consultas(int mascotaId) => _api.obtener(
+    '/portal/mascotas/$mascotaId/consultas',
+    convertir: (datos) => [
+      for (final e in datos! as List<Object?>)
+        ConsultaPortalResponse.fromJson(e! as Map<String, Object?>),
+    ],
+  );
+
   /// Citas del cliente (POR-002). Con [proximas], solo las pendientes o
   /// confirmadas que empiezan desde ahora; si no, todas, de la más reciente a
   /// la más antigua.
@@ -75,4 +86,12 @@ final misCitasProvider = FutureProvider.autoDispose
     .family<List<CitaPortalResponse>, bool>((ref, proximas) {
       ref.watch(clinicaIdProvider);
       return ref.watch(repositorioDelPortalProvider).citas(proximas: proximas);
+    });
+
+/// Nada clínico se guarda en el dispositivo: se pide cada vez y otra clínica o
+/// cuenta no hereda la lista (IDA-003).
+final consultasDeMiMascotaProvider = FutureProvider.autoDispose
+    .family<List<ConsultaPortalResponse>, int>((ref, mascotaId) {
+      ref.watch(clinicaIdProvider);
+      return ref.watch(repositorioDelPortalProvider).consultas(mascotaId);
     });

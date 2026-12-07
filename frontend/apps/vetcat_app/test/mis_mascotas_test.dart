@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:vetcat_app/features/cliente/repositorio_del_portal.dart';
 import 'package:vetcat_app/navegacion/destinos.dart';
+import 'package:vetcat_core/vetcat_core.dart';
 
 import 'apoyo.dart';
 import 'apoyo_portal.dart';
@@ -104,6 +105,92 @@ void main() {
 
       expect(find.text('Raza: Siamés'), findsNothing);
       expect(find.text('Reintentar'), findsOneWidget);
+    });
+  });
+
+  group('consultas de mi mascota (POR-004)', () {
+    Future<void> abrirLuna(WidgetTester tester) async {
+      tester.view.physicalSize = const Size(800, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await irAMascotas(tester);
+      await tester.tap(find.text('Luna'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('muestra fecha y motivo, y al abrirla el resto y la receta', (
+      tester,
+    ) async {
+      portal.consultasDe = [
+        ConsultaPortalResponse(
+          id: 3,
+          fecha: DateTime(2026, 12, 4, 23, 30),
+          motivo: 'Vómito',
+          diagnosticos: const ['Gastritis'],
+          tratamientos: const ['Dieta blanda'],
+          medicamentos: const [
+            MedicamentoResponse(
+              nombre: 'Omeprazol',
+              dosis: '5 mg',
+              frecuencia: 'cada 24 h',
+              duracion: '5 días',
+              indicaciones: 'En ayunas',
+            ),
+          ],
+        ),
+      ];
+      await abrirLuna(tester);
+
+      expect(portal.consultasPedidas, [9]);
+      expect(find.text('04/12/2026'), findsOneWidget);
+      expect(find.text('Vómito'), findsOneWidget);
+      expect(find.text('Gastritis'), findsNothing);
+
+      await tester.tap(find.text('04/12/2026'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Gastritis'), findsOneWidget);
+      expect(find.text('Dieta blanda'), findsOneWidget);
+      expect(find.text('Receta'), findsOneWidget);
+      expect(find.text('Omeprazol: 5 mg, cada 24 h, 5 días'), findsOneWidget);
+      expect(find.text('  En ayunas'), findsOneWidget);
+    });
+
+    testWidgets('sin medicamentos no muestra el apartado de receta', (
+      tester,
+    ) async {
+      portal.consultasDe = [
+        ConsultaPortalResponse(
+          id: 4,
+          fecha: DateTime(2026, 12, 1, 9),
+          diagnosticos: const ['Sano'],
+        ),
+      ];
+      await abrirLuna(tester);
+      await tester.tap(find.text('01/12/2026'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Sin motivo anotado'), findsOneWidget);
+      expect(find.text('Sano'), findsOneWidget);
+      expect(find.text('Receta'), findsNothing);
+    });
+
+    testWidgets('sin consultas cerradas lo dice', (tester) async {
+      await abrirLuna(tester);
+
+      expect(find.text('Todavía no hay consultas cerradas.'), findsOneWidget);
+    });
+
+    testWidgets('un error no tumba la ficha y deja reintentar', (tester) async {
+      portal.errorDeConsultas = errorDeApi(500, 'NullPointerException en x');
+      await abrirLuna(tester);
+
+      expect(find.text('Raza: Siamés'), findsOneWidget);
+      expect(find.textContaining('NullPointer'), findsNothing);
+      portal.errorDeConsultas = null;
+      await tester.tap(find.text('Reintentar'));
+      await tester.pumpAndSettle();
+      expect(find.text('Todavía no hay consultas cerradas.'), findsOneWidget);
     });
   });
 }
