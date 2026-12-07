@@ -27,8 +27,8 @@
     Puerto de la API. Por defecto 8090.
 
 .PARAMETER IgnorarMigraciones
-    Arranca aunque falten migraciones (o no se pueda revisar la base). Útil si
-    a propósito se prueba contra una base vieja.
+    Arranca aunque falten migraciones. Útil si a propósito se prueba contra una
+    base vieja. No salta el caso de la base apagada: sin ella la API no arranca.
 
 .EXAMPLE
     .\scripts\arrancar-api.ps1
@@ -169,14 +169,11 @@ WHERE success AND version IS NOT NULL;
         }
     }
 } catch {
-    $detalle = $_.Exception.Message
-    if ($IgnorarMigraciones) {
-        Write-Aviso "No pude revisar la base ($detalle). Sigo por -IgnorarMigraciones."
-    } else {
-        Stop-Script ("No pude revisar la base: $detalle`n" +
-            "¿Está arriba el stack? docker compose -f infrastructure\docker\compose.yaml --env-file infrastructure\docker\.env up -d`n" +
-            "Para arrancar sin revisar: .\scripts\arrancar-api.ps1 -IgnorarMigraciones")
-    }
+    # Sin base la API tampoco arrancaría: -IgnorarMigraciones no salta este caso,
+    # solo el de la base atrasada.
+    Stop-Script ("No pude conectarme a la base: $($_.Exception.Message)`n" +
+        "Levanta el stack y vuelve a correr este script:`n" +
+        "   docker compose -f infrastructure\docker\compose.yaml --env-file infrastructure\docker\.env up -d")
 }
 
 if ($faltan.Count) {
