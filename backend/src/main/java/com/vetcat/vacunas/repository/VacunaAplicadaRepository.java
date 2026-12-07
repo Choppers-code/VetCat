@@ -45,4 +45,36 @@ public interface VacunaAplicadaRepository extends JpaRepository<VacunaAplicada, 
 
     Long getDosis();
   }
+
+  /**
+   * Carnet de la mascota desde la foto vigente de cada cabecera, con el nombre del catálogo y sin
+   * mirar versiones: una aplicación corregida aparece una vez y con su fecha vigente (VAC-005).
+   * Agrupado por vacuna, cada grupo de la aplicación más reciente a la más antigua y los grupos del
+   * más reciente al más antiguo.
+   */
+  @Query(
+      value =
+          """
+          SELECT a.vacuna_id AS vacunaId, v.nombre AS vacunaNombre,
+                 a.fecha_aplicacion AS fechaAplicacion, a.proxima_dosis AS proximaDosis
+          FROM vacuna_aplicada a
+          JOIN vacuna_catalogo v ON v.id = a.vacuna_id
+          WHERE a.mascota_id = :mascotaId
+          ORDER BY max(a.fecha_aplicacion) OVER (PARTITION BY a.vacuna_id) DESC,
+                   a.vacuna_id, a.fecha_aplicacion DESC, a.id DESC
+          """,
+      nativeQuery = true)
+  List<FilaDelCarnet> carnetDe(@Param("mascotaId") long mascotaId);
+
+  /** Fila del carnet: cabecera vigente con el nombre de su vacuna. */
+  interface FilaDelCarnet {
+
+    Long getVacunaId();
+
+    String getVacunaNombre();
+
+    LocalDate getFechaAplicacion();
+
+    LocalDate getProximaDosis();
+  }
 }

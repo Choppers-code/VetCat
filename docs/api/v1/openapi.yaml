@@ -2650,6 +2650,44 @@ paths:
         '422':
           $ref: '#/components/responses/EntradaInvalida'
 
+  /portal/mascotas/{id}/vacunas:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      summary: Carnet de vacunación de una mascota propia (POR-003).
+      description: >-
+        Solo cliente con portal_cliente. Aplicaciones de la mascota con vacuna,
+        fecha y próxima dosis, sin lote ni aplicador. El carnet se agrupa por
+        vacuna: los grupos van del más reciente al más antiguo y, dentro de
+        cada uno, la aplicación más reciente primero. vencida es true cuando
+        proximaDosis es anterior a hoy en la zona de la clínica. Cada lectura se
+        audita. Una mascota ajena, de otra clínica o inexistente responde 404;
+        una mascota dada de baja conserva su carnet si el propietario está
+        activo.
+      operationId: consultarCarnetDelCliente
+      responses:
+        '200':
+          description: Carnet.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Respuesta'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/CarnetVacunaResponse'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+        '404':
+          $ref: '#/components/responses/NoEncontrado'
+        '422':
+          $ref: '#/components/responses/EntradaInvalida'
+
 components:
   securitySchemes:
     bearerAuth:
@@ -4058,6 +4096,18 @@ components:
         dosis:
           type: integer
           format: int64
+
+    CarnetVacunaResponse:
+      type: object
+      required: [vacunaId, vacunaNombre, fechaAplicacion, proximaDosis, vencida]
+      properties:
+        vacunaId: {type: integer, format: int64}
+        vacunaNombre: {type: string}
+        fechaAplicacion: {type: string, format: date}
+        proximaDosis: {type: string, format: date}
+        vencida:
+          type: boolean
+          description: proximaDosis anterior a hoy en la zona de la clínica.
 
   responses:
     TurnoFicha:

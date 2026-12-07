@@ -61,6 +61,11 @@ public class ExpedienteDelClienteFachada {
     return cerradas;
   }
 
+  /** Deja constancia de que el cliente leyó el carnet de una mascota (RNF-AUD-002). */
+  public void auditarCarnetLeido(long mascotaId, UUID actor) {
+    auditoria.registrar(actor, "CARNET_LEIDO_CLIENTE", "mascota", mascotaId);
+  }
+
   /** Mascota de una consulta cerrada; para el cliente, una abierta no existe. */
   public Optional<Long> mascotaDeConsultaCerrada(long consultaId) {
     return consultas.findById(consultaId).filter(Consulta::estaCerrada).map(Consulta::getMascotaId);

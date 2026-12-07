@@ -1,8 +1,10 @@
 package com.vetcat.portal.controller;
 
 import com.vetcat.planes.web.RequiereFuncion;
+import com.vetcat.portal.dto.CarnetVacunaResponse;
 import com.vetcat.portal.dto.MascotaPortalResponse;
 import com.vetcat.portal.service.PortalMascotasService;
+import com.vetcat.portal.service.PortalVacunasService;
 import com.vetcat.shared.Sobre;
 import java.util.List;
 import java.util.UUID;
@@ -24,9 +26,11 @@ public class PortalMascotasController {
   static final String SIN_VINCULAR = "Pídele a tu clínica un código de vinculación";
 
   private final PortalMascotasService mascotas;
+  private final PortalVacunasService vacunas;
 
-  public PortalMascotasController(PortalMascotasService mascotas) {
+  public PortalMascotasController(PortalMascotasService mascotas, PortalVacunasService vacunas) {
     this.mascotas = mascotas;
+    this.vacunas = vacunas;
   }
 
   @GetMapping
@@ -39,6 +43,12 @@ public class PortalMascotasController {
   public Sobre<MascotaPortalResponse> obtener(
       @PathVariable long id, @AuthenticationPrincipal Jwt jwt) {
     return Sobre.ok(mascotas.obtener(cuenta(jwt), id));
+  }
+
+  @GetMapping("/{id}/vacunas")
+  public Sobre<List<CarnetVacunaResponse>> carnet(
+      @PathVariable long id, @AuthenticationPrincipal Jwt jwt) {
+    return Sobre.ok(vacunas.carnet(cuenta(jwt), id));
   }
 
   private static UUID cuenta(Jwt jwt) {
