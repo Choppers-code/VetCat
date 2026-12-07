@@ -53,6 +53,10 @@ class FichaDeCita extends StatelessWidget {
                   ? 'A domicilio'
                   : cita.consultorioNombre ?? 'En consultorio',
             ),
+            if (cita.tipo == TipoDeCita.domicilio &&
+                cita.direccion != null &&
+                cita.direccion!.isNotEmpty)
+              Text('Dirección: ${cita.direccion}'),
             Text(cita.mascotaEtiqueta),
             if (cita.propietarioNombre != null) Text(cita.propietarioNombre!),
             Text(nombreDeVeterinario(cita.veterinarioId)),

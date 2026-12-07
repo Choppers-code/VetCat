@@ -40,6 +40,9 @@ abstract class CitaResponse with _$CitaResponse {
     required int veterinarioId,
     required TipoDeCita tipo,
     int? consultorioId,
+
+    /// Dirección de la visita cuando [tipo] es domicilio.
+    String? direccion,
     @InstanteEnHoraLocal() required DateTime inicio,
     @InstanteEnHoraLocal() required DateTime fin,
     required EstadoDeCita estado,

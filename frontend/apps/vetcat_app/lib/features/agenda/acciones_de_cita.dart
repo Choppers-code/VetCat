@@ -88,13 +88,10 @@ class _AccionesDeCitaState extends ConsumerState<AccionesDeCita> {
     final cita = widget.cita;
     if (!esMiCita(ref, cita)) return const SizedBox.shrink();
     final empezo = !cita.inicio.isAfter(ref.watch(ahoraProvider));
-    // Reprogramar solo cubre citas en consultorio: el formulario no tiene
-    // dirección.
     final reprogramable =
-        cita.tipo == TipoDeCita.consultorio &&
-        (cita.estado == EstadoDeCita.pendiente ||
-            cita.estado == EstadoDeCita.confirmada ||
-            cita.estado == EstadoDeCita.noAsistio);
+        cita.estado == EstadoDeCita.pendiente ||
+        cita.estado == EstadoDeCita.confirmada ||
+        cita.estado == EstadoDeCita.noAsistio;
     final cancelable =
         cita.estado == EstadoDeCita.pendiente ||
         cita.estado == EstadoDeCita.confirmada ||

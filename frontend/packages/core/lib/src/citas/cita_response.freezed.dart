@@ -16,7 +16,8 @@ T _$identity<T>(T value) => value;
 /// @nodoc
 mixin _$CitaResponse {
 
- int get id; int get mascotaId; int get veterinarioId; TipoDeCita get tipo; int? get consultorioId;@InstanteEnHoraLocal() DateTime get inicio;@InstanteEnHoraLocal() DateTime get fin; EstadoDeCita get estado; String? get motivo; String? get mascotaNombre; String? get propietarioNombre; String? get consultorioNombre;/// Identidad del veterinario; solo viene en el listado de la agenda. Sirve
+ int get id; int get mascotaId; int get veterinarioId; TipoDeCita get tipo; int? get consultorioId;/// Dirección de la visita cuando [tipo] es domicilio.
+ String? get direccion;@InstanteEnHoraLocal() DateTime get inicio;@InstanteEnHoraLocal() DateTime get fin; EstadoDeCita get estado; String? get motivo; String? get mascotaNombre; String? get propietarioNombre; String? get consultorioNombre;/// Identidad del veterinario; solo viene en el listado de la agenda. Sirve
 /// para saber si la cita es del usuario, no para autorizar nada.
  String? get veterinarioKeycloakId;
 /// Create a copy of CitaResponse
@@ -32,20 +33,20 @@ $CitaResponseCopyWith<CitaResponse> get copyWith => _$CitaResponseCopyWithImpl<C
 @override
 bool operator ==(Object other) {
   final _this = this as CitaResponse;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is CitaResponse&&(identical(other.id, _this.id) || other.id == _this.id)&&(identical(other.mascotaId, _this.mascotaId) || other.mascotaId == _this.mascotaId)&&(identical(other.veterinarioId, _this.veterinarioId) || other.veterinarioId == _this.veterinarioId)&&(identical(other.tipo, _this.tipo) || other.tipo == _this.tipo)&&(identical(other.consultorioId, _this.consultorioId) || other.consultorioId == _this.consultorioId)&&(identical(other.inicio, _this.inicio) || other.inicio == _this.inicio)&&(identical(other.fin, _this.fin) || other.fin == _this.fin)&&(identical(other.estado, _this.estado) || other.estado == _this.estado)&&(identical(other.motivo, _this.motivo) || other.motivo == _this.motivo)&&(identical(other.mascotaNombre, _this.mascotaNombre) || other.mascotaNombre == _this.mascotaNombre)&&(identical(other.propietarioNombre, _this.propietarioNombre) || other.propietarioNombre == _this.propietarioNombre)&&(identical(other.consultorioNombre, _this.consultorioNombre) || other.consultorioNombre == _this.consultorioNombre)&&(identical(other.veterinarioKeycloakId, _this.veterinarioKeycloakId) || other.veterinarioKeycloakId == _this.veterinarioKeycloakId));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is CitaResponse&&(identical(other.id, _this.id) || other.id == _this.id)&&(identical(other.mascotaId, _this.mascotaId) || other.mascotaId == _this.mascotaId)&&(identical(other.veterinarioId, _this.veterinarioId) || other.veterinarioId == _this.veterinarioId)&&(identical(other.tipo, _this.tipo) || other.tipo == _this.tipo)&&(identical(other.consultorioId, _this.consultorioId) || other.consultorioId == _this.consultorioId)&&(identical(other.direccion, _this.direccion) || other.direccion == _this.direccion)&&(identical(other.inicio, _this.inicio) || other.inicio == _this.inicio)&&(identical(other.fin, _this.fin) || other.fin == _this.fin)&&(identical(other.estado, _this.estado) || other.estado == _this.estado)&&(identical(other.motivo, _this.motivo) || other.motivo == _this.motivo)&&(identical(other.mascotaNombre, _this.mascotaNombre) || other.mascotaNombre == _this.mascotaNombre)&&(identical(other.propietarioNombre, _this.propietarioNombre) || other.propietarioNombre == _this.propietarioNombre)&&(identical(other.consultorioNombre, _this.consultorioNombre) || other.consultorioNombre == _this.consultorioNombre)&&(identical(other.veterinarioKeycloakId, _this.veterinarioKeycloakId) || other.veterinarioKeycloakId == _this.veterinarioKeycloakId));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
   final _this = this as CitaResponse;
-  return Object.hash(runtimeType,_this.id,_this.mascotaId,_this.veterinarioId,_this.tipo,_this.consultorioId,_this.inicio,_this.fin,_this.estado,_this.motivo,_this.mascotaNombre,_this.propietarioNombre,_this.consultorioNombre,_this.veterinarioKeycloakId);
+  return Object.hash(runtimeType,_this.id,_this.mascotaId,_this.veterinarioId,_this.tipo,_this.consultorioId,_this.direccion,_this.inicio,_this.fin,_this.estado,_this.motivo,_this.mascotaNombre,_this.propietarioNombre,_this.consultorioNombre,_this.veterinarioKeycloakId);
 }
 
 @override
 String toString() {
   final _this = this as CitaResponse;
-  return 'CitaResponse(id: ${_this.id}, mascotaId: ${_this.mascotaId}, veterinarioId: ${_this.veterinarioId}, tipo: ${_this.tipo}, consultorioId: ${_this.consultorioId}, inicio: ${_this.inicio}, fin: ${_this.fin}, estado: ${_this.estado}, motivo: ${_this.motivo}, mascotaNombre: ${_this.mascotaNombre}, propietarioNombre: ${_this.propietarioNombre}, consultorioNombre: ${_this.consultorioNombre}, veterinarioKeycloakId: ${_this.veterinarioKeycloakId})';
+  return 'CitaResponse(id: ${_this.id}, mascotaId: ${_this.mascotaId}, veterinarioId: ${_this.veterinarioId}, tipo: ${_this.tipo}, consultorioId: ${_this.consultorioId}, direccion: ${_this.direccion}, inicio: ${_this.inicio}, fin: ${_this.fin}, estado: ${_this.estado}, motivo: ${_this.motivo}, mascotaNombre: ${_this.mascotaNombre}, propietarioNombre: ${_this.propietarioNombre}, consultorioNombre: ${_this.consultorioNombre}, veterinarioKeycloakId: ${_this.veterinarioKeycloakId})';
 }
 
 
@@ -56,7 +57,7 @@ abstract mixin class $CitaResponseCopyWith<$Res>  {
   factory $CitaResponseCopyWith(CitaResponse value, $Res Function(CitaResponse) _then) = _$CitaResponseCopyWithImpl;
 @useResult
 $Res call({
- int id, int mascotaId, int veterinarioId, TipoDeCita tipo, int? consultorioId,@InstanteEnHoraLocal() DateTime inicio,@InstanteEnHoraLocal() DateTime fin, EstadoDeCita estado, String? motivo, String? mascotaNombre, String? propietarioNombre, String? consultorioNombre, String? veterinarioKeycloakId
+ int id, int mascotaId, int veterinarioId, TipoDeCita tipo, int? consultorioId, String? direccion,@InstanteEnHoraLocal() DateTime inicio,@InstanteEnHoraLocal() DateTime fin, EstadoDeCita estado, String? motivo, String? mascotaNombre, String? propietarioNombre, String? consultorioNombre, String? veterinarioKeycloakId
 });
 
 
@@ -73,14 +74,15 @@ class _$CitaResponseCopyWithImpl<$Res>
 
 /// Create a copy of CitaResponse
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? mascotaId = null,Object? veterinarioId = null,Object? tipo = null,Object? consultorioId = freezed,Object? inicio = null,Object? fin = null,Object? estado = null,Object? motivo = freezed,Object? mascotaNombre = freezed,Object? propietarioNombre = freezed,Object? consultorioNombre = freezed,Object? veterinarioKeycloakId = freezed,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? mascotaId = null,Object? veterinarioId = null,Object? tipo = null,Object? consultorioId = freezed,Object? direccion = freezed,Object? inicio = null,Object? fin = null,Object? estado = null,Object? motivo = freezed,Object? mascotaNombre = freezed,Object? propietarioNombre = freezed,Object? consultorioNombre = freezed,Object? veterinarioKeycloakId = freezed,}) {
   return _then(CitaResponse(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as int,mascotaId: null == mascotaId ? _self.mascotaId : mascotaId // ignore: cast_nullable_to_non_nullable
 as int,veterinarioId: null == veterinarioId ? _self.veterinarioId : veterinarioId // ignore: cast_nullable_to_non_nullable
 as int,tipo: null == tipo ? _self.tipo : tipo // ignore: cast_nullable_to_non_nullable
 as TipoDeCita,consultorioId: freezed == consultorioId ? _self.consultorioId : consultorioId // ignore: cast_nullable_to_non_nullable
-as int?,inicio: null == inicio ? _self.inicio : inicio // ignore: cast_nullable_to_non_nullable
+as int?,direccion: freezed == direccion ? _self.direccion : direccion // ignore: cast_nullable_to_non_nullable
+as String?,inicio: null == inicio ? _self.inicio : inicio // ignore: cast_nullable_to_non_nullable
 as DateTime,fin: null == fin ? _self.fin : fin // ignore: cast_nullable_to_non_nullable
 as DateTime,estado: null == estado ? _self.estado : estado // ignore: cast_nullable_to_non_nullable
 as EstadoDeCita,motivo: freezed == motivo ? _self.motivo : motivo // ignore: cast_nullable_to_non_nullable
@@ -173,10 +175,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( int id,  int mascotaId,  int veterinarioId,  TipoDeCita tipo,  int? consultorioId, @InstanteEnHoraLocal()  DateTime inicio, @InstanteEnHoraLocal()  DateTime fin,  EstadoDeCita estado,  String? motivo,  String? mascotaNombre,  String? propietarioNombre,  String? consultorioNombre,  String? veterinarioKeycloakId)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( int id,  int mascotaId,  int veterinarioId,  TipoDeCita tipo,  int? consultorioId,  String? direccion, @InstanteEnHoraLocal()  DateTime inicio, @InstanteEnHoraLocal()  DateTime fin,  EstadoDeCita estado,  String? motivo,  String? mascotaNombre,  String? propietarioNombre,  String? consultorioNombre,  String? veterinarioKeycloakId)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _CitaResponse() when $default != null:
-return $default(_that.id,_that.mascotaId,_that.veterinarioId,_that.tipo,_that.consultorioId,_that.inicio,_that.fin,_that.estado,_that.motivo,_that.mascotaNombre,_that.propietarioNombre,_that.consultorioNombre,_that.veterinarioKeycloakId);case _:
+return $default(_that.id,_that.mascotaId,_that.veterinarioId,_that.tipo,_that.consultorioId,_that.direccion,_that.inicio,_that.fin,_that.estado,_that.motivo,_that.mascotaNombre,_that.propietarioNombre,_that.consultorioNombre,_that.veterinarioKeycloakId);case _:
   return orElse();
 
 }
@@ -194,10 +196,10 @@ return $default(_that.id,_that.mascotaId,_that.veterinarioId,_that.tipo,_that.co
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( int id,  int mascotaId,  int veterinarioId,  TipoDeCita tipo,  int? consultorioId, @InstanteEnHoraLocal()  DateTime inicio, @InstanteEnHoraLocal()  DateTime fin,  EstadoDeCita estado,  String? motivo,  String? mascotaNombre,  String? propietarioNombre,  String? consultorioNombre,  String? veterinarioKeycloakId)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( int id,  int mascotaId,  int veterinarioId,  TipoDeCita tipo,  int? consultorioId,  String? direccion, @InstanteEnHoraLocal()  DateTime inicio, @InstanteEnHoraLocal()  DateTime fin,  EstadoDeCita estado,  String? motivo,  String? mascotaNombre,  String? propietarioNombre,  String? consultorioNombre,  String? veterinarioKeycloakId)  $default,) {final _that = this;
 switch (_that) {
 case _CitaResponse():
-return $default(_that.id,_that.mascotaId,_that.veterinarioId,_that.tipo,_that.consultorioId,_that.inicio,_that.fin,_that.estado,_that.motivo,_that.mascotaNombre,_that.propietarioNombre,_that.consultorioNombre,_that.veterinarioKeycloakId);case _:
+return $default(_that.id,_that.mascotaId,_that.veterinarioId,_that.tipo,_that.consultorioId,_that.direccion,_that.inicio,_that.fin,_that.estado,_that.motivo,_that.mascotaNombre,_that.propietarioNombre,_that.consultorioNombre,_that.veterinarioKeycloakId);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -214,10 +216,10 @@ return $default(_that.id,_that.mascotaId,_that.veterinarioId,_that.tipo,_that.co
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( int id,  int mascotaId,  int veterinarioId,  TipoDeCita tipo,  int? consultorioId, @InstanteEnHoraLocal()  DateTime inicio, @InstanteEnHoraLocal()  DateTime fin,  EstadoDeCita estado,  String? motivo,  String? mascotaNombre,  String? propietarioNombre,  String? consultorioNombre,  String? veterinarioKeycloakId)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( int id,  int mascotaId,  int veterinarioId,  TipoDeCita tipo,  int? consultorioId,  String? direccion, @InstanteEnHoraLocal()  DateTime inicio, @InstanteEnHoraLocal()  DateTime fin,  EstadoDeCita estado,  String? motivo,  String? mascotaNombre,  String? propietarioNombre,  String? consultorioNombre,  String? veterinarioKeycloakId)?  $default,) {final _that = this;
 switch (_that) {
 case _CitaResponse() when $default != null:
-return $default(_that.id,_that.mascotaId,_that.veterinarioId,_that.tipo,_that.consultorioId,_that.inicio,_that.fin,_that.estado,_that.motivo,_that.mascotaNombre,_that.propietarioNombre,_that.consultorioNombre,_that.veterinarioKeycloakId);case _:
+return $default(_that.id,_that.mascotaId,_that.veterinarioId,_that.tipo,_that.consultorioId,_that.direccion,_that.inicio,_that.fin,_that.estado,_that.motivo,_that.mascotaNombre,_that.propietarioNombre,_that.consultorioNombre,_that.veterinarioKeycloakId);case _:
   return null;
 
 }
@@ -229,7 +231,7 @@ return $default(_that.id,_that.mascotaId,_that.veterinarioId,_that.tipo,_that.co
 @JsonSerializable()
 
 class _CitaResponse implements CitaResponse {
-  const _CitaResponse({required this.id, required this.mascotaId, required this.veterinarioId, required this.tipo, this.consultorioId, @InstanteEnHoraLocal() required this.inicio, @InstanteEnHoraLocal() required this.fin, required this.estado, this.motivo, this.mascotaNombre, this.propietarioNombre, this.consultorioNombre, this.veterinarioKeycloakId});
+  const _CitaResponse({required this.id, required this.mascotaId, required this.veterinarioId, required this.tipo, this.consultorioId, this.direccion, @InstanteEnHoraLocal() required this.inicio, @InstanteEnHoraLocal() required this.fin, required this.estado, this.motivo, this.mascotaNombre, this.propietarioNombre, this.consultorioNombre, this.veterinarioKeycloakId});
   factory _CitaResponse.fromJson(Map<String, dynamic> json) => _$CitaResponseFromJson(json);
 
 @override final  int id;
@@ -237,6 +239,8 @@ class _CitaResponse implements CitaResponse {
 @override final  int veterinarioId;
 @override final  TipoDeCita tipo;
 @override final  int? consultorioId;
+/// Dirección de la visita cuando [tipo] es domicilio.
+@override final  String? direccion;
 @override@InstanteEnHoraLocal() final  DateTime inicio;
 @override@InstanteEnHoraLocal() final  DateTime fin;
 @override final  EstadoDeCita estado;
@@ -261,18 +265,18 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is _CitaResponse&&(identical(other.id, id) || other.id == id)&&(identical(other.mascotaId, mascotaId) || other.mascotaId == mascotaId)&&(identical(other.veterinarioId, veterinarioId) || other.veterinarioId == veterinarioId)&&(identical(other.tipo, tipo) || other.tipo == tipo)&&(identical(other.consultorioId, consultorioId) || other.consultorioId == consultorioId)&&(identical(other.inicio, inicio) || other.inicio == inicio)&&(identical(other.fin, fin) || other.fin == fin)&&(identical(other.estado, estado) || other.estado == estado)&&(identical(other.motivo, motivo) || other.motivo == motivo)&&(identical(other.mascotaNombre, mascotaNombre) || other.mascotaNombre == mascotaNombre)&&(identical(other.propietarioNombre, propietarioNombre) || other.propietarioNombre == propietarioNombre)&&(identical(other.consultorioNombre, consultorioNombre) || other.consultorioNombre == consultorioNombre)&&(identical(other.veterinarioKeycloakId, veterinarioKeycloakId) || other.veterinarioKeycloakId == veterinarioKeycloakId));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _CitaResponse&&(identical(other.id, id) || other.id == id)&&(identical(other.mascotaId, mascotaId) || other.mascotaId == mascotaId)&&(identical(other.veterinarioId, veterinarioId) || other.veterinarioId == veterinarioId)&&(identical(other.tipo, tipo) || other.tipo == tipo)&&(identical(other.consultorioId, consultorioId) || other.consultorioId == consultorioId)&&(identical(other.direccion, direccion) || other.direccion == direccion)&&(identical(other.inicio, inicio) || other.inicio == inicio)&&(identical(other.fin, fin) || other.fin == fin)&&(identical(other.estado, estado) || other.estado == estado)&&(identical(other.motivo, motivo) || other.motivo == motivo)&&(identical(other.mascotaNombre, mascotaNombre) || other.mascotaNombre == mascotaNombre)&&(identical(other.propietarioNombre, propietarioNombre) || other.propietarioNombre == propietarioNombre)&&(identical(other.consultorioNombre, consultorioNombre) || other.consultorioNombre == consultorioNombre)&&(identical(other.veterinarioKeycloakId, veterinarioKeycloakId) || other.veterinarioKeycloakId == veterinarioKeycloakId));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
-    return Object.hash(runtimeType,id,mascotaId,veterinarioId,tipo,consultorioId,inicio,fin,estado,motivo,mascotaNombre,propietarioNombre,consultorioNombre,veterinarioKeycloakId);
+    return Object.hash(runtimeType,id,mascotaId,veterinarioId,tipo,consultorioId,direccion,inicio,fin,estado,motivo,mascotaNombre,propietarioNombre,consultorioNombre,veterinarioKeycloakId);
 }
 
 @override
 String toString() {
-    return 'CitaResponse(id: $id, mascotaId: $mascotaId, veterinarioId: $veterinarioId, tipo: $tipo, consultorioId: $consultorioId, inicio: $inicio, fin: $fin, estado: $estado, motivo: $motivo, mascotaNombre: $mascotaNombre, propietarioNombre: $propietarioNombre, consultorioNombre: $consultorioNombre, veterinarioKeycloakId: $veterinarioKeycloakId)';
+    return 'CitaResponse(id: $id, mascotaId: $mascotaId, veterinarioId: $veterinarioId, tipo: $tipo, consultorioId: $consultorioId, direccion: $direccion, inicio: $inicio, fin: $fin, estado: $estado, motivo: $motivo, mascotaNombre: $mascotaNombre, propietarioNombre: $propietarioNombre, consultorioNombre: $consultorioNombre, veterinarioKeycloakId: $veterinarioKeycloakId)';
 }
 
 
@@ -283,7 +287,7 @@ abstract mixin class _$CitaResponseCopyWith<$Res> implements $CitaResponseCopyWi
   factory _$CitaResponseCopyWith(_CitaResponse value, $Res Function(_CitaResponse) _then) = __$CitaResponseCopyWithImpl;
 @override @useResult
 $Res call({
- int id, int mascotaId, int veterinarioId, TipoDeCita tipo, int? consultorioId,@InstanteEnHoraLocal() DateTime inicio,@InstanteEnHoraLocal() DateTime fin, EstadoDeCita estado, String? motivo, String? mascotaNombre, String? propietarioNombre, String? consultorioNombre, String? veterinarioKeycloakId
+ int id, int mascotaId, int veterinarioId, TipoDeCita tipo, int? consultorioId, String? direccion,@InstanteEnHoraLocal() DateTime inicio,@InstanteEnHoraLocal() DateTime fin, EstadoDeCita estado, String? motivo, String? mascotaNombre, String? propietarioNombre, String? consultorioNombre, String? veterinarioKeycloakId
 });
 
 
@@ -300,14 +304,15 @@ class __$CitaResponseCopyWithImpl<$Res>
 
 /// Create a copy of CitaResponse
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? mascotaId = null,Object? veterinarioId = null,Object? tipo = null,Object? consultorioId = freezed,Object? inicio = null,Object? fin = null,Object? estado = null,Object? motivo = freezed,Object? mascotaNombre = freezed,Object? propietarioNombre = freezed,Object? consultorioNombre = freezed,Object? veterinarioKeycloakId = freezed,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? mascotaId = null,Object? veterinarioId = null,Object? tipo = null,Object? consultorioId = freezed,Object? direccion = freezed,Object? inicio = null,Object? fin = null,Object? estado = null,Object? motivo = freezed,Object? mascotaNombre = freezed,Object? propietarioNombre = freezed,Object? consultorioNombre = freezed,Object? veterinarioKeycloakId = freezed,}) {
   return _then(_CitaResponse(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as int,mascotaId: null == mascotaId ? _self.mascotaId : mascotaId // ignore: cast_nullable_to_non_nullable
 as int,veterinarioId: null == veterinarioId ? _self.veterinarioId : veterinarioId // ignore: cast_nullable_to_non_nullable
 as int,tipo: null == tipo ? _self.tipo : tipo // ignore: cast_nullable_to_non_nullable
 as TipoDeCita,consultorioId: freezed == consultorioId ? _self.consultorioId : consultorioId // ignore: cast_nullable_to_non_nullable
-as int?,inicio: null == inicio ? _self.inicio : inicio // ignore: cast_nullable_to_non_nullable
+as int?,direccion: freezed == direccion ? _self.direccion : direccion // ignore: cast_nullable_to_non_nullable
+as String?,inicio: null == inicio ? _self.inicio : inicio // ignore: cast_nullable_to_non_nullable
 as DateTime,fin: null == fin ? _self.fin : fin // ignore: cast_nullable_to_non_nullable
 as DateTime,estado: null == estado ? _self.estado : estado // ignore: cast_nullable_to_non_nullable
 as EstadoDeCita,motivo: freezed == motivo ? _self.motivo : motivo // ignore: cast_nullable_to_non_nullable

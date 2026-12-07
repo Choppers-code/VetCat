@@ -410,7 +410,7 @@ void main() {
       expect(find.text('Reprogramar'), findsNothing);
     });
 
-    testWidgets('una cita a domicilio no lo ofrece', (tester) async {
+    testWidgets('una cita a domicilio también lo ofrece', (tester) async {
       await fichaDe(
         tester,
         cita(
@@ -418,10 +418,15 @@ void main() {
           DateTime(2026, 12, 4, 9),
           estado: EstadoDeCita.pendiente,
           veterinarioKeycloakId: 'yo',
-        ).copyWith(tipo: TipoDeCita.domicilio, consultorioId: null),
+        ).copyWith(
+          tipo: TipoDeCita.domicilio,
+          consultorioId: null,
+          direccion: 'Calle 1',
+        ),
       );
 
-      expect(find.text('Reprogramar'), findsNothing);
+      expect(find.text('Reprogramar'), findsOneWidget);
+      expect(find.text('Dirección: Calle 1'), findsOneWidget);
     });
 
     testWidgets('abre el formulario con la cita', (tester) async {
@@ -519,6 +524,32 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(solicitudes.canceladas, [(3, 'El veterinario enfermó')]);
+    });
+
+    testWidgets('un 409 al rechazar en la bandeja muestra el mensaje', (
+      tester,
+    ) async {
+      agenda.citas = [
+        cita(
+          1,
+          DateTime(2026, 12, 4, 9),
+          estado: EstadoDeCita.pendiente,
+          mascotaNombre: 'Luna',
+          veterinarioKeycloakId: 'yo',
+        ),
+      ];
+      solicitudes.error = errorDeApi(409, 'La cita ya fue cancelada.');
+      await abrir(tester);
+
+      await tester.tap(botonCancelar);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'Sin cupo');
+      await tester.pump();
+      await tester.tap(confirmar);
+      await tester.pumpAndSettle();
+
+      expect(find.text('La cita ya fue cancelada.'), findsOneWidget);
+      expect(find.text('Luna'), findsOneWidget);
     });
 
     testWidgets('volver no cancela nada', (tester) async {
