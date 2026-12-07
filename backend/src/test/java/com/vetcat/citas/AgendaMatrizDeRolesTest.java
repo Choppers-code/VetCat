@@ -201,6 +201,18 @@ class AgendaMatrizDeRolesTest {
               ADMIN_Y_VETERINARIO),
           new Operacion("GET /api/v1/consultorios", "GET", "/api/v1/consultorios", null, PERSONAL),
           new Operacion(
+              "GET /api/v1/consultorios/{id}/citas-afectadas",
+              "GET",
+              "/api/v1/consultorios/1/citas-afectadas",
+              null,
+              ADMIN),
+          new Operacion(
+              "GET /api/v1/veterinarios/{id}/citas-afectadas",
+              "GET",
+              "/api/v1/veterinarios/1/citas-afectadas",
+              null,
+              ADMIN),
+          new Operacion(
               "POST /api/v1/consultorios",
               "POST",
               "/api/v1/consultorios",

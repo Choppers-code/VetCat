@@ -365,6 +365,40 @@ paths:
         '422':
           $ref: '#/components/responses/EntradaInvalida'
 
+  /consultorios/{id}/citas-afectadas:
+    get:
+      summary: Citas futuras que se verían afectadas por desactivar el consultorio.
+      description: >-
+        Solo el clinica_admin (CON-005 a CON-009). Lista las citas activas futuras
+        del consultorio, en la zona de la clínica; no cancela nada.
+      operationId: citasAfectadasDelConsultorio
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          $ref: '#/components/responses/CitasAfectadasFicha'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+
+  /veterinarios/{id}/citas-afectadas:
+    get:
+      summary: Citas futuras que se verían afectadas por desactivar al veterinario.
+      description: >-
+        Solo el clinica_admin (CON-005 a CON-009). Lista las citas activas futuras
+        del veterinario, en la zona de la clínica; no cancela nada.
+      operationId: citasAfectadasDelVeterinario
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          $ref: '#/components/responses/CitasAfectadasFicha'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+
   /propietarios:
     post:
       summary: Registrar un propietario (PRO-001).
@@ -2716,6 +2750,30 @@ components:
                 type: integer
                 format: int64
 
+    CitaAfectadaResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        mascotaId:
+          type: integer
+          format: int64
+        veterinarioId:
+          type: integer
+          format: int64
+        consultorioId:
+          type: [integer, "null"]
+        inicio:
+          type: string
+          format: date-time
+        fin:
+          type: string
+          format: date-time
+        estado:
+          type: string
+          enum: [PENDIENTE, CONFIRMADA]
+
     PlanRequest:
       type: object
       required: [nombre]
@@ -3406,6 +3464,19 @@ components:
                 properties:
                   data:
                     $ref: '#/components/schemas/ReporteCitasResponse'
+    CitasAfectadasFicha:
+      description: Citas futuras que se verían afectadas.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Respuesta'
+              - type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CitaAfectadaResponse'
     EntradaInvalida:
       description: La entrada no supera la validación.
       content:
