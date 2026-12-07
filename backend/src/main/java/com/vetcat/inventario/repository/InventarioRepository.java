@@ -1,5 +1,7 @@
 package com.vetcat.inventario.repository;
 
+import com.vetcat.inventario.dto.InventarioDtos.AlertaCaducidadResponse;
+import com.vetcat.inventario.dto.InventarioDtos.AlertaStockBajoResponse;
 import com.vetcat.inventario.dto.InventarioDtos.MovimientoResponse;
 import com.vetcat.inventario.dto.InventarioDtos.ProductoResponse;
 import jakarta.persistence.EntityManager;
@@ -18,8 +20,123 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class InventarioRepository {
 
+  public enum ResultadoRetiro {
+    RETIRADA,
+    INEXISTENTE,
+    NO_CADUCADA
+  }
+
   @PersistenceContext(unitName = "tenant")
   private EntityManager entityManager;
+
+  public List<AlertaStockBajoResponse> listarStockBajo() {
+    List<?> filas =
+        entityManager
+            .createNativeQuery(
+                """
+                SELECT p.concepto_id,
+                       COALESCE(SUM(e.restante) FILTER (
+                           WHERE e.fecha_caducidad IS NULL OR e.fecha_caducidad >= CURRENT_DATE
+                       ), 0),
+                       p.stock_minimo
+                FROM inventario_producto p
+                LEFT JOIN entrada_inventario e ON e.concepto_id = p.concepto_id
+                GROUP BY p.concepto_id
+                HAVING COALESCE(SUM(e.restante) FILTER (
+                           WHERE e.fecha_caducidad IS NULL OR e.fecha_caducidad >= CURRENT_DATE
+                       ), 0) <= p.stock_minimo
+                ORDER BY 2, p.concepto_id
+                """)
+            .getResultList();
+    return filas.stream()
+        .map(Object[].class::cast)
+        .map(
+            fila ->
+                new AlertaStockBajoResponse(
+                    ((Number) fila[0]).longValue(),
+                    ((Number) fila[1]).intValue(),
+                    ((Number) fila[2]).intValue()))
+        .toList();
+  }
+
+  public List<AlertaCaducidadResponse> listarCaducidades() {
+    List<?> filas =
+        entityManager
+            .createNativeQuery(
+                """
+                SELECT concepto_id, id, fecha_caducidad, restante,
+                       fecha_caducidad - CURRENT_DATE
+                FROM entrada_inventario
+                WHERE restante > 0 AND fecha_caducidad <= CURRENT_DATE + 30
+                ORDER BY fecha_caducidad, concepto_id, id
+                """)
+            .getResultList();
+    return filas.stream()
+        .map(Object[].class::cast)
+        .map(
+            fila ->
+                new AlertaCaducidadResponse(
+                    ((Number) fila[0]).longValue(),
+                    ((Number) fila[1]).longValue(),
+                    fechaLocal(fila[2]),
+                    ((Number) fila[3]).intValue(),
+                    ((Number) fila[4]).intValue()))
+        .toList();
+  }
+
+  public ResultadoRetiro retirarCaducada(long entradaId, UUID autor) {
+    List<?> productos =
+        entityManager
+            .createNativeQuery("SELECT concepto_id FROM entrada_inventario WHERE id = :id")
+            .setParameter("id", entradaId)
+            .getResultList();
+    if (productos.isEmpty()) {
+      return ResultadoRetiro.INEXISTENTE;
+    }
+    long conceptoId = ((Number) productos.getFirst()).longValue();
+    if (bloquearProducto(conceptoId).isEmpty()) {
+      return ResultadoRetiro.INEXISTENTE;
+    }
+
+    List<?> filas =
+        entityManager
+            .createNativeQuery(
+                """
+                SELECT fecha_caducidad, restante, fecha_caducidad < CURRENT_DATE
+                FROM entrada_inventario
+                WHERE id = :id
+                FOR UPDATE
+                """)
+            .setParameter("id", entradaId)
+            .getResultList();
+    if (filas.isEmpty()) {
+      return ResultadoRetiro.INEXISTENTE;
+    }
+    Object[] entrada = (Object[]) filas.getFirst();
+    int restante = ((Number) entrada[1]).intValue();
+    if (!Boolean.TRUE.equals(entrada[2]) || restante == 0) {
+      return ResultadoRetiro.NO_CADUCADA;
+    }
+    entityManager
+        .createNativeQuery("UPDATE entrada_inventario SET restante = 0 WHERE id = :id")
+        .setParameter("id", entradaId)
+        .executeUpdate();
+    int saldo = existenciaVigente(conceptoId);
+    entityManager
+        .createNativeQuery(
+            """
+            INSERT INTO movimiento_inventario
+                (concepto_id, entrada_id, tipo, cantidad, saldo, autor_keycloak_id, motivo)
+            VALUES (:concepto, :entrada, 'AJUSTE', :cantidad, :saldo, :autor, 'Retiro por caducidad')
+            """)
+        .setParameter("concepto", conceptoId)
+        .setParameter("entrada", entradaId)
+        .setParameter("cantidad", -restante)
+        .setParameter("saldo", saldo)
+        .setParameter("autor", autor)
+        .executeUpdate();
+    return ResultadoRetiro.RETIRADA;
+  }
 
   public List<ProductoResponse> listarProductos() {
     List<?> filas =
@@ -164,6 +281,16 @@ public class InventarioRepository {
       return fecha.atOffset(ZoneOffset.UTC);
     }
     throw new IllegalStateException("Tipo inesperado para ocurrido_en: " + valor.getClass());
+  }
+
+  private static LocalDate fechaLocal(Object valor) {
+    if (valor instanceof java.sql.Date fecha) {
+      return fecha.toLocalDate();
+    }
+    if (valor instanceof LocalDate fecha) {
+      return fecha;
+    }
+    throw new IllegalStateException("Tipo inesperado para fecha_caducidad: " + valor.getClass());
   }
 
   public int existenciaVigente(long conceptoId) {

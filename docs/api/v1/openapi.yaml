@@ -837,6 +837,19 @@ paths:
         '403': {$ref: '#/components/responses/Prohibido'}
         '422': {$ref: '#/components/responses/EntradaInvalida'}
 
+  /inventario/entradas/{id}/retiro:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    post:
+      summary: Retirar existencias de una entrada caducada.
+      description: 'Solo clinica_admin. La entrada debe estar caducada y tener existencias; registra un ajuste de merma. Exige inventario y ventas.'
+      operationId: retirarEntradaCaducada
+      responses:
+        '201': {$ref: '#/components/responses/JsonExito'}
+        '401': {$ref: '#/components/responses/NoAutenticado'}
+        '403': {$ref: '#/components/responses/Prohibido'}
+        '404': {$ref: '#/components/responses/NoEncontrado'}
+        '422': {$ref: '#/components/responses/EntradaInvalida'}
+
   /citas:
     get:
       summary: Consultar la agenda de la semana o por rango (AGE-012).

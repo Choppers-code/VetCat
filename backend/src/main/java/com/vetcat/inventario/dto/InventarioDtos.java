@@ -36,4 +36,9 @@ public final class InventarioDtos {
       UUID autor,
       OffsetDateTime ocurridoEn,
       String motivo) {}
+
+  public record AlertaStockBajoResponse(long productoId, int existencia, int stockMinimo) {}
+
+  public record AlertaCaducidadResponse(
+      long productoId, long entradaId, LocalDate fechaCaducidad, int restante, int diasRestantes) {}
 }

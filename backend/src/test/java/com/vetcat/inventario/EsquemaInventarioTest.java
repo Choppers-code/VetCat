@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.jayway.jsonpath.JsonPath;
 import com.vetcat.inventario.dto.InventarioDtos.ProductoRequest;
 import com.vetcat.inventario.repository.InventarioRepository;
 import com.vetcat.inventario.service.ConceptoInventario;
@@ -24,6 +25,7 @@ import java.sql.Statement;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
@@ -76,6 +78,10 @@ class EsquemaInventarioTest {
     registro.add("spring.datasource.url", POSTGRES::getJdbcUrl);
     registro.add("spring.datasource.username", POSTGRES::getUsername);
     registro.add("spring.datasource.password", POSTGRES::getPassword);
+  }
+
+  private static LocalDate fechaActualDb() throws SQLException {
+    return LocalDate.parse(consulta("SELECT CURRENT_DATE::text"));
   }
 
   @BeforeAll
@@ -342,6 +348,176 @@ class EsquemaInventarioTest {
   }
 
   @Test
+  void http_lista_stock_bajo_por_clinica_y_exige_rol_y_plan() throws Exception {
+    mockMvc
+        .perform(get("/api/v1/inventario/alertas/stock-bajo"))
+        .andExpect(status().isUnauthorized());
+    como(1, "veterinario", get("/api/v1/inventario/alertas/stock-bajo"))
+        .andExpect(status().isForbidden());
+    como(SIN_INVENTARIO, "clinica_admin", get("/api/v1/inventario/alertas/stock-bajo"))
+        .andExpect(status().isUnprocessableEntity());
+
+    long id = IDS.incrementAndGet();
+    configura(1, id, "frasco", false, 5).andExpect(status().isOk());
+    entrada(1, "clinica_admin", id, "{\"cantidad\":5}").andExpect(status().isCreated());
+    configura(2, id, "caja", false, 4).andExpect(status().isOk());
+    entrada(2, "clinica_admin", id, "{\"cantidad\":8}").andExpect(status().isCreated());
+
+    como(1, "clinica_admin", get("/api/v1/inventario/alertas/stock-bajo"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data[?(@.productoId == " + id + ")].existencia").value(contains(5)))
+        .andExpect(
+            jsonPath("$.data[?(@.productoId == " + id + ")].stockMinimo").value(contains(5)));
+    como(2, "clinica_admin", get("/api/v1/inventario/alertas/stock-bajo"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data[?(@.productoId == " + id + ")]").value(empty()));
+  }
+
+  @Test
+  void http_lista_caducidades_y_retirar_caducada_ajusta_la_entrada_y_el_saldo() throws Exception {
+    mockMvc
+        .perform(get("/api/v1/inventario/alertas/caducidades"))
+        .andExpect(status().isUnauthorized());
+    como(1, "veterinario", get("/api/v1/inventario/alertas/caducidades"))
+        .andExpect(status().isForbidden());
+    como(SIN_INVENTARIO, "clinica_admin", get("/api/v1/inventario/alertas/caducidades"))
+        .andExpect(status().isUnprocessableEntity());
+
+    long id = IDS.incrementAndGet();
+    LocalDate hoy = fechaActualDb();
+    configura(1, id, "frasco", true).andExpect(status().isOk());
+    entrada(
+            1,
+            "clinica_admin",
+            id,
+            "{\"cantidad\":3,\"fechaCaducidad\":\"" + hoy.plusDays(20) + "\"}")
+        .andExpect(status().isCreated());
+    entrada(
+            1,
+            "clinica_admin",
+            id,
+            "{\"cantidad\":4,\"fechaCaducidad\":\"" + hoy.plusDays(10) + "\"}")
+        .andExpect(status().isCreated());
+    entrada(
+            1,
+            "clinica_admin",
+            id,
+            "{\"cantidad\":5,\"fechaCaducidad\":\"" + hoy.plusDays(31) + "\"}")
+        .andExpect(status().isCreated());
+    String entradaCaducada =
+        consulta(
+            "SELECT id FROM "
+                + CLINICA_A
+                + ".entrada_inventario WHERE concepto_id = "
+                + id
+                + " AND fecha_caducidad = CURRENT_DATE + 10");
+    ejecuta(
+        "UPDATE "
+            + CLINICA_A
+            + ".entrada_inventario SET fecha_caducidad = CURRENT_DATE - 1 WHERE id = "
+            + entradaCaducada);
+
+    String respuesta =
+        como(1, "clinica_admin", get("/api/v1/inventario/alertas/caducidades"))
+            .andExpect(status().isOk())
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+    List<Map<String, Object>> alertas =
+        JsonPath.read(respuesta, "$.data[?(@.productoId == " + id + ")]");
+    assertThat(alertas).hasSize(2);
+    assertThat(alertas.get(0).get("entradaId").toString()).isEqualTo(entradaCaducada);
+    assertThat(((Number) alertas.get(0).get("diasRestantes")).intValue()).isEqualTo(-1);
+    assertThat(alertas.get(1).get("fechaCaducidad")).isEqualTo(hoy.plusDays(20).toString());
+    assertThat(((Number) alertas.get(1).get("diasRestantes")).intValue()).isEqualTo(20);
+    como(2, "clinica_admin", get("/api/v1/inventario/alertas/caducidades"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data[?(@.productoId == " + id + ")]").value(empty()));
+
+    como(1, "clinica_admin", post("/api/v1/inventario/entradas/" + entradaCaducada + "/retiro"))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.success").value(true));
+
+    assertThat(
+            consulta(
+                "SELECT restante FROM "
+                    + CLINICA_A
+                    + ".entrada_inventario WHERE id = "
+                    + entradaCaducada))
+        .isEqualTo("0");
+    movimientos(1, "clinica_admin", id)
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data[0].tipo").value("AJUSTE"))
+        .andExpect(jsonPath("$.data[0].cantidad").value(-4))
+        .andExpect(jsonPath("$.data[0].saldo").value(8))
+        .andExpect(jsonPath("$.data[0].motivo").value("Retiro por caducidad"));
+    como(1, "clinica_admin", get("/api/v1/inventario/productos"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data[?(@.productoId == " + id + ")].existencia").value(contains(8)));
+  }
+
+  @Test
+  void retiro_de_caducada_exige_rol_plan_y_bloquea_la_entrada() throws Exception {
+    long id = IDS.incrementAndGet();
+    configura(1, id, "frasco", true).andExpect(status().isOk());
+    entrada(
+            1,
+            "clinica_admin",
+            id,
+            "{\"cantidad\":2,\"fechaCaducidad\":\"" + LocalDate.now().plusDays(1) + "\"}")
+        .andExpect(status().isCreated());
+    String entradaId =
+        consulta("SELECT id FROM " + CLINICA_A + ".entrada_inventario WHERE concepto_id = " + id);
+    ejecuta(
+        "UPDATE "
+            + CLINICA_A
+            + ".entrada_inventario SET fecha_caducidad = CURRENT_DATE - 1 WHERE id = "
+            + entradaId);
+
+    mockMvc
+        .perform(post("/api/v1/inventario/entradas/" + entradaId + "/retiro"))
+        .andExpect(status().isUnauthorized());
+    como(1, "veterinario", post("/api/v1/inventario/entradas/" + entradaId + "/retiro"))
+        .andExpect(status().isForbidden());
+    como(
+            SIN_INVENTARIO,
+            "clinica_admin",
+            post("/api/v1/inventario/entradas/" + entradaId + "/retiro"))
+        .andExpect(status().isUnprocessableEntity());
+
+    ExecutorService ejecutor = Executors.newSingleThreadExecutor();
+    try (Connection conexion = POSTGRES.createConnection("")) {
+      conexion.setAutoCommit(false);
+      try (Statement sentencia = conexion.createStatement()) {
+        sentencia.execute("SET search_path TO " + CLINICA_A);
+        sentencia.executeUpdate(
+            "UPDATE entrada_inventario SET restante = restante WHERE id = " + entradaId);
+      }
+      Future<MvcResult> peticion =
+          ejecutor.submit(
+              () ->
+                  como(
+                          1,
+                          "clinica_admin",
+                          post("/api/v1/inventario/entradas/" + entradaId + "/retiro"))
+                      .andReturn());
+      assertThat(esperaLockDeEntrada()).isTrue();
+      conexion.commit();
+      assertThat(peticion.get(5, TimeUnit.SECONDS).getResponse().getStatus()).isEqualTo(201);
+    } finally {
+      ejecutor.shutdownNow();
+    }
+
+    assertThat(
+            consulta(
+                "SELECT restante FROM "
+                    + CLINICA_A
+                    + ".entrada_inventario WHERE id = "
+                    + entradaId))
+        .isEqualTo("0");
+  }
+
+  @Test
   void http_aisla_el_historial_de_movimientos_entre_clinicas() throws Exception {
     long id = IDS.incrementAndGet();
     configura(1, id, "caja", false).andExpect(status().isOk());
@@ -474,6 +650,11 @@ class EsquemaInventarioTest {
 
   private ResultActions configura(long clinica, long id, String unidad, boolean caduca)
       throws Exception {
+    return configura(clinica, id, unidad, caduca, 0);
+  }
+
+  private ResultActions configura(
+      long clinica, long id, String unidad, boolean caduca, int stockMinimo) throws Exception {
     return como(
         clinica,
         "clinica_admin",
@@ -482,7 +663,9 @@ class EsquemaInventarioTest {
             .content(
                 "{\"unidad\":\""
                     + unidad
-                    + "\",\"stockMinimo\":0,\"tieneCaducidad\":"
+                    + "\",\"stockMinimo\":"
+                    + stockMinimo
+                    + ",\"tieneCaducidad\":"
                     + caduca
                     + "}"));
   }
@@ -527,6 +710,27 @@ class EsquemaInventarioTest {
                   SELECT 1 FROM pg_stat_activity
                   WHERE wait_event_type = 'Lock'
                     AND query ILIKE '%inventario_producto%'
+                    AND query ILIKE '%FOR UPDATE%'
+              )::text
+              """))) {
+        return true;
+      }
+      Thread.sleep(20);
+    }
+    return false;
+  }
+
+  private static boolean esperaLockDeEntrada() throws SQLException, InterruptedException {
+    long limite = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
+    while (System.nanoTime() < limite) {
+      if ("true"
+          .equals(
+              consulta(
+                  """
+              SELECT EXISTS (
+                  SELECT 1 FROM pg_stat_activity
+                  WHERE wait_event_type = 'Lock'
+                    AND query ILIKE '%entrada_inventario%'
                     AND query ILIKE '%FOR UPDATE%'
               )::text
               """))) {
