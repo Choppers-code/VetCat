@@ -9,6 +9,8 @@
     sin duplicar nada:
 
       1. Crea las clínicas «Veterinaria Norte» y «Veterinaria Sur» si no existen.
+         Les asigna el plan «Demo completo», con todas las funciones (portal,
+         caja, inventario, reportes…); sin plan la clínica no tiene ninguna.
       2. Migra el esquema de toda clínica activa con `migrar-esquemas.ps1`, que
          también se puede correr solo. Repara cualquier clínica creada antes a
          mano, como la de `verificar-h1b.ps1`.
@@ -160,6 +162,33 @@ SELECT coalesce((SELECT id FROM nueva), (SELECT min(id) FROM catalogo.clinica WH
 } catch {
     Add-Resultado '1. Clínicas' 'FALLA' $_.Exception.Message
     Show-Resumen
+}
+
+# --- 1b. Plan de la demo ----------------------------------------------------------------
+# Sin plan, la clínica no tiene ninguna función: la app del cliente se queda en «Pídele a
+# tu clínica un código» y caja, inventario y reportes responden 422. «Demo completo»
+# enciende todas las de V5 y se asigna siempre a las dos clínicas de la demo. Sin pagos
+# no hay vigencia, así que la suspensión programada no las toca (PLA-007).
+try {
+    $ids = ($clinicas | ForEach-Object { $idDe[$_] }) -join ', '
+    $plan = Invoke-Psql @"
+INSERT INTO catalogo.plan (nombre, descripcion)
+VALUES ('Demo completo', 'Solo local: todas las funciones, para sembrar-demo.ps1')
+ON CONFLICT (nombre) DO NOTHING;
+INSERT INTO catalogo.plan_funcion (plan_id, funcion)
+SELECT p.id, f.funcion FROM catalogo.plan p
+CROSS JOIN (VALUES ('portal_cliente'), ('recordatorios'), ('ventas'), ('turno_caja'),
+                   ('inventario'), ('visitas_domicilio'), ('reportes')) AS f (funcion)
+WHERE p.nombre = 'Demo completo'
+ON CONFLICT DO NOTHING;
+UPDATE catalogo.clinica SET plan_id = (SELECT id FROM catalogo.plan WHERE nombre = 'Demo completo')
+WHERE id IN ($ids);
+SELECT count(*) FROM catalogo.plan_funcion f JOIN catalogo.plan p ON p.id = f.plan_id
+WHERE p.nombre = 'Demo completo';
+"@ | Select-Object -Last 1
+    Add-Resultado '1b. Plan' 'OK' "«Demo completo» con $plan funciones en Norte y Sur"
+} catch {
+    Add-Resultado '1b. Plan' 'FALLA' $_.Exception.Message
 }
 
 # --- 2. Esquema de cada clínica ------------------------------------------------------
