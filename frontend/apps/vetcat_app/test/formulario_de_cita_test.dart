@@ -56,6 +56,7 @@ class NuevaCitaFalso implements RepositorioDeNuevaCita {
   Object? alCrear;
   final consultasDeFranjas = <Map<String, Object?>>[];
   final creadas = <CitaRequest>[];
+  final reprogramadas = <(int, CitaRequest)>[];
 
   static FranjaDisponible franja(String hora) => FranjaDisponible.fromJson({
     'inicio': '2026-12-04T$hora:00-06:00',
@@ -106,6 +107,21 @@ class NuevaCitaFalso implements RepositorioDeNuevaCita {
       estado: EstadoDeCita.pendiente,
     );
   }
+
+  @override
+  Future<CitaResponse> reprogramar(int id, CitaRequest datos) async {
+    reprogramadas.add((id, datos));
+    if (alCrear != null) throw alCrear!;
+    return CitaResponse(
+      id: 99,
+      mascotaId: datos.mascotaId,
+      veterinarioId: datos.veterinarioId,
+      tipo: TipoDeCita.consultorio,
+      inicio: DateTime.utc(2026, 12, 4, 9),
+      fin: DateTime.utc(2026, 12, 4, 9, 30),
+      estado: EstadoDeCita.pendiente,
+    );
+  }
 }
 
 void main() {
@@ -117,7 +133,7 @@ void main() {
     resultado = null;
   });
 
-  Future<void> abrir(WidgetTester tester) async {
+  Future<void> abrir(WidgetTester tester, {CitaResponse? original}) async {
     tester.view.physicalSize = const Size(800, 2400);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -138,7 +154,7 @@ void main() {
                 onPressed: () async => resultado = await Navigator.of(contexto)
                     .push<bool>(
                       MaterialPageRoute(
-                        builder: (_) => const FormularioDeCita(),
+                        builder: (_) => FormularioDeCita(original: original),
                       ),
                     ),
                 child: const Text('abrir'),
@@ -284,5 +300,84 @@ void main() {
         expect(resultado, isNull);
       },
     );
+  });
+
+  group('reprogramar una cita (AGE-006)', () {
+    final original = CitaResponse(
+      id: 41,
+      mascotaId: 9,
+      veterinarioId: 7,
+      tipo: TipoDeCita.consultorio,
+      consultorioId: 1,
+      inicio: DateTime(2026, 12, 4, 10),
+      fin: DateTime(2026, 12, 4, 10, 30),
+      estado: EstadoDeCita.confirmada,
+      motivo: 'Vacuna anual',
+      mascotaNombre: 'Luna',
+    );
+
+    testWidgets('parte de la cita: mascota fija y franjas ya pedidas', (
+      tester,
+    ) async {
+      await abrir(tester, original: original);
+
+      expect(find.text('Reprogramar cita'), findsOneWidget);
+      expect(find.text('Luna'), findsOneWidget);
+      expect(find.text('Mascota o propietario'), findsNothing);
+      expect(find.text('Vacuna anual'), findsOneWidget);
+      expect(citas.consultasDeFranjas.single, {
+        'fecha': '2026-12-04',
+        'veterinarioId': 7,
+        'consultorioId': 1,
+        'duracionMinutos': 30,
+      });
+      expect(find.text('09:00'), findsOneWidget);
+    });
+
+    testWidgets('guarda con el id de la original y vuelve', (tester) async {
+      await abrir(tester, original: original);
+
+      await tester.tap(find.text('09:30'));
+      await tester.pump();
+      await tester.tap(find.text('Reprogramar'));
+      await tester.pumpAndSettle();
+
+      final (id, datos) = citas.reprogramadas.single;
+      expect(id, 41);
+      expect(datos.mascotaId, 9);
+      expect(datos.inicio, '2026-12-04T09:30:00-06:00');
+      expect(citas.creadas, isEmpty);
+      expect(resultado, isTrue);
+    });
+
+    testWidgets('si la franja se ocupó (409) lo dice y no cierra', (
+      tester,
+    ) async {
+      await abrir(tester, original: original);
+      await tester.tap(find.text('09:00'));
+      await tester.pump();
+      citas.alCrear = errorDeApi(409, 'Ese horario ya está ocupado.');
+
+      await tester.tap(find.text('Reprogramar'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Ese horario ya está ocupado.'), findsOneWidget);
+      expect(find.text('Reprogramar cita'), findsOneWidget);
+      expect(resultado, isNull);
+    });
+
+    testWidgets('un consultorio dado de baja no rompe y hay que elegir otro', (
+      tester,
+    ) async {
+      await abrir(tester, original: original.copyWith(consultorioId: 2));
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('Reprogramar cita'), findsOneWidget);
+      // Sin consultorio válido el botón de guardar sigue apagado.
+      final boton = tester.widget<FilledButton>(
+        find.widgetWithText(FilledButton, 'Reprogramar'),
+      );
+      expect(boton.onPressed, isNull);
+    });
   });
 }
