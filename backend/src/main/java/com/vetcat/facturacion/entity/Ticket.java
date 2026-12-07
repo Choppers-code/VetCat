@@ -33,6 +33,15 @@ public class Ticket {
   @Column(name = "emitido_en")
   private Instant emitidoEn;
 
+  @Column(name = "cancelado_en")
+  private Instant canceladoEn;
+
+  @Column(name = "cancelado_por")
+  private java.util.UUID canceladoPor;
+
+  @Column(name = "motivo_cancelacion")
+  private String motivoCancelacion;
+
   protected Ticket() {}
 
   public Ticket(BigDecimal total) {
@@ -61,6 +70,24 @@ public class Ticket {
    */
   public void pagar() {
     this.estado = "PAGADO";
+  }
+
+   * Cancela un ticket cobrado; el folio se conserva y queda constancia de quién y por qué
+   * (FAC-006).
+   */
+  public void cancelar(java.util.UUID actor, String motivo, Instant momento) {
+    this.estado = "CANCELADO";
+    this.canceladoEn = momento;
+    this.canceladoPor = actor;
+    this.motivoCancelacion = motivo;
+  }
+
+  public Instant getCanceladoEn() {
+    return canceladoEn;
+  }
+
+  public String getMotivoCancelacion() {
+    return motivoCancelacion;
   }
 
   public Long getId() {

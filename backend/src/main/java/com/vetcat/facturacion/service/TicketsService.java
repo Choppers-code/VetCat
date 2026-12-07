@@ -113,6 +113,18 @@ public class TicketsService {
     return aRespuesta(ticket, suyas, cambio);
   }
 
+  /** Cancela un ticket cobrado, con motivo y autor; no se borra (FAC-006). */
+  @Transactional("tenantTransactionManager")
+  public TicketResponse cancelar(long id, String motivo, java.util.UUID actor) {
+    Ticket ticket = tickets.findForUpdateById(id).orElseThrow(TicketNoEncontradoException::new);
+    if (!"PAGADO".equals(ticket.getEstado())) {
+      throw new TicketInvalidoException("Solo se cancela un ticket cobrado");
+    }
+    ticket.cancelar(actor, motivo.strip(), reloj.instant());
+    BigDecimal cambio = pagos.findByTicketId(id).map(Pago::getCambio).orElse(null);
+    return aRespuesta(ticket, lineas.findByTicketIdOrderById(id), cambio);
+  }
+
   @Transactional(value = "tenantTransactionManager", readOnly = true)
   public TicketResponse consultar(long id) {
     Ticket ticket = tickets.findById(id).orElseThrow(TicketNoEncontradoException::new);

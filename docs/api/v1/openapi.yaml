@@ -2225,6 +2225,33 @@ paths:
         '422':
           $ref: '#/components/responses/EntradaInvalida'
 
+  /tickets/{id}/cancelar:
+    post:
+      summary: Cancelar un ticket cobrado.
+      description: >-
+        Roles: clinica_admin y recepcionista. Solo un ticket PAGADO se cancela, una
+        vez y con motivo; el folio se conserva y queda el autor (FAC-006).
+      operationId: cancelarTicket
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CancelarTicketRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/TicketFicha'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+        '404':
+          $ref: '#/components/responses/NoEncontrado'
+        '422':
+          $ref: '#/components/responses/EntradaInvalida'
+
   /tickets/{id}:
     get:
       summary: Consultar un ticket.
@@ -3088,6 +3115,13 @@ components:
         recibido:
           type: number
           minimum: 0
+    CancelarTicketRequest:
+      type: object
+      required: [motivo]
+      properties:
+        motivo:
+          type: string
+          maxLength: 300
     TicketResponse:
       type: object
       properties:
