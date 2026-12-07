@@ -1,0 +1,65 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../pantallas/acceso.dart';
+import '../pantallas/clinica/mi_plan.dart';
+import '../pantallas/elegir_clinica.dart';
+import '../pantallas/espera.dart';
+import '../pantallas/inicio.dart';
+import '../pantallas/plataforma/clinicas.dart';
+import '../pantallas/plataforma/planes.dart';
+import '../sesion/controlador_de_sesion.dart';
+import 'destinos.dart';
+import 'marco.dart';
+import 'permisos.dart';
+import 'sin_permiso.dart';
+
+final routerProvider = Provider<GoRouter>((ref) {
+  final notificador = ref.watch(notificadorDeSesionProvider);
+  final router = GoRouter(
+    initialLocation: Rutas.inicio,
+    refreshListenable: notificador,
+    redirect: (context, state) =>
+        redirigir(ref.read(sesionProvider), state.uri),
+    routes: [
+      GoRoute(path: Rutas.acceso, builder: (_, _) => const PantallaDeAcceso()),
+      GoRoute(path: Rutas.espera, builder: (_, _) => const PantallaDeEspera()),
+      GoRoute(
+        path: Rutas.callback,
+        builder: (_, _) => const PantallaDeEspera(),
+      ),
+      GoRoute(
+        path: Rutas.sinPermiso,
+        builder: (_, _) => const PantallaSinPermiso(),
+      ),
+      ShellRoute(
+        builder: (context, state, hijo) =>
+            MarcoDeConsola(ubicacion: state.uri.path, hijo: hijo),
+        routes: [
+          GoRoute(
+            path: Rutas.inicio,
+            builder: (_, _) => const PantallaDeInicio(),
+          ),
+          GoRoute(
+            path: Rutas.clinicas,
+            builder: (_, _) => const PantallaDeClinicas(),
+          ),
+          GoRoute(
+            path: Rutas.plataformaClinicas,
+            builder: (_, _) => const PantallaDeClinicasDePlataforma(),
+          ),
+          GoRoute(
+            path: Rutas.plataformaPlanes,
+            builder: (_, _) => const PantallaDePlanes(),
+          ),
+          GoRoute(
+            path: Rutas.miPlan,
+            builder: (_, _) => const PantallaMiPlan(),
+          ),
+        ],
+      ),
+    ],
+  );
+  ref.onDispose(router.dispose);
+  return router;
+});

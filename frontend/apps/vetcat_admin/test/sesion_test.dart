@@ -1,0 +1,141 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:vetcat_admin/navegacion/destinos.dart';
+import 'package:vetcat_admin/pantallas/acceso.dart';
+import 'package:vetcat_admin/sesion/controlador_de_sesion.dart';
+import 'package:vetcat_admin/sesion/token_en_memoria.dart';
+import 'package:vetcat_core/vetcat_core.dart';
+
+import 'apoyo.dart';
+
+void main() {
+  late Entorno e;
+  setUp(() => e = Entorno());
+
+  testWidgets('sin callback, muestra el acceso', (tester) async {
+    await e.abrir(tester);
+
+    expect(find.text('Entrar con Keycloak'), findsOneWidget);
+  });
+
+  testWidgets('si el callback falla, avisa sin revelar el motivo', (
+    tester,
+  ) async {
+    e.auth.errorAlProcesar = StateError('detalle interno');
+
+    await e.abrir(tester);
+
+    expect(find.text(mensajeDeAccesoFallido), findsOneWidget);
+    expect(find.textContaining('detalle interno'), findsNothing);
+  });
+
+  testWidgets('super_admin ve las áreas de plataforma', (tester) async {
+    e.auth.alProcesar = SesionFalsa();
+
+    await e.abrir(tester);
+
+    expect(find.text('Clínicas (plataforma)'), findsOneWidget);
+    expect(find.text('Planes'), findsWidgets);
+    expect(find.text('Mi plan'), findsNothing);
+  });
+
+  testWidgets('clinica_admin con una clínica la abre y ve «Mi plan»', (
+    tester,
+  ) async {
+    e.auth.alProcesar = SesionFalsa(rolesDePrueba: {'clinica_admin'});
+    e.sesiones.lista = [clinica(1)];
+    e.sesiones.alAbrir[1] = sesionDe(1);
+
+    await e.abrir(tester);
+
+    expect(e.sesiones.aperturas, [1]);
+    expect(
+      find.descendant(
+        of: find.byType(NavigationRail),
+        matching: find.text('Mi plan'),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('una ruta de plataforma sin rol muestra «No tienes permiso»', (
+    tester,
+  ) async {
+    e.auth.alProcesar = SesionFalsa(rolesDePrueba: {'clinica_admin'});
+    e.sesiones.lista = [clinica(1)];
+    await e.abrir(tester);
+
+    GoRouter.of(tester.element(find.byType(NavigationRail)))
+        .go(Rutas.plataformaPlanes);
+    await tester.pumpAndSettle();
+
+    expect(find.text('No tienes permiso'), findsOneWidget);
+  });
+
+  testWidgets('cerrar sesión olvida los tokens y cierra en Keycloak', (
+    tester,
+  ) async {
+    final identidad = SesionFalsa();
+    e.auth.alProcesar = identidad;
+    await e.abrir(tester);
+
+    await tester.tap(find.text('Cerrar sesión'));
+    await tester.pumpAndSettle();
+
+    expect(identidad.cierres, 1);
+    expect(find.text('Entrar con Keycloak'), findsOneWidget);
+  });
+
+  group('TokenEnMemoria', () {
+    late ProviderContainer contenedor;
+    late SesionFalsa identidad;
+    late ProveedorDeToken tokens;
+
+    Future<void> abrirContenedor() async {
+      identidad = SesionFalsa(rolesDePrueba: {'clinica_admin'});
+      e = Entorno()
+        ..auth.alProcesar = identidad
+        ..sesiones.lista = [clinica(1)]
+        ..sesiones.alAbrir[1] = sesionDe(1, token: 'token-clinica');
+      contenedor = ProviderContainer(overrides: e.overrides);
+      addTearDown(contenedor.dispose);
+      contenedor.listen(sesionProvider, (_, _) {});
+      await pumpEventQueue();
+      tokens = contenedor.read(tokenEnMemoriaProvider);
+    }
+
+    test('elige el token por ruta y lo olvida al cerrar sesión', () async {
+      await abrirContenedor();
+
+      expect(await tokens.token('/plataforma/clinicas'), 'token-identidad');
+      expect(await tokens.token('/clinica/plan'), 'token-clinica');
+
+      await contenedor.read(sesionProvider.notifier).cerrar();
+
+      expect(await tokens.token('/plataforma/clinicas'), isNull);
+      expect(await tokens.token('/clinica/plan'), isNull);
+      expect(identidad.cierres, 1);
+    });
+
+    test('un 401 de identidad renueva con Keycloak', () async {
+      await abrirContenedor();
+
+      expect(await tokens.renovar('/plataforma/planes'), isTrue);
+
+      expect(identidad.renovaciones, 1);
+      expect(e.sesiones.aperturas, [1]);
+    });
+
+    test('un 401 de negocio reabre la clínica con la identidad', () async {
+      await abrirContenedor();
+      e.sesiones.aperturas.clear();
+
+      expect(await tokens.renovar('/clinica/plan'), isTrue);
+
+      expect(e.sesiones.aperturas, [1]);
+      expect(identidad.renovaciones, 0);
+    });
+  });
+}

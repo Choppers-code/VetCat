@@ -1,0 +1,45 @@
+import 'dart:convert';
+
+/// Roles del realm que la consola usa para sus guardas.
+const rolSuperAdmin = 'super_admin';
+const rolClinicaAdmin = 'clinica_admin';
+
+/// Sesión de identidad de Keycloak. Vive solo en memoria (ADR-0003/0004).
+abstract class SesionOidc {
+  String get acceso;
+  String? get idToken;
+  DateTime get vence;
+  Set<String> get roles;
+
+  /// Margen de 30 s para no mandar un token que vence en el camino.
+  bool get vigente =>
+      vence.isAfter(DateTime.now().add(const Duration(seconds: 30)));
+
+  /// Renueva con el token de refresco. `false` si Keycloak ya no lo acepta.
+  Future<bool> renovar();
+
+  /// Termina la sesión en Keycloak (en web, redirige).
+  Future<void> cerrar();
+}
+
+/// Carga útil de un JWT, o `null` si no se puede leer.
+Map<String, Object?>? cargaDelToken(String token) {
+  final partes = token.split('.');
+  if (partes.length != 3) return null;
+  try {
+    final texto = utf8.decode(base64Url.decode(base64Url.normalize(partes[1])));
+    final carga = jsonDecode(texto);
+    return carga is Map<String, Object?> ? carga : null;
+  } on Object {
+    return null;
+  }
+}
+
+/// Roles de realm del token de Keycloak. Solo para la interfaz: el backend
+/// decide siempre con el token firmado.
+Set<String> rolesDelToken(String token) {
+  final carga = cargaDelToken(token);
+  final realm = carga?['realm_access'];
+  final roles = realm is Map ? realm['roles'] : null;
+  return roles is List ? roles.whereType<String>().toSet() : <String>{};
+}

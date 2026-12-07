@@ -1,0 +1,19 @@
+/// Rutas de la consola.
+abstract final class Rutas {
+  static const acceso = '/acceso';
+  static const espera = '/espera';
+  static const inicio = '/';
+  static const callback = '/admin/callback';
+  static const sinPermiso = '/sin-permiso';
+
+  static const clinicas = '/clinicas';
+  static const plataforma = '/plataforma';
+  static const plataformaClinicas = '$plataforma/clinicas';
+  static const plataformaPlanes = '$plataforma/planes';
+  static const clinica = '/clinica';
+  static const miPlan = '$clinica/plan';
+
+  /// `true` si [ubicacion] es [arbol] o cuelga de él.
+  static bool pertenece(String ubicacion, String arbol) =>
+      ubicacion == arbol || ubicacion.startsWith('$arbol/');
+}
