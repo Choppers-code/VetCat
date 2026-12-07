@@ -29,13 +29,20 @@ public class Concepto {
   @Column(name = "creado_en", insertable = false, updatable = false)
   private Instant creadoEn;
 
+  @Column(name = "actualizado_en", insertable = false)
+  private Instant actualizadoEn;
+
   protected Concepto() {}
 
   public Concepto(String nombre, String tipo, BigDecimal precio) {
+    this(nombre, tipo, precio, true);
+  }
+
+  public Concepto(String nombre, String tipo, BigDecimal precio, boolean activo) {
     this.nombre = nombre;
     this.tipo = tipo;
     this.precio = precio;
-    this.activo = true;
+    this.activo = activo;
   }
 
   /** Un concepto con ventas no se borra: se desactiva (FAC-001). */
@@ -44,6 +51,7 @@ public class Concepto {
     this.tipo = tipo;
     this.precio = precio;
     this.activo = activo;
+    this.actualizadoEn = Instant.now();
   }
 
   public Long getId() {

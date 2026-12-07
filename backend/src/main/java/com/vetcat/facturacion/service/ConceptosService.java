@@ -5,6 +5,7 @@ import com.vetcat.facturacion.dto.ConceptoResponse;
 import com.vetcat.facturacion.entity.Concepto;
 import com.vetcat.facturacion.repository.ConceptoRepository;
 import java.util.List;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -36,8 +37,14 @@ public class ConceptosService {
             otro -> {
               throw new ConceptoDuplicadoException(nombre);
             });
-    Concepto concepto = new Concepto(nombre, datos.tipo(), datos.precio());
-    conceptos.saveAndFlush(concepto);
+    Concepto concepto =
+        new Concepto(
+            nombre, datos.tipo(), datos.precio(), datos.activo() == null || datos.activo());
+    try {
+      conceptos.saveAndFlush(concepto);
+    } catch (DataIntegrityViolationException excepcion) {
+      throw new ConceptoDuplicadoException(nombre);
+    }
     return aRespuesta(concepto);
   }
 
@@ -54,8 +61,13 @@ public class ConceptosService {
                 throw new ConceptoDuplicadoException(nombre);
               }
             });
-    boolean activo = datos.activo() == null || datos.activo();
+    boolean activo = datos.activo() == null ? concepto.isActivo() : datos.activo();
     concepto.editar(nombre, datos.tipo(), datos.precio(), activo);
+    try {
+      conceptos.saveAndFlush(concepto);
+    } catch (DataIntegrityViolationException excepcion) {
+      throw new ConceptoDuplicadoException(nombre);
+    }
     return aRespuesta(concepto);
   }
 

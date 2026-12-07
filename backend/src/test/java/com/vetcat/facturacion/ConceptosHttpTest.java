@@ -119,7 +119,7 @@ class ConceptosHttpTest {
           "INSERT INTO catalogo.plan_funcion (plan_id, funcion) VALUES (?, 'ventas')", plan);
       jdbc.update("UPDATE catalogo.clinica SET plan_id = ? WHERE id = ?", plan, conVentas.id());
     }
-    jdbc.update("DELETE FROM " + conVentas.esquema() + ".concepto");
+    jdbc.execute("TRUNCATE " + conVentas.esquema() + ".concepto RESTART IDENTITY CASCADE");
   }
 
   private String como(String rol, ClinicaResponse clinica) {
@@ -170,6 +170,41 @@ class ConceptosHttpTest {
                 .param("incluirInactivos", "true")
                 .header("Authorization", como("clinica_admin", conVentas)))
         .andExpect(jsonPath("$.data.length()").value(1));
+  }
+
+  @Test
+  void editar_sin_activo_conserva_el_estado_desactivado() throws Exception {
+    mockMvc
+        .perform(
+            post(RUTA)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    "{\"nombre\":\"Rayos\",\"tipo\":\"SERVICIO\",\"precio\":100,"
+                        + "\"activo\":false}")
+                .header("Authorization", como("clinica_admin", conVentas)))
+        .andExpect(status().isCreated());
+
+    mockMvc
+        .perform(
+            put(RUTA + "/1")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(cuerpo("Rayos", "120"))
+                .header("Authorization", como("clinica_admin", conVentas)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.precio").value(120))
+        .andExpect(jsonPath("$.data.activo").value(false));
+  }
+
+  @Test
+  void el_precio_no_admite_mas_de_dos_decimales() throws Exception {
+    mockMvc
+        .perform(
+            post(RUTA)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(cuerpo("Consulta", "10.999"))
+                .header("Authorization", como("clinica_admin", conVentas)))
+        .andExpect(status().is(422))
+        .andExpect(jsonPath("$.success").value(false));
   }
 
   @Test
