@@ -5,16 +5,9 @@ import 'package:vetcat_core/vetcat_core.dart';
 import 'package:vetcat_ui/vetcat_ui.dart';
 
 import '../../navegacion/destinos.dart';
-import '../propietarios/pantallas_de_propietarios.dart';
 import 'consultas_de_mi_mascota.dart';
 import 'repositorio_del_portal.dart';
-
-/// En 422 el mensaje del sobre es del dominio (por ejemplo, el plan sin
-/// portal) y se muestra; el resto lleva el texto fijo de su tipo.
-String _texto(Object error) => switch (error) {
-  ErrorDeApi(tipo: TipoDeError.entradaInvalida, :final mensaje) => mensaje,
-  _ => textoDeError(error),
-};
+import 'textos_del_portal.dart';
 
 String _fecha(DateTime f) =>
     '${f.day.toString().padLeft(2, '0')}/'
@@ -46,7 +39,7 @@ class PantallaMisMascotas extends ConsumerWidget {
       .when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => VetcatMensaje(
-          _texto(e),
+          textoDelPortal(e),
           alReintentar: () => ref.invalidate(misMascotasProvider),
         ),
         data: (mascotas) => mascotas.isEmpty
@@ -91,7 +84,7 @@ class FichaDeMiMascota extends ConsumerWidget {
       .when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => VetcatMensaje(
-          _texto(e),
+          textoDelPortal(e),
           alReintentar: () => ref.invalidate(miMascotaProvider(id)),
         ),
         data: (m) => ListView(

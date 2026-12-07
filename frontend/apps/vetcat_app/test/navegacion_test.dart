@@ -44,7 +44,7 @@ void main() {
     testWidgets('el árbol de cliente abre su inicio', (tester) async {
       await abrirRouter(tester, crearRouter(rutaInicial: Rutas.cliente));
 
-      expect(find.text('Vista de cliente'), findsOneWidget);
+      expect(find.text('Próximas citas'), findsOneWidget);
       expect(find.text('Vista profesional'), findsNothing);
     });
 
@@ -56,7 +56,7 @@ void main() {
       router.go(Rutas.cliente);
       await tester.pumpAndSettle();
 
-      expect(find.text('Vista de cliente'), findsOneWidget);
+      expect(find.text('Próximas citas'), findsOneWidget);
       expect(router.canPop(), isFalse);
 
       router.go(Rutas.veterinario);
@@ -67,7 +67,7 @@ void main() {
     testWidgets('respeta la redirección que se le pase', (tester) async {
       await abrirRouter(tester, crearRouter(redirect: (_, _) => Rutas.cliente));
 
-      expect(find.text('Vista de cliente'), findsOneWidget);
+      expect(find.text('Próximas citas'), findsOneWidget);
     });
   });
 
@@ -87,7 +87,7 @@ void main() {
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
 
-      expect(find.text('Vista de cliente'), findsOneWidget);
+      expect(find.text('Próximas citas'), findsOneWidget);
       expect(find.text('Vista profesional'), findsNothing);
     });
 
@@ -101,7 +101,7 @@ void main() {
           .go(Rutas.cliente);
       await tester.pumpAndSettle();
 
-      expect(find.text('Vista de cliente'), findsNothing);
+      expect(find.text('Próximas citas'), findsNothing);
       expect(ubicacion(tester), Rutas.veterinario);
     });
 

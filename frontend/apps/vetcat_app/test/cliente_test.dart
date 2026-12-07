@@ -39,24 +39,25 @@ void main() {
         reason: etiqueta,
       );
     }
-    expect(find.text('Vista de cliente'), findsOneWidget);
+    expect(find.text('Próximas citas'), findsOneWidget);
   });
 
-  testWidgets('las secciones sin backend dicen «Próximamente»', (tester) async {
+  testWidgets('Perfil abre el perfil del cliente, no un «Próximamente»', (
+    tester,
+  ) async {
     await e.entrar(tester);
 
-    for (final (etiqueta, ruta) in [('Perfil', Rutas.clientePerfil)]) {
-      await tester.tap(
-        find.descendant(
-          of: find.byType(NavigationBar),
-          matching: find.text(etiqueta),
-        ),
-      );
-      await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(NavigationBar),
+        matching: find.text('Perfil'),
+      ),
+    );
+    await tester.pumpAndSettle();
 
-      expect(ubicacion(tester), ruta);
-      expect(find.text('Próximamente'), findsOneWidget, reason: etiqueta);
-    }
+    expect(ubicacion(tester), Rutas.clientePerfil);
+    expect(find.text('Cliente'), findsOneWidget);
+    expect(find.text('Próximamente'), findsNothing);
   });
 
   testWidgets('Inicio vuelve a la pantalla de inicio', (tester) async {
@@ -68,7 +69,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(ubicacion(tester), Rutas.cliente);
-    expect(find.text('Vista de cliente'), findsOneWidget);
+    expect(find.text('Próximas citas'), findsOneWidget);
   });
 
   testWidgets('«atrás» fuera de Inicio lleva a Inicio sin salir', (
@@ -96,7 +97,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(ubicacion(tester), Rutas.cliente);
-    expect(find.text('Vista de cliente'), findsOneWidget);
+    expect(find.text('Próximas citas'), findsOneWidget);
     expect(salidas, 0);
 
     await tester.binding.handlePopRoute();

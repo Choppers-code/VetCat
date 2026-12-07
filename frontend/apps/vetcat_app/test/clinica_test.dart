@@ -223,7 +223,7 @@ void main() {
 
       await tocarMenu(tester, 'Cambiar de vista');
 
-      expect(find.text('Vista de cliente'), findsOneWidget);
+      expect(find.text('Próximas citas'), findsOneWidget);
       expect(e.repositorio.aperturas, [1]);
     });
 
@@ -238,7 +238,7 @@ void main() {
 
       await e.entrar(tester);
 
-      expect(find.text('Vista de cliente'), findsOneWidget);
+      expect(find.text('Próximas citas'), findsOneWidget);
     });
   });
 }

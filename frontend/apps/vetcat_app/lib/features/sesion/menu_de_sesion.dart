@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:vetcat_core/vetcat_core.dart';
 
 import '../../navegacion/permisos.dart';
 import '../../sesion/controlador_de_sesion.dart';
@@ -8,6 +9,11 @@ import 'funciones.dart';
 import 'vista.dart';
 
 enum _Accion { cambiarDeClinica, cambiarDeVista, cerrarSesion }
+
+/// La clínica activa con los roles del token de la clínica, no los del listado.
+ClinicaDelUsuario clinicaDeLaSesion(EnClinica estado) => estado.clinicas
+    .firstWhere((c) => c.id == estado.sesion.clinicaId)
+    .copyWith(roles: estado.sesion.roles);
 
 /// Menú mínimo de la clínica activa.
 class MenuDeSesion extends ConsumerWidget {
@@ -18,9 +24,7 @@ class MenuDeSesion extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     // Las opciones salen de los roles del token de la clínica, no de la lista.
-    final clinica = estado.clinicas
-        .firstWhere((c) => c.id == estado.sesion.clinicaId)
-        .copyWith(roles: estado.sesion.roles);
+    final clinica = clinicaDeLaSesion(estado);
     return PopupMenuButton<_Accion>(
       onSelected: (accion) => switch (accion) {
         _Accion.cambiarDeClinica =>

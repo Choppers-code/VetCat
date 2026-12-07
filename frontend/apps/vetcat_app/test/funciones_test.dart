@@ -27,7 +27,7 @@ void main() {
       conSesion(['cliente'], ['portal_cliente']);
       await e.entrar(tester);
 
-      expect(find.text('Vista de cliente'), findsOneWidget);
+      expect(find.text('Próximas citas'), findsOneWidget);
       expect(find.text(mensajeSinPortal), findsNothing);
     });
 
@@ -38,7 +38,7 @@ void main() {
       await e.entrar(tester);
 
       expect(find.text(mensajeSinPortal), findsOneWidget);
-      expect(find.text('Vista de cliente'), findsNothing);
+      expect(find.text('Próximas citas'), findsNothing);
     });
 
     testWidgets('sin la función, otras funciones del plan no la sustituyen', (
