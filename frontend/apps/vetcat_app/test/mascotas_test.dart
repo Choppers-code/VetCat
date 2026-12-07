@@ -3,10 +3,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:vetcat_app/features/veterinario/tablero_de_hoy.dart';
 import 'package:vetcat_app/features/expediente/repositorio_de_expediente.dart';
+import 'package:vetcat_app/features/mascotas/ficha_de_mascota.dart';
 import 'package:vetcat_app/features/mascotas/repositorio_de_mascotas.dart';
 import 'package:vetcat_app/features/propietarios/repositorio_de_propietarios.dart';
 import 'package:vetcat_app/navegacion/destinos.dart';
 import 'package:vetcat_core/vetcat_core.dart';
+import 'package:vetcat_ui/vetcat_ui.dart';
 
 import 'apoyo.dart';
 import 'apoyo_expediente.dart';
@@ -35,6 +37,18 @@ class MascotasFalso implements RepositorioDeMascotas {
 }
 
 void main() {
+  group('edad', () {
+    final hoy = DateTime(2026, 12, 7);
+    test('en años y en meses, sin inventar una futura', () {
+      expect(edadDe(DateTime(2022, 3, 5), hoy), '4 años');
+      expect(edadDe(DateTime(2025, 12, 7), hoy), '1 año');
+      expect(edadDe(DateTime(2025, 12, 8), hoy), '11 meses');
+      expect(edadDe(DateTime(2026, 11, 7), hoy), '1 mes');
+      expect(edadDe(DateTime(2026, 12, 1), hoy), '0 meses');
+      expect(edadDe(DateTime(2027, 1, 1), hoy), isNull);
+    });
+  });
+
   late Entorno e;
   late MascotasFalso mascotas;
   late PropietariosFalso propietarios;
@@ -52,6 +66,10 @@ void main() {
   });
 
   Future<void> abrirMascota(WidgetTester tester) async {
+    // Alta para que la ficha completa quepa sin desplazarse.
+    tester.view.physicalSize = const Size(800, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     await e.entrarAPacientes(tester);
     await tester.enterText(find.byType(TextField), 'luna');
     await tester.testTextInput.receiveAction(TextInputAction.search);
@@ -62,32 +80,79 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('muestra los datos generales y el propietario', (tester) async {
+  Future<void> verDatos(WidgetTester tester) async {
+    await tester.tap(find.widgetWithText(Tab, 'Datos'));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('la cabecera muestra retrato, raza, dueño y etiquetas', (
+    tester,
+  ) async {
     await abrirMascota(tester);
 
-    for (final texto in [
-      'Especie: Gato',
-      'Raza: Siamés',
-      'Sexo: Hembra',
-      'Nacimiento: 05/03/2022',
-      'Peso: 4.5 kg',
-      'Notas: Tímida',
-      'Ana Pérez',
-      'Teléfono: 5551234',
+    expect(find.text('Luna'), findsWidgets);
+    expect(find.text('Gato · Siamés · de Ana Pérez'), findsOneWidget);
+    expect(find.text('4.5 kg'), findsOneWidget);
+    expect(find.text('Hembra'), findsOneWidget);
+    expect(find.byType(VetcatGato), findsOneWidget);
+  });
+
+  testWidgets('el veterinario abre en el historial; Datos tiene el resto', (
+    tester,
+  ) async {
+    await abrirMascota(tester);
+    expect(find.text('Historial clínico'), findsOneWidget);
+
+    await verDatos(tester);
+
+    for (final (etiqueta, valor) in [
+      ('Especie', 'Gato'),
+      ('Raza', 'Siamés'),
+      ('Sexo', 'Hembra'),
+      ('Nacimiento', '05/03/2022'),
+      ('Peso', '4.5 kg'),
+      ('Notas', 'Tímida'),
+      ('Nombre', 'Ana Pérez'),
+      ('Teléfono', '5551234'),
     ]) {
-      expect(find.text(texto), findsOneWidget, reason: texto);
+      expect(
+        find.widgetWithText(ListTile, etiqueta),
+        findsOneWidget,
+        reason: etiqueta,
+      );
+      expect(
+        find.descendant(
+          of: find.widgetWithText(ListTile, etiqueta),
+          matching: find.text(valor),
+        ),
+        findsOneWidget,
+        reason: valor,
+      );
     }
     expect(mascotas.consultas, [9]);
+  });
+
+  testWidgets('recepción no ve pestañas ni historial', (tester) async {
+    e.repositorio.alAbrir[1] = sesionDe(1, roles: const ['recepcionista']);
+    e.repositorio.lista = [
+      clinica(1, roles: const ['recepcionista']),
+    ];
+    await abrirMascota(tester);
+
+    expect(find.byType(TabBar), findsNothing);
+    expect(find.text('Historial clínico'), findsNothing);
+    expect(find.widgetWithText(ListTile, 'Especie'), findsOneWidget);
   });
 
   testWidgets('lo que no viene no se muestra', (tester) async {
     mascotas.respuesta = luna.copyWith(raza: null, activo: false);
 
     await abrirMascota(tester);
-
     expect(find.text('Dada de baja'), findsOneWidget);
-    expect(find.textContaining('Raza:'), findsNothing);
-    expect(find.textContaining('Peso:'), findsNothing);
+    await verDatos(tester);
+
+    expect(find.widgetWithText(ListTile, 'Raza'), findsNothing);
+    expect(find.widgetWithText(ListTile, 'Peso'), findsNothing);
   });
 
   testWidgets('«atrás» regresa a la ficha del propietario', (tester) async {
@@ -97,7 +162,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Editar'), findsOneWidget);
-    expect(find.text('Especie: Gato'), findsNothing);
+    expect(find.byType(TabBar), findsNothing);
   });
 
   testWidgets('el botón de volver hace lo mismo', (tester) async {
@@ -141,7 +206,7 @@ void main() {
     await tester.tap(find.text('Clínica 2'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Especie: Gato'), findsNothing);
+    expect(find.text('Gato · Siamés · de Ana Pérez'), findsNothing);
     expect(find.byType(TableroDeHoy), findsOneWidget);
   });
 
