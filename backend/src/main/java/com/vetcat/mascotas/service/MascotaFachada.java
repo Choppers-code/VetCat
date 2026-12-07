@@ -67,6 +67,14 @@ public class MascotaFachada {
         .orElseThrow(MascotaNoEncontradaException::new);
   }
 
+  /** Si la mascota, activa o no, es de alguno de esos propietarios. */
+  public boolean perteneceA(long id, Collection<Long> propietarioIds) {
+    return mascotas
+        .findById(id)
+        .map(m -> propietarioIds.contains(m.getPropietarioId()))
+        .orElse(false);
+  }
+
   /** Indica si la mascota existe en la clínica activa, esté o no activa. */
   public boolean existe(long id) {
     return mascotas.existsById(id);

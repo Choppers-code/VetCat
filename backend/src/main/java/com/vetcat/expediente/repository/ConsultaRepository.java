@@ -74,4 +74,8 @@ public interface ConsultaRepository extends JpaRepository<Consulta, Long> {
           """,
       nativeQuery = true)
   Optional<BigDecimal> pesoMasReciente(@Param("mascota") long mascota);
+
+  /** Consultas de la mascota en ese estado, la más reciente primero. */
+  java.util.List<Consulta> findByMascotaIdAndEstadoOrderByAbiertaEnDescIdDesc(
+      Long mascotaId, String estado);
 }
