@@ -74,6 +74,16 @@ public class CatalogoFachada {
         .filter(nombre -> nombre != null && !nombre.isBlank());
   }
 
+  /** Nombre por id de membresía, aunque ya esté de baja: sus citas pasadas lo conservan. */
+  @Transactional(value = "catalogoTransactionManager", readOnly = true)
+  public Optional<String> nombreDeVeterinarioPorId(long clinicaId, long veterinarioId) {
+    return membresias
+        .findById(veterinarioId)
+        .filter(m -> m.getClinicaId() == clinicaId && "veterinario".equals(m.getRol()))
+        .map(UsuarioClinica::getNombre)
+        .filter(nombre -> nombre != null && !nombre.isBlank());
+  }
+
   @Transactional(value = "catalogoTransactionManager", readOnly = true)
   public Optional<UUID> keycloakIdDeVeterinarioActivo(long clinicaId, long veterinarioId) {
     return membresias
