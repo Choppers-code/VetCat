@@ -1,0 +1,74 @@
+package com.vetcat.facturacion.entity;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import java.math.BigDecimal;
+import java.time.Instant;
+
+/**
+ * Ticket de venta interna (FAC-002). Nace en borrador y, al cobrarse, recibe folio y deja de
+ * editarse.
+ */
+@Entity
+@Table(name = "ticket")
+public class Ticket {
+
+  @Id
+  @GeneratedValue(strategy = GenerationType.IDENTITY)
+  private Long id;
+
+  private Long folio;
+
+  private String estado;
+
+  private BigDecimal total;
+
+  @Column(name = "creado_en", insertable = false, updatable = false)
+  private Instant creadoEn;
+
+  @Column(name = "emitido_en")
+  private Instant emitidoEn;
+
+  protected Ticket() {}
+
+  public Ticket(BigDecimal total) {
+    this.estado = "BORRADOR";
+    this.total = total;
+  }
+
+  /** Total del borrador tras agregar sus líneas. */
+  public void recalcularTotal(BigDecimal total) {
+    this.total = total;
+  }
+
+  /** Emite el ticket con su folio; el pago se registra aparte (FAC-004). */
+  public void emitir(long folio, Instant momento) {
+    this.folio = folio;
+    this.estado = "PAGADO";
+    this.emitidoEn = momento;
+  }
+
+  public Long getId() {
+    return id;
+  }
+
+  public Long getFolio() {
+    return folio;
+  }
+
+  public String getEstado() {
+    return estado;
+  }
+
+  public BigDecimal getTotal() {
+    return total;
+  }
+
+  public Instant getEmitidoEn() {
+    return emitidoEn;
+  }
+}

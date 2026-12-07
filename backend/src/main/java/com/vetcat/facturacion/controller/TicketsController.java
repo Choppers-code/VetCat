@@ -1,0 +1,49 @@
+package com.vetcat.facturacion.controller;
+
+import com.vetcat.facturacion.dto.EmitirTicketRequest;
+import com.vetcat.facturacion.dto.TicketRequest;
+import com.vetcat.facturacion.dto.TicketResponse;
+import com.vetcat.facturacion.service.TicketsService;
+import com.vetcat.planes.web.RequiereFuncion;
+import com.vetcat.shared.Sobre;
+import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+/** Tickets de venta interna en efectivo (FAC-002 a FAC-004). */
+@RestController
+@RequestMapping("/api/v1/tickets")
+@PreAuthorize("hasAnyRole('clinica_admin', 'recepcionista')")
+@RequiereFuncion("ventas")
+public class TicketsController {
+
+  private final TicketsService tickets;
+
+  public TicketsController(TicketsService tickets) {
+    this.tickets = tickets;
+  }
+
+  @PostMapping
+  @ResponseStatus(HttpStatus.CREATED)
+  public Sobre<TicketResponse> crear(@Valid @RequestBody TicketRequest datos) {
+    return Sobre.ok(tickets.crear(datos));
+  }
+
+  @PostMapping("/{id}/emitir")
+  public Sobre<TicketResponse> emitir(
+      @PathVariable long id, @Valid @RequestBody EmitirTicketRequest datos) {
+    return Sobre.ok(tickets.emitir(id, datos));
+  }
+
+  @GetMapping("/{id}")
+  public Sobre<TicketResponse> consultar(@PathVariable long id) {
+    return Sobre.ok(tickets.consultar(id));
+  }
+}
