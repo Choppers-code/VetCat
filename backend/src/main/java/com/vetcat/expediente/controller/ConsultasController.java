@@ -7,11 +7,17 @@ import com.vetcat.expediente.dto.ConsultaVersionRequest;
 import com.vetcat.expediente.dto.ConsultaVersionResponse;
 import com.vetcat.expediente.dto.ConsultaVersionResumenResponse;
 import com.vetcat.expediente.service.ConsultasService;
+import com.vetcat.expediente.service.RecetaService;
 import com.vetcat.shared.Sobre;
 import jakarta.validation.Valid;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.http.CacheControl;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -35,9 +41,11 @@ public class ConsultasController {
   private static final String LEEN = "hasAnyRole('veterinario', 'clinica_admin')";
 
   private final ConsultasService consultas;
+  private final RecetaService recetas;
 
-  public ConsultasController(ConsultasService consultas) {
+  public ConsultasController(ConsultasService consultas, RecetaService recetas) {
     this.consultas = consultas;
+    this.recetas = recetas;
   }
 
   @PostMapping
@@ -82,6 +90,19 @@ public class ConsultasController {
   public Sobre<ConsultaVersionResponse> version(
       @PathVariable long id, @PathVariable int numero, @AuthenticationPrincipal Jwt jwt) {
     return Sobre.ok(consultas.leerVersion(id, numero, actor(jwt)));
+  }
+
+  /** Receta en PDF (EXP-009): se genera al momento y nadie la guarda en caché. */
+  @GetMapping("/{id}/receta.pdf")
+  @PreAuthorize("hasRole('veterinario')")
+  public ResponseEntity<byte[]> receta(@PathVariable long id, @AuthenticationPrincipal Jwt jwt) {
+    return ResponseEntity.ok()
+        .contentType(MediaType.APPLICATION_PDF)
+        .cacheControl(CacheControl.noStore())
+        .header(
+            HttpHeaders.CONTENT_DISPOSITION,
+            ContentDisposition.attachment().filename("receta-" + id + ".pdf").build().toString())
+        .body(recetas.descargar(id, actor(jwt)));
   }
 
   static UUID actor(Jwt jwt) {
