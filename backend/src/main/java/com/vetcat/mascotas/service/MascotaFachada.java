@@ -59,6 +59,14 @@ public class MascotaFachada {
         .orElseThrow(MascotaNoEncontradaException::new);
   }
 
+  /** Nombre de una mascota de la clínica activa, aunque ya esté dada de baja. */
+  public String nombreDe(long id) {
+    return mascotas
+        .findById(id)
+        .map(Mascota::getNombre)
+        .orElseThrow(MascotaNoEncontradaException::new);
+  }
+
   /** Indica si la mascota existe en la clínica activa, esté o no activa. */
   public boolean existe(long id) {
     return mascotas.existsById(id);

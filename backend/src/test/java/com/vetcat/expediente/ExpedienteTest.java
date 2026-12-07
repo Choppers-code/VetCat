@@ -2,9 +2,12 @@ package com.vetcat.expediente;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -14,25 +17,34 @@ import com.vetcat.plataforma.dto.ClinicaResponse;
 import com.vetcat.plataforma.service.AprovisionamientoClinicaService;
 import com.vetcat.plataforma.service.RegistroAdministrador;
 import com.vetcat.security.TokenTenantService;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import javax.imageio.ImageIO;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.openpdf.text.pdf.PdfReader;
+import org.openpdf.text.pdf.parser.PdfTextExtractor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -518,6 +530,104 @@ class ExpedienteTest {
     assertThat(pesoFicha(clinicaA)).isEqualTo("12.80");
   }
 
+  // ---------- Receta en PDF ----------
+
+  @Test
+  void la_receta_trae_la_clinica_la_mascota_los_medicamentos_y_la_leyenda() throws Exception {
+    ejecuta(
+        "UPDATE catalogo.clinica SET direccion = 'Av. Juárez 10', telefono_contacto = '5522223333',"
+            + " logo = decode('%s', 'hex'), logo_tipo = 'image/png' WHERE id = %d"
+                .formatted(logoEnHexadecimal(), clinicaA.id()));
+    long id = cerrada(clinicaA);
+
+    var respuesta =
+        como(VET1, "veterinario", clinicaA, get(receta(id)))
+            .andExpect(status().isOk())
+            .andExpect(content().contentType(MediaType.APPLICATION_PDF))
+            .andExpect(
+                header().string("Content-Disposition", containsString("receta-" + id + ".pdf")))
+            .andExpect(header().string("Cache-Control", containsString("no-store")))
+            .andReturn()
+            .getResponse();
+
+    assertThat(texto(respuesta.getContentAsByteArray()))
+        .contains("Clínica A", "Av. Juárez 10", "5522223333", "Luna")
+        .contains("Omeprazol", "5 mg", "cada 24 h", "5 días", "En ayunas")
+        .contains(DateTimeFormatter.ofPattern("dd/MM/yyyy").format(ZonedDateTime.now(ZONA)))
+        .contains("sin validez legal")
+        .doesNotContain("Gastritis", "Dieta blanda", "Abdomen blando");
+    assertThat(new String(respuesta.getContentAsByteArray(), StandardCharsets.ISO_8859_1))
+        .contains("/Image");
+    assertThat(cuenta(clinicaA, "auditoria", "accion = 'RECETA_DESCARGADA'")).isEqualTo("1");
+  }
+
+  @Test
+  void la_receta_usa_la_ultima_version() throws Exception {
+    long id = cerrada(clinicaA);
+    guarda(id, 1, "4.2");
+    como(
+            VET1,
+            "veterinario",
+            clinicaA,
+            put(CONSULTAS + "/" + id),
+            cuerpo(2, "4.2").replace("Omeprazol", "Ranitidina"))
+        .andExpect(status().isOk());
+
+    byte[] pdf =
+        como(VET1, "veterinario", clinicaA, get(receta(id)))
+            .andExpect(status().isOk())
+            .andReturn()
+            .getResponse()
+            .getContentAsByteArray();
+
+    assertThat(texto(pdf)).contains("Ranitidina").doesNotContain("Omeprazol");
+  }
+
+  @Test
+  void una_consulta_abierta_o_sin_medicamentos_no_tiene_receta() throws Exception {
+    long abierta = abre(clinicaA, 1);
+    guarda(abierta, 0, "4.2");
+    como(VET1, "veterinario", clinicaA, get(receta(abierta)))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.success").value(false));
+
+    long sinMedicamentos = abre(clinicaA, 2);
+    como(
+            VET1,
+            "veterinario",
+            clinicaA,
+            put(CONSULTAS + "/" + sinMedicamentos),
+            "{\"versionBase\": 0, \"diagnosticos\": [\"Sano\"],"
+                + " \"tratamientos\": [\"Ninguno\"]}")
+        .andExpect(status().isOk());
+    como(VET1, "veterinario", clinicaA, post(CONSULTAS + "/" + sinMedicamentos + "/cerrar"))
+        .andExpect(status().isOk());
+    como(VET1, "veterinario", clinicaA, get(receta(sinMedicamentos)))
+        .andExpect(status().is(422))
+        .andExpect(jsonPath("$.success").value(false));
+    assertThat(cuenta(clinicaA, "auditoria", "accion = 'RECETA_DESCARGADA'")).isEqualTo("0");
+  }
+
+  @Test
+  void la_receta_de_otra_clinica_no_existe() throws Exception {
+    long id = cerrada(clinicaB);
+
+    como(VET1, "veterinario", clinicaA, get(receta(id))).andExpect(status().isNotFound());
+
+    assertThat(cuenta(clinicaA, "auditoria", "accion = 'RECETA_DESCARGADA'")).isEqualTo("0");
+    assertThat(cuenta(clinicaB, "auditoria", "accion = 'RECETA_DESCARGADA'")).isEqualTo("0");
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"clinica_admin", "recepcionista", "cliente", "super_admin"})
+  void solo_el_veterinario_descarga_la_receta(String rol) throws Exception {
+    long id = cerrada(clinicaA);
+
+    como(UUID.randomUUID(), rol, clinicaA, get(receta(id))).andExpect(status().isForbidden());
+    mockMvc.perform(get(receta(id))).andExpect(status().isUnauthorized());
+    assertThat(cuenta(clinicaA, "auditoria", "accion = 'RECETA_DESCARGADA'")).isEqualTo("0");
+  }
+
   // ---------- Autorización ----------
 
   @ParameterizedTest(name = "{0} no escribe en el expediente")
@@ -591,6 +701,39 @@ class ExpedienteTest {
 
   private long abreConCita(ClinicaResponse clinica, long cita) throws Exception {
     return idDe(como(VET1, "veterinario", clinica, post(CONSULTAS), "{\"citaId\": " + cita + "}"));
+  }
+
+  private long cerrada(ClinicaResponse clinica) throws Exception {
+    long id = abre(clinica, 1);
+    como(VET1, "veterinario", clinica, put(CONSULTAS + "/" + id), cuerpo(0, "4.2"))
+        .andExpect(status().isOk());
+    como(VET1, "veterinario", clinica, post(CONSULTAS + "/" + id + "/cerrar"))
+        .andExpect(status().isOk());
+    return id;
+  }
+
+  private static String receta(long id) {
+    return CONSULTAS + "/" + id + "/receta.pdf";
+  }
+
+  private static String texto(byte[] pdf) throws IOException {
+    PdfReader lector = new PdfReader(pdf);
+    try {
+      PdfTextExtractor extractor = new PdfTextExtractor(lector);
+      StringBuilder texto = new StringBuilder();
+      for (int pagina = 1; pagina <= lector.getNumberOfPages(); pagina++) {
+        texto.append(extractor.getTextFromPage(pagina)).append(' ');
+      }
+      return texto.toString().replaceAll("\\s+", " ");
+    } finally {
+      lector.close();
+    }
+  }
+
+  private static String logoEnHexadecimal() throws IOException {
+    ByteArrayOutputStream salida = new ByteArrayOutputStream();
+    ImageIO.write(new BufferedImage(8, 8, BufferedImage.TYPE_INT_RGB), "png", salida);
+    return HexFormat.of().formatHex(salida.toByteArray());
   }
 
   private static long idDe(ResultActions respuesta) throws Exception {

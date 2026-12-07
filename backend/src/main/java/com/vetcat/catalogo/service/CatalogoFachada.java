@@ -19,6 +19,10 @@ public class CatalogoFachada {
 
   public record VeterinarioActivo(Long id, UUID keycloakId) {}
 
+  /** Datos de la clínica que encabezan sus documentos (CON-010). */
+  public record Membrete(
+      String nombre, String direccion, String telefono, byte[] logo, ZoneId zona) {}
+
   private final ClinicaRepository clinicas;
   private final UsuarioClinicaRepository membresias;
 
@@ -33,6 +37,17 @@ public class CatalogoFachada {
         .findById(clinicaId)
         .filter(clinica -> "ACTIVA".equals(clinica.getEstado()))
         .map(clinica -> ZoneId.of(clinica.getZonaHoraria()));
+  }
+
+  @Transactional(value = "catalogoTransactionManager", readOnly = true)
+  public Membrete membrete(long clinicaId) {
+    var clinica = clinicas.findById(clinicaId).orElseThrow();
+    return new Membrete(
+        clinica.getNombre(),
+        clinica.getDireccion(),
+        clinica.getTelefonoContacto(),
+        clinica.getLogo(),
+        ZoneId.of(clinica.getZonaHoraria()));
   }
 
   /**
