@@ -510,7 +510,11 @@ class VacunasCatalogoHttpTest {
     return "true"
         .equals(
             texto(
-                "SELECT EXISTS (SELECT 1 FROM " + esquemaA + ".concepto WHERE id = " + conceptoId));
+                "SELECT EXISTS (SELECT 1 FROM "
+                    + esquemaA
+                    + ".concepto WHERE id = "
+                    + conceptoId
+                    + ")"));
   }
 
   private static void asignaPlan(long clinicaId, String... funciones) throws SQLException {
