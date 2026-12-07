@@ -1,0 +1,62 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:vetcat_admin/navegacion/destinos.dart';
+import 'package:vetcat_admin/navegacion/permisos.dart';
+import 'package:vetcat_admin/sesion/controlador_de_sesion.dart';
+
+import 'apoyo.dart';
+
+void main() {
+  test('sin sesión todo va al acceso, salvo el callback', () {
+    expect(redirigir(const SinSesion(), Uri.parse('/')), Rutas.acceso);
+    expect(redirigir(const SinSesion(), Uri.parse(Rutas.acceso)), isNull);
+    expect(redirigir(const SinSesion(), Uri.parse(Rutas.callback)), isNull);
+  });
+
+  test('mientras se restaura la sesión se queda en la espera', () {
+    expect(redirigir(const SesionCargando(), Uri.parse('/')), Rutas.espera);
+    expect(
+      redirigir(const SesionCargando(), Uri.parse(Rutas.callback)),
+      isNull,
+    );
+  });
+
+  test('el callback con sesión vuelve al inicio', () {
+    final estado = ConSesion(identidad: SesionFalsa(), clinicas: const []);
+    expect(redirigir(estado, Uri.parse(Rutas.callback)), Rutas.inicio);
+  });
+
+  test('el área de plataforma exige super_admin', () {
+    final conRol = ConSesion(identidad: SesionFalsa(), clinicas: const []);
+    final sinRol = ConSesion(
+      identidad: SesionFalsa(rolesDePrueba: {'clinica_admin'}),
+      clinicas: const [],
+    );
+
+    expect(redirigir(conRol, Uri.parse(Rutas.plataformaPlanes)), isNull);
+    expect(
+      redirigir(sinRol, Uri.parse(Rutas.plataformaPlanes)),
+      Rutas.sinPermiso,
+    );
+  });
+
+  test('«Mi plan» exige clínica abierta y rol clinica_admin', () {
+    final sinClinica = ConSesion(
+      identidad: SesionFalsa(),
+      clinicas: [clinica(1)],
+    );
+    final conClinica = ConSesion(
+      identidad: SesionFalsa(),
+      clinicas: [clinica(1)],
+      clinica: sesionDe(1),
+    );
+    final otroRol = ConSesion(
+      identidad: SesionFalsa(),
+      clinicas: [clinica(1)],
+      clinica: sesionDe(1, roles: ['veterinario']),
+    );
+
+    expect(redirigir(sinClinica, Uri.parse(Rutas.miPlan)), Rutas.clinicas);
+    expect(redirigir(conClinica, Uri.parse(Rutas.miPlan)), isNull);
+    expect(redirigir(otroRol, Uri.parse(Rutas.miPlan)), Rutas.sinPermiso);
+  });
+}

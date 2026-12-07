@@ -1,0 +1,106 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:vetcat_core/vetcat_core.dart';
+import 'package:vetcat_ui/vetcat_ui.dart';
+
+import '../sesion/controlador_de_sesion.dart';
+import 'destinos.dart';
+
+/// Marco de las pantallas con sesión: barra lateral con lo que cada rol
+/// puede usar y salida de la sesión.
+class MarcoDeConsola extends ConsumerWidget {
+  const MarcoDeConsola({
+    required this.ubicacion,
+    required this.hijo,
+    super.key,
+  });
+
+  final String ubicacion;
+  final Widget hijo;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final estado = ref.watch(sesionProvider);
+    final sesion = estado is ConSesion ? estado : null;
+    final destinos = <_Destino>[
+      const _Destino('Inicio', Icons.home_outlined, Rutas.inicio),
+      if (sesion != null && sesion.clinicas.isNotEmpty)
+        const _Destino(
+          'Clínicas',
+          Icons.local_hospital_outlined,
+          Rutas.clinicas,
+        ),
+      if (sesion?.esSuperAdmin ?? false) ...[
+        const _Destino(
+          'Clínicas (plataforma)',
+          Icons.business_outlined,
+          Rutas.plataformaClinicas,
+        ),
+        const _Destino(
+          'Planes',
+          Icons.card_membership_outlined,
+          Rutas.plataformaPlanes,
+        ),
+      ],
+      if (sesion?.esAdminDeClinica ?? false)
+        const _Destino(
+          'Mi plan',
+          Icons.workspace_premium_outlined,
+          Rutas.miPlan,
+        ),
+    ];
+    final encontrado = destinos.indexWhere(
+      (destino) => destino.ruta == ubicacion,
+    );
+    final indice = encontrado < 0 ? 0 : encontrado;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(sesion?.clinica?.nombre ?? '$nombreProducto Admin'),
+        actions: [
+          if (sesion?.clinica != null && sesion!.clinicas.length > 1)
+            TextButton(
+              onPressed: () {
+                ref.read(sesionProvider.notifier).volverAlSelector();
+                context.go(Rutas.clinicas);
+              },
+              child: const Text('Cambiar de clínica'),
+            ),
+          if (sesion != null)
+            TextButton(
+              onPressed: () => ref.read(sesionProvider.notifier).cerrar(),
+              child: const Text('Cerrar sesión'),
+            ),
+          const SizedBox(width: VetcatEspaciado.s),
+        ],
+      ),
+      body: Row(
+        children: [
+          NavigationRail(
+            selectedIndex: indice,
+            labelType: NavigationRailLabelType.all,
+            onDestinationSelected: (seleccionado) =>
+                context.go(destinos[seleccionado].ruta),
+            destinations: [
+              for (final destino in destinos)
+                NavigationRailDestination(
+                  icon: Icon(destino.icono),
+                  label: Text(destino.etiqueta),
+                ),
+            ],
+          ),
+          const VerticalDivider(width: 1),
+          Expanded(child: hijo),
+        ],
+      ),
+    );
+  }
+}
+
+class _Destino {
+  const _Destino(this.etiqueta, this.icono, this.ruta);
+  final String etiqueta;
+  final IconData icono;
+  final String ruta;
+}

@@ -10,10 +10,16 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  flutter_riverpod: ^3.5.0
+  flutter_web_plugins:
+    sdk: flutter
+  go_router: ^18.1.5
+  openid_client: ^0.4.10+2
   vetcat_core:
     path: ../../packages/core
   vetcat_ui:
     path: ../../packages/ui
+  web: ^1.1.1
 
 dev_dependencies:
   flutter_test:
