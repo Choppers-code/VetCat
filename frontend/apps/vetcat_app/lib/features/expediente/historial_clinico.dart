@@ -1,50 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:vetcat_core/vetcat_core.dart';
 import 'package:vetcat_ui/vetcat_ui.dart';
 
-import '../propietarios/pantallas_de_propietarios.dart';
+import '../../navegacion/destinos.dart';
 import 'repositorio_de_expediente.dart';
+import 'textos.dart';
 
 /// Roles que ven el historial clínico (EXP-007).
 const rolesQueLeenElHistorial = {'veterinario', 'clinica_admin'};
 
 /// Solo el veterinario abre consultas (EXP-001, EXP-003).
 const rolQueAbreConsultas = 'veterinario';
-
-/// En 409 y 422 el mensaje del sobre es del dominio y se muestra; el resto
-/// lleva el texto fijo de su tipo. Nunca se muestra contenido clínico en un
-/// error.
-String _texto(Object error) => switch (error) {
-  ErrorDeApi(
-    tipo: TipoDeError.conflicto || TipoDeError.entradaInvalida,
-    :final mensaje,
-  ) =>
-    mensaje,
-  _ => textoDeError(error),
-};
-
-const _meses = [
-  'ene',
-  'feb',
-  'mar',
-  'abr',
-  'may',
-  'jun',
-  'jul',
-  'ago',
-  'sep',
-  'oct',
-  'nov',
-  'dic',
-];
-
-String _cuando(DateTime instante) {
-  final d = instante.toLocal();
-  return '${d.day} ${_meses[d.month - 1]} ${d.year} · '
-      '${d.hour.toString().padLeft(2, '0')}:'
-      '${d.minute.toString().padLeft(2, '0')}';
-}
 
 /// Historial clínico de una mascota, de solo lectura, con el botón de abrir una
 /// consulta nueva para el veterinario. Si la persona no puede leerlo, no se
@@ -68,17 +36,18 @@ class _Estado extends ConsumerState<HistorialClinico> {
       _error = null;
     });
     try {
-      await ref.read(repositorioDeExpedienteProvider).abrir(widget.mascotaId);
+      final nueva = await ref
+          .read(repositorioDeExpedienteProvider)
+          .abrir(widget.mascotaId);
       ref.invalidate(historialProvider(widget.mascotaId));
       if (!mounted) return;
       setState(() => _abriendo = false);
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('Consulta abierta')));
+      await context.push(Rutas.consulta(nueva.id));
     } on Object catch (e) {
       if (!mounted) return;
       setState(() {
         _abriendo = false;
-        _error = _texto(e);
+        _error = textoDeErrorClinico(e);
       });
     }
   }
@@ -117,7 +86,7 @@ class _Estado extends ConsumerState<HistorialClinico> {
             child: Center(child: CircularProgressIndicator()),
           ),
           error: (e, _) => VetcatMensaje(
-            _texto(e),
+            textoDeErrorClinico(e),
             alReintentar: () =>
                 ref.invalidate(historialProvider(widget.mascotaId)),
           ),
@@ -146,11 +115,12 @@ class _Fila extends StatelessWidget {
     ];
     return Card(
       child: ListTile(
-        title: Text(_cuando(consulta.abiertaEn)),
+        title: Text(cuandoLocal(consulta.abiertaEn)),
         subtitle: Text(
           detalle.isEmpty ? 'Sin motivo registrado' : detalle.join('\n'),
         ),
         isThreeLine: detalle.length > 1,
+        onTap: () => context.push(Rutas.consulta(consulta.id)),
       ),
     );
   }

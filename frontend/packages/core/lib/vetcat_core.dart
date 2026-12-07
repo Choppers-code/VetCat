@@ -8,6 +8,8 @@ export 'src/citas/hora_de_clinica.dart';
 export 'src/citas/personal_de_agenda.dart';
 export 'src/error_de_api.dart';
 export 'src/expediente/consulta_resumen_response.dart';
+export 'src/expediente/consulta_response.dart';
+export 'src/expediente/consulta_version_request.dart';
 export 'src/pagina.dart';
 export 'src/propietarios/mascota_response.dart';
 export 'src/propietarios/propietario.dart';

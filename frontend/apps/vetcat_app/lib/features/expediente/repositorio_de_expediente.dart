@@ -28,6 +28,30 @@ class RepositorioDeExpediente {
     convertir: (d) =>
         ConsultaEscrituraResponse.fromJson(d! as Map<String, Object?>),
   );
+
+  /// Última versión de la consulta (EXP-008). Cada lectura queda auditada.
+  Future<ConsultaResponse> consulta(int id) => _api.obtener(
+    '/consultas/$id',
+    convertir: (d) => ConsultaResponse.fromJson(d! as Map<String, Object?>),
+  );
+
+  /// Guarda una versión nueva (EXP-002). 409 si `versionBase` ya no es la última.
+  Future<ConsultaEscrituraResponse> guardar(
+    int id,
+    ConsultaVersionRequest cuerpo,
+  ) => _api.actualizar(
+    '/consultas/$id',
+    cuerpo: cuerpo.toJson(),
+    convertir: (d) =>
+        ConsultaEscrituraResponse.fromJson(d! as Map<String, Object?>),
+  );
+
+  /// Cierra la consulta (EXP-005). 422 sin diagnóstico o tratamiento.
+  Future<ConsultaEscrituraResponse> cerrar(int id) => _api.enviar(
+    '/consultas/$id/cerrar',
+    convertir: (d) =>
+        ConsultaEscrituraResponse.fromJson(d! as Map<String, Object?>),
+  );
 }
 
 final repositorioDeExpedienteProvider = Provider<RepositorioDeExpediente>(
@@ -39,6 +63,14 @@ final historialProvider = FutureProvider.autoDispose
     .family<Pagina<ConsultaResumenResponse>, int>((ref, mascotaId) {
       ref.watch(clinicaIdProvider);
       return ref.watch(repositorioDeExpedienteProvider).historial(mascotaId);
+    });
+
+/// La consulta abierta en pantalla. Otra clínica no hereda lo clínico (IDA-003)
+/// y al salir de la pantalla no queda nada en memoria.
+final consultaProvider = FutureProvider.autoDispose
+    .family<ConsultaResponse, int>((ref, id) {
+      ref.watch(clinicaIdProvider);
+      return ref.watch(repositorioDeExpedienteProvider).consulta(id);
     });
 
 /// Roles de la persona en la clínica activa.

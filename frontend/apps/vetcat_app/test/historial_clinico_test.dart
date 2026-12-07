@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:vetcat_app/features/expediente/historial_clinico.dart';
 import 'package:vetcat_app/features/expediente/repositorio_de_expediente.dart';
 import 'package:vetcat_app/features/sesion/controlador_de_clinica.dart';
+import 'package:vetcat_app/navegacion/destinos.dart';
 import 'package:vetcat_core/vetcat_core.dart';
 
 import 'apoyo.dart';
@@ -40,8 +42,22 @@ void main() {
           rolesProvider.overrideWithValue(roles),
           clinicaIdProvider.overrideWithValue(clinica),
         ],
-        child: const MaterialApp(
-          home: Scaffold(body: HistorialClinico(mascotaId: 9)),
+        child: MaterialApp.router(
+          routerConfig: GoRouter(
+            routes: [
+              GoRoute(
+                path: '/',
+                builder: (context, state) =>
+                    const Scaffold(body: HistorialClinico(mascotaId: 9)),
+              ),
+              GoRoute(
+                path: '/veterinario/consultas/:id',
+                builder: (context, state) => Scaffold(
+                  body: Text('Consulta ${state.pathParameters['id']}'),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -86,16 +102,24 @@ void main() {
       expect(find.text('Nueva consulta'), findsNothing);
     });
 
-    testWidgets('el veterinario abre una consulta y el historial se recarga', (
-      tester,
-    ) async {
+    testWidgets('el veterinario abre una consulta y va a ella', (tester) async {
       await abrir(tester);
       await tester.tap(find.text('Nueva consulta'));
       await tester.pumpAndSettle();
 
       expect(expediente.abiertas, [9]);
       expect(expediente.leidos, [9, 9]);
-      expect(find.text('Consulta abierta'), findsOneWidget);
+      expect(find.text('Consulta 1'), findsOneWidget);
+    });
+
+    testWidgets('tocar una consulta del historial la abre', (tester) async {
+      expediente.consultas = [consulta(7, motivo: 'Vómito')];
+      await abrir(tester);
+      await tester.tap(find.text('Vómito'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Consulta 7'), findsOneWidget);
+      expect(Rutas.consulta(7), '/veterinario/consultas/7');
     });
 
     testWidgets('un 409 al abrir muestra el mensaje del dominio', (

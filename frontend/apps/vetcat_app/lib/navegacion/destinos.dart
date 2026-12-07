@@ -16,6 +16,8 @@ abstract final class Rutas {
 
   static String mascota(int id) => '$veterinario/mascotas/$id';
 
+  static String consulta(int id) => '$veterinario/consultas/$id';
+
   /// `true` si [ubicacion] es [arbol] o está dentro de él.
   static bool pertenece(String ubicacion, String arbol) =>
       ubicacion == arbol || ubicacion.startsWith('$arbol/');

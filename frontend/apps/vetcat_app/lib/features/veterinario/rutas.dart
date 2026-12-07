@@ -5,6 +5,7 @@ import '../agenda/bandeja_de_cancelaciones.dart';
 import '../agenda/bandeja_de_solicitudes.dart';
 import '../agenda/formulario_de_cita.dart';
 import '../agenda/pantalla_de_agenda.dart';
+import '../expediente/pantalla_de_consulta.dart';
 import '../mascotas/ficha_de_mascota.dart';
 import '../vacunas/pantalla_de_vacunas.dart';
 import 'inicio.dart';
@@ -39,6 +40,13 @@ final rutasDeVeterinario = ShellRoute(
         GoRoute(
           path: 'cancelaciones',
           builder: (context, state) => const BandejaDeCancelaciones(),
+        ),
+        GoRoute(
+          path: 'consultas/:id',
+          // Un id que no es número no existe: el backend responde 404.
+          builder: (context, state) => PantallaDeConsulta(
+            consultaId: int.tryParse(state.pathParameters['id']!) ?? 0,
+          ),
         ),
         GoRoute(
           path: 'mascotas/:id',
