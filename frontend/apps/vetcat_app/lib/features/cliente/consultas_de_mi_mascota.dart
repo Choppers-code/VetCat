@@ -75,6 +75,7 @@ class _TarjetaDeConsulta extends StatelessWidget {
           VetcatEspaciado.m,
           VetcatEspaciado.m,
         ),
+        expandedAlignment: Alignment.centerLeft,
         expandedCrossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _Lista(titulo: 'Diagnósticos', lineas: c.diagnosticos),

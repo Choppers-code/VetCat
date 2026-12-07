@@ -173,6 +173,11 @@ void main() {
       expect(find.text('Sin motivo anotado'), findsOneWidget);
       expect(find.text('Sano'), findsOneWidget);
       expect(find.text('Receta'), findsNothing);
+      // El detalle va alineado a la izquierda, no centrado en la tarjeta.
+      expect(
+        tester.getTopLeft(find.text('Sano')).dx,
+        lessThan(tester.getCenter(find.byType(ExpansionTile)).dx / 2),
+      );
     });
 
     testWidgets('sin consultas cerradas lo dice', (tester) async {
