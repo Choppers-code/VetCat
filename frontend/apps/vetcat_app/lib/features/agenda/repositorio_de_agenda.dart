@@ -47,5 +47,6 @@ final agendaProvider = FutureProvider.autoDispose
       return ref.watch(repositorioDeAgendaProvider).consultar(rango);
     });
 
-/// «Hoy» según el dispositivo; las pruebas lo sustituyen.
-final ahoraProvider = Provider<DateTime>((ref) => DateTime.now());
+/// «Hoy» según el dispositivo; las pruebas lo sustituyen. Se descarta cuando
+/// nadie lo lee, para que la hora no se quede en la de la primera lectura.
+final ahoraProvider = Provider.autoDispose<DateTime>((ref) => DateTime.now());

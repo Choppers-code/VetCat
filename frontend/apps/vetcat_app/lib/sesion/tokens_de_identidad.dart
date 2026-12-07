@@ -27,6 +27,22 @@ class TokensDeIdentidad {
   final String? idToken;
   final DateTime vence;
 
+  /// Identificador del usuario (`sub`) del token de acceso, o `null` si no se
+  /// puede leer. Solo para mostrar lo que es del usuario: el backend decide
+  /// siempre con el token firmado.
+  String? get sujeto {
+    final partes = acceso.split('.');
+    if (partes.length != 3) return null;
+    try {
+      final carga = jsonDecode(
+        utf8.decode(base64Url.decode(base64Url.normalize(partes[1]))),
+      );
+      return carga is Map<String, Object?> ? carga['sub'] as String? : null;
+    } on Object {
+      return null;
+    }
+  }
+
   /// Margen de 30 s para no mandar un token que vence en el camino.
   bool get vigente =>
       vence.isAfter(DateTime.now().add(const Duration(seconds: 30)));

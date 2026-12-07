@@ -164,10 +164,21 @@ class _PantallaDeAgendaState extends ConsumerState<PantallaDeAgenda> {
                     setState(() => _dia = _fecha(ref.read(ahoraProvider))),
                 child: const Text('Hoy'),
               ),
-              FilledButton.icon(
-                onPressed: () => context.push(Rutas.nuevaCita),
-                icon: const Icon(Icons.add),
-                label: const Text('Nueva cita'),
+              Wrap(
+                spacing: VetcatEspaciado.s,
+                runSpacing: VetcatEspaciado.s,
+                children: [
+                  FilledButton.icon(
+                    onPressed: () => context.push(Rutas.nuevaCita),
+                    icon: const Icon(Icons.add),
+                    label: const Text('Nueva cita'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () => context.push(Rutas.solicitudes),
+                    icon: const Icon(Icons.inbox_outlined),
+                    label: const Text('Solicitudes'),
+                  ),
+                ],
               ),
             ],
           ),

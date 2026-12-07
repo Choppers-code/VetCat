@@ -19,6 +19,7 @@ CitaResponse cita(
   String? mascotaNombre,
   String? propietarioNombre,
   String? consultorioNombre,
+  String? veterinarioKeycloakId,
 }) => CitaResponse(
   id: id,
   mascotaId: 3,
@@ -32,6 +33,7 @@ CitaResponse cita(
   mascotaNombre: mascotaNombre,
   propietarioNombre: propietarioNombre,
   consultorioNombre: consultorioNombre,
+  veterinarioKeycloakId: veterinarioKeycloakId,
 );
 
 /// Agenda en memoria: devuelve las citas que caen en el rango pedido.

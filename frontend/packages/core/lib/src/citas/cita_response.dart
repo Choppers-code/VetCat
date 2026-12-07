@@ -47,6 +47,10 @@ abstract class CitaResponse with _$CitaResponse {
     String? mascotaNombre,
     String? propietarioNombre,
     String? consultorioNombre,
+
+    /// Identidad del veterinario; solo viene en el listado de la agenda. Sirve
+    /// para saber si la cita es del usuario, no para autorizar nada.
+    String? veterinarioKeycloakId,
   }) = _CitaResponse;
 
   factory CitaResponse.fromJson(Map<String, Object?> json) =>
