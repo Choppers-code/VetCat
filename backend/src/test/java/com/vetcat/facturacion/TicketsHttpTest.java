@@ -137,7 +137,12 @@ class TicketsHttpTest {
   }
 
   private String como(String rol) {
-    return "Bearer " + tokens.emitir("usuario-" + rol, clinica.id(), List.of(rol));
+    // El subject es un UUID: la cancelación lo guarda como autor y lo valida.
+    return "Bearer "
+        + tokens.emitir(
+            UUID.nameUUIDFromBytes(("usuario-" + rol).getBytes()).toString(),
+            clinica.id(),
+            List.of(rol));
   }
 
   private String borrador(String lineas) {
