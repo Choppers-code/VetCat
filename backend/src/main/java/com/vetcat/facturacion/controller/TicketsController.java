@@ -1,5 +1,6 @@
 package com.vetcat.facturacion.controller;
 
+import com.vetcat.facturacion.dto.CancelarTicketRequest;
 import com.vetcat.facturacion.dto.EmitirTicketRequest;
 import com.vetcat.facturacion.dto.TicketRequest;
 import com.vetcat.facturacion.dto.TicketResponse;
@@ -7,6 +8,7 @@ import com.vetcat.facturacion.service.TicketsService;
 import com.vetcat.planes.web.RequiereFuncion;
 import com.vetcat.shared.Sobre;
 import jakarta.validation.Valid;
+import java.util.UUID;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
@@ -14,6 +16,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -45,6 +49,15 @@ public class TicketsController {
   public Sobre<TicketResponse> emitir(
       @PathVariable long id, @Valid @RequestBody EmitirTicketRequest datos) {
     return Sobre.ok(tickets.emitir(id, datos));
+  }
+
+  @PostMapping("/{id}/cancelar")
+  @PreAuthorize("hasRole('clinica_admin')")
+  public Sobre<TicketResponse> cancelar(
+      @PathVariable long id,
+      @Valid @RequestBody CancelarTicketRequest datos,
+      @AuthenticationPrincipal Jwt jwt) {
+    return Sobre.ok(tickets.cancelar(id, datos.motivo(), UUID.fromString(jwt.getSubject())));
   }
 
   @GetMapping("/{id}")

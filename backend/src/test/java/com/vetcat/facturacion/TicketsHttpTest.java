@@ -137,7 +137,12 @@ class TicketsHttpTest {
   }
 
   private String como(String rol) {
-    return "Bearer " + tokens.emitir("usuario-" + rol, clinica.id(), List.of(rol));
+    // El subject es un UUID: la cancelación lo guarda como autor y lo valida.
+    return "Bearer "
+        + tokens.emitir(
+            UUID.nameUUIDFromBytes(("usuario-" + rol).getBytes()).toString(),
+            clinica.id(),
+            List.of(rol));
   }
 
   private String borrador(String lineas) {
@@ -226,6 +231,70 @@ class TicketsHttpTest {
                 .content("{\"recibido\":250}")
                 .header("Authorization", como("recepcionista")))
         .andExpect(status().is(422));
+  }
+
+  @Test
+  void cancela_un_ticket_cobrado_una_sola_vez() throws Exception {
+    long id = creaTicket("{\"conceptoId\":1,\"cantidad\":1}");
+    mockMvc
+        .perform(
+            post("/api/v1/tickets/" + id + "/emitir")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"recibido\":250}")
+                .header("Authorization", como("recepcionista")))
+        .andExpect(status().isOk());
+
+    mockMvc
+        .perform(
+            post("/api/v1/tickets/" + id + "/cancelar")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"motivo\":\"Error de cobro\"}")
+                .header("Authorization", como("clinica_admin")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.estado").value("CANCELADO"))
+        .andExpect(jsonPath("$.data.folio").value(1));
+
+    mockMvc
+        .perform(
+            post("/api/v1/tickets/" + id + "/cancelar")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"motivo\":\"Otra vez\"}")
+                .header("Authorization", como("clinica_admin")))
+        .andExpect(status().is(422));
+  }
+
+  @Test
+  void un_borrador_no_se_cancela() throws Exception {
+    long id = creaTicket("{\"conceptoId\":1,\"cantidad\":1}");
+
+    mockMvc
+        .perform(
+            post("/api/v1/tickets/" + id + "/cancelar")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"motivo\":\"Error\"}")
+                .header("Authorization", como("clinica_admin")))
+        .andExpect(status().is(422));
+  }
+
+  @Test
+  void la_recepcionista_no_cancela_tickets() throws Exception {
+    long id = creaTicket("{\"conceptoId\":1,\"cantidad\":1}");
+    mockMvc
+        .perform(
+            post("/api/v1/tickets/" + id + "/emitir")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"recibido\":250}")
+                .header("Authorization", como("recepcionista")))
+        .andExpect(status().isOk());
+
+    mockMvc
+        .perform(
+            post("/api/v1/tickets/" + id + "/cancelar")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"motivo\":\"No me corresponde\"}")
+                .header("Authorization", como("recepcionista")))
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.success").value(false));
   }
 
   @Test
