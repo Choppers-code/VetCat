@@ -134,8 +134,8 @@ class EsquemaVacunasTest {
             + esquema
             + ".vacuna_aplicada"
             + " (mascota_id, vacuna_id, fecha_aplicacion, proxima_dosis_calculada,"
-            + " proxima_dosis, veterinario_id)"
-            + " VALUES (1, 1, DATE '2026-01-01', DATE '2027-01-01', DATE '2027-01-01', 1)");
+            + " proxima_dosis, intervalo_dias, veterinario_id)"
+            + " VALUES (1, 1, DATE '2026-01-01', DATE '2027-01-01', DATE '2027-01-01', 365, 1)");
   }
 
   @Test
@@ -192,9 +192,9 @@ class EsquemaVacunasTest {
                         + CLINICA_A
                         + ".vacuna_aplicada"
                         + " (mascota_id, vacuna_id, fecha_aplicacion, proxima_dosis_calculada,"
-                        + " proxima_dosis, veterinario_id)"
+                        + " proxima_dosis, intervalo_dias, veterinario_id)"
                         + " VALUES (2, 1, DATE '2026-01-01', DATE '2027-01-01',"
-                        + " DATE '2027-01-01', 1)"))
+                        + " DATE '2027-01-01', 365, 1)"))
         .hasMessageContaining("vacuna_aplicada_mascota_fk");
     assertThatThrownBy(
             () ->
@@ -203,9 +203,9 @@ class EsquemaVacunasTest {
                         + CLINICA_A
                         + ".vacuna_aplicada"
                         + " (mascota_id, vacuna_id, fecha_aplicacion, proxima_dosis_calculada,"
-                        + " proxima_dosis, veterinario_id)"
+                        + " proxima_dosis, intervalo_dias, veterinario_id)"
                         + " VALUES (1, 2, DATE '2026-01-01', DATE '2027-01-01',"
-                        + " DATE '2027-01-01', 1)"))
+                        + " DATE '2027-01-01', 365, 1)"))
         .hasMessageContaining("vacuna_aplicada_vacuna_fk");
     assertThatThrownBy(
             () ->
@@ -214,9 +214,9 @@ class EsquemaVacunasTest {
                         + CLINICA_A
                         + ".vacuna_aplicada"
                         + " (mascota_id, vacuna_id, fecha_aplicacion, proxima_dosis_calculada,"
-                        + " proxima_dosis, proxima_dosis_ajustada, veterinario_id)"
+                        + " proxima_dosis, proxima_dosis_ajustada, intervalo_dias, veterinario_id)"
                         + " VALUES (1, 1, DATE '2026-01-01', DATE '2027-01-01',"
-                        + " DATE '2026-01-01', true, 1)"))
+                        + " DATE '2026-01-01', true, 365, 1)"))
         .hasMessageContaining("vacuna_aplicada_proxima_dosis_posterior");
   }
 
@@ -251,9 +251,52 @@ class EsquemaVacunasTest {
                         + CLINICA_A
                         + ".vacuna_aplicada"
                         + " (mascota_id, vacuna_id, fecha_aplicacion, proxima_dosis_calculada,"
-                        + " proxima_dosis, veterinario_id)"
+                        + " proxima_dosis, intervalo_dias, veterinario_id)"
                         + " VALUES (1, 2, DATE '2026-01-01', DATE '2027-01-01',"
-                        + " DATE '2027-01-01', 1)"))
+                        + " DATE '2027-01-01', 365, 1)"))
         .hasMessageContaining("vacuna_aplicada_vacuna_fk");
+  }
+
+  @Test
+  void la_proxima_dosis_calculada_debe_ser_la_fecha_mas_el_intervalo_guardado()
+      throws SQLException {
+    mascota(CLINICA_A);
+    vacuna(CLINICA_A, "Rabia");
+    assertThatThrownBy(
+            () ->
+                ejecuta(
+                    "INSERT INTO "
+                        + CLINICA_A
+                        + ".vacuna_aplicada"
+                        + " (mascota_id, vacuna_id, fecha_aplicacion, proxima_dosis_calculada,"
+                        + " proxima_dosis, intervalo_dias, veterinario_id)"
+                        + " VALUES (1, 1, DATE '2026-01-01', DATE '2027-01-01',"
+                        + " DATE '2027-01-01', 30, 1)"))
+        .hasMessageContaining("vacuna_aplicada_calculo_coherente");
+  }
+
+  @Test
+  void las_versiones_de_una_aplicacion_no_se_modifican_ni_se_borran() throws SQLException {
+    mascota(CLINICA_A);
+    vacuna(CLINICA_A, "Rabia");
+    aplicacion(CLINICA_A);
+    ejecuta(
+        "INSERT INTO "
+            + CLINICA_A
+            + ".vacuna_aplicada_version"
+            + " (vacuna_aplicada_id, numero, fecha_aplicacion, proxima_dosis_calculada,"
+            + " proxima_dosis, proxima_dosis_ajustada, intervalo_dias, veterinario_id,"
+            + " autor_keycloak_id)"
+            + " VALUES (1, 1, DATE '2026-01-01', DATE '2027-01-01', DATE '2027-01-01',"
+            + " false, 365, 1, 'c2d10b20-c7c6-4f82-bf11-000000000001')");
+    assertThatThrownBy(
+            () ->
+                ejecuta(
+                    "UPDATE "
+                        + CLINICA_A
+                        + ".vacuna_aplicada_version SET lote = 'otro' WHERE numero = 1"))
+        .hasMessageContaining("inmutables");
+    assertThatThrownBy(() -> ejecuta("DELETE FROM " + CLINICA_A + ".vacuna_aplicada_version"))
+        .hasMessageContaining("inmutables");
   }
 }
