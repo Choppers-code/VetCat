@@ -4,10 +4,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:vetcat_app/features/expediente/repositorio_de_expediente.dart';
 import 'package:vetcat_app/features/sesion/controlador_de_clinica.dart';
 import 'package:vetcat_app/features/vacunas/pantalla_de_vacunas.dart';
+import 'package:vetcat_app/features/vacunas/repositorio_de_alertas.dart';
 import 'package:vetcat_app/features/vacunas/repositorio_de_vacunas.dart';
 import 'package:vetcat_core/vetcat_core.dart';
 import 'package:vetcat_ui/vetcat_ui.dart';
 
+import 'alertas_de_vacunas_test.dart' show AlertasFalsas;
 import 'apoyo.dart';
 
 /// Catálogo en memoria: crear y editar cambian la lista, como haría el backend.
@@ -100,6 +102,7 @@ void main() {
       ProviderScope(
         overrides: [
           repositorioDeVacunasProvider.overrideWithValue(vacunas),
+          repositorioDeAlertasProvider.overrideWithValue(AlertasFalsas()),
           clinicaIdProvider.overrideWithValue(1),
           rolesProvider.overrideWithValue(roles),
         ],

@@ -11,6 +11,7 @@ import '../agenda/repositorio_de_agenda.dart';
 import '../agenda/repositorio_de_cancelaciones.dart';
 import '../agenda/repositorio_de_solicitudes.dart';
 import '../expediente/repositorio_de_expediente.dart';
+import '../vacunas/repositorio_de_alertas.dart';
 
 const _dias = [
   'lunes',
@@ -99,6 +100,7 @@ class TableroDeHoy extends ConsumerWidget {
           ..invalidate(agendaProvider(rango))
           ..invalidate(solicitudesPendientesProvider(_inicioDeHoy(ahora)));
         if (esVeterinario) ref.invalidate(cancelacionesPendientesProvider);
+        ref.invalidate(alertasDeVacunasProvider);
         // Un fallo ya lo muestra su sección: aquí solo se espera.
         try {
           await ref.read(agendaProvider(rango).future);
@@ -118,6 +120,7 @@ class TableroDeHoy extends ConsumerWidget {
           const SizedBox(height: VetcatEspaciado.m),
           const _Accesos(),
           if (esVeterinario) const _AvisoDeCancelaciones(),
+          const _AvisoDeVacunas(),
           _Seccion(
             titulo: esVeterinario ? 'Tus citas de hoy' : 'Citas de hoy',
             hijo: citas.when(
@@ -373,6 +376,40 @@ class _AvisoDeCancelaciones extends ConsumerWidget {
           ),
           trailing: const Icon(Icons.chevron_right),
           onTap: () => context.push(Rutas.cancelaciones),
+        ),
+      ),
+    );
+  }
+}
+
+/// Aviso de dosis vencidas (VAC-007) que lleva a la pantalla de Vacunas.
+/// Sin vencidas, sin permiso o si la lista falla, no ocupa espacio.
+class _AvisoDeVacunas extends ConsumerWidget {
+  const _AvisoDeVacunas();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final total = ref
+        .watch(alertasDeVacunasProvider)
+        .value
+        ?.where((a) => a.vencida)
+        .length;
+    if (total == null || total == 0) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        VetcatEspaciado.m,
+        VetcatEspaciado.m,
+        VetcatEspaciado.m,
+        0,
+      ),
+      child: Card(
+        margin: EdgeInsets.zero,
+        color: VetcatColores.durazno,
+        child: ListTile(
+          leading: const Icon(Icons.vaccines, color: VetcatColores.error),
+          title: Text(total == 1 ? '1 dosis vencida' : '$total dosis vencidas'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => context.go(Rutas.vacunas),
         ),
       ),
     );

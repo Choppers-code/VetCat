@@ -7,12 +7,14 @@ import 'package:vetcat_app/features/agenda/repositorio_de_cancelaciones.dart';
 import 'package:vetcat_app/features/agenda/repositorio_de_solicitudes.dart';
 import 'package:vetcat_app/features/expediente/repositorio_de_expediente.dart';
 import 'package:vetcat_app/features/sesion/controlador_de_clinica.dart';
+import 'package:vetcat_app/features/vacunas/repositorio_de_alertas.dart';
 import 'package:vetcat_app/features/veterinario/tablero_de_hoy.dart';
 import 'package:vetcat_app/navegacion/destinos.dart';
 import 'package:vetcat_core/vetcat_core.dart';
 import 'package:vetcat_ui/vetcat_ui.dart';
 
 import 'agenda_test.dart' show AgendaFalsa, cita;
+import 'alertas_de_vacunas_test.dart' show AlertasFalsas, alerta;
 import 'apoyo.dart';
 import 'bandeja_de_cancelaciones_test.dart' show CancelacionesFalsas, solicitud;
 
@@ -37,6 +39,7 @@ void main() {
   final ahora = DateTime(2026, 12, 7, 10);
   late AgendaFalsa agenda;
   late _CancelacionesContadas cancelaciones;
+  late AlertasFalsas alertas;
 
   setUp(() {
     agenda = AgendaFalsa()
@@ -86,6 +89,7 @@ void main() {
         ),
       ];
     cancelaciones = _CancelacionesContadas();
+    alertas = AlertasFalsas();
   });
 
   Future<void> abrir(
@@ -113,6 +117,7 @@ void main() {
         overrides: [
           repositorioDeAgendaProvider.overrideWithValue(agenda),
           repositorioDeCancelacionesProvider.overrideWithValue(cancelaciones),
+          repositorioDeAlertasProvider.overrideWithValue(alertas),
           ahoraProvider.overrideWithValue(ahora),
           clinicaIdProvider.overrideWithValue(1),
           rolesProvider.overrideWithValue(roles),
@@ -199,6 +204,47 @@ void main() {
 
       expect(cancelaciones.llamadas, 0);
       expect(find.textContaining('cancelaci'), findsNothing);
+    });
+  });
+
+  group('vacunas', () {
+    testWidgets('avisa de las dosis vencidas y lleva a Vacunas', (
+      tester,
+    ) async {
+      alertas.lista = [
+        alerta(1, 'Luna', -2),
+        alerta(2, 'Rocky', -1),
+        alerta(3, 'Milo', 4),
+      ];
+      await abrir(tester);
+
+      await tester.tap(find.text('2 dosis vencidas'));
+      await tester.pumpAndSettle();
+
+      expect(find.text(Rutas.vacunas), findsOneWidget);
+    });
+
+    testWidgets('solo próximas, sin vencidas, no hay aviso', (tester) async {
+      alertas.lista = [alerta(3, 'Milo', 4)];
+      await abrir(tester);
+
+      expect(find.textContaining('vencida'), findsNothing);
+    });
+
+    testWidgets('si la lista falla no inventa un número', (tester) async {
+      alertas.error = errorDeApi(500, 'detalle interno');
+      await abrir(tester);
+
+      expect(find.textContaining('vencida'), findsNothing);
+      expect(find.text('detalle interno'), findsNothing);
+    });
+
+    testWidgets('la recepción no pide las alertas', (tester) async {
+      alertas.lista = [alerta(1, 'Luna', -2)];
+      await abrir(tester, roles: const ['recepcionista']);
+
+      expect(alertas.llamadas, 0);
+      expect(find.textContaining('vencida'), findsNothing);
     });
   });
 

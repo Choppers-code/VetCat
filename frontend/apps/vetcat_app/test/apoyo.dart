@@ -5,12 +5,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:vetcat_app/features/sesion/almacen_de_clinica.dart';
 import 'package:vetcat_app/features/sesion/controlador_de_clinica.dart';
 import 'package:vetcat_app/features/sesion/repositorio_de_sesion.dart';
+import 'package:vetcat_app/features/vacunas/repositorio_de_alertas.dart';
 import 'package:vetcat_app/main.dart';
 import 'package:vetcat_app/sesion/almacen_de_tokens.dart';
 import 'package:vetcat_app/sesion/autenticador.dart';
 import 'package:vetcat_app/sesion/controlador_de_sesion.dart';
 import 'package:vetcat_app/sesion/tokens_de_identidad.dart';
 import 'package:vetcat_core/vetcat_core.dart';
+
+import 'alertas_de_vacunas_test.dart' show AlertasFalsas;
 
 TokensDeIdentidad tokens({
   Duration vida = const Duration(minutes: 5),
@@ -156,6 +159,8 @@ class Entorno {
     almacenDeClinicaProvider.overrideWithValue(ultima),
     autenticadorProvider.overrideWithValue(auth),
     repositorioDeSesionProvider.overrideWithValue(repositorio),
+    // El tablero Hoy y Vacunas piden las alertas; sin esto irían a la red.
+    repositorioDeAlertasProvider.overrideWithValue(AlertasFalsas()),
     ...extra,
   ];
 
