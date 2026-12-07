@@ -30,7 +30,13 @@ public class TurnosService {
     return turnos.findFirstByCerradoEnIsNull().map(TurnosService::aRespuesta);
   }
 
-  /** Abre el turno con su fondo; solo puede haber uno abierto por clínica. */
+  /**
+   * Abre el turno con su fondo; solo puede haber uno abierto por clínica.
+   *
+   * <p>FAC-009 habla de un turno por recepcionista. Se mantiene uno por clínica hasta que la
+   * consola tenga varios puestos; cambiarlo pide migración y que el cobro sepa de qué recepcionista
+   * es.
+   */
   @Transactional("tenantTransactionManager")
   public TurnoResponse abrir(BigDecimal fondo, UUID actor) {
     if (turnos.findFirstByCerradoEnIsNull().isPresent()) {

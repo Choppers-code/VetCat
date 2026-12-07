@@ -5,6 +5,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.jayway.jsonpath.JsonPath;
 import com.vetcat.plataforma.dto.AltaClinicaRequest;
 import com.vetcat.plataforma.dto.ClinicaResponse;
 import com.vetcat.plataforma.service.AprovisionamientoClinicaService;
@@ -109,11 +110,19 @@ class TurnosHttpTest {
       jdbc.update("UPDATE catalogo.clinica SET plan_id = ? WHERE id = ?", plan, clinica.id());
     }
     String e = clinica.esquema();
-    jdbc.update("DELETE FROM " + e + ".pago");
-    jdbc.update("DELETE FROM " + e + ".turno_caja");
-    jdbc.update("DELETE FROM " + e + ".ticket");
-    jdbc.update("ALTER TABLE " + e + ".turno_caja ALTER COLUMN id RESTART WITH 1");
-    jdbc.update("ALTER TABLE " + e + ".ticket ALTER COLUMN id RESTART WITH 1");
+    // TRUNCATE no dispara los triggers de inmutabilidad de tickets emitidos.
+    jdbc.execute(
+        "TRUNCATE "
+            + e
+            + ".pago, "
+            + e
+            + ".turno_caja, "
+            + e
+            + ".linea_ticket, "
+            + e
+            + ".ticket, "
+            + e
+            + ".concepto RESTART IDENTITY CASCADE");
   }
 
   private String como(String rol) {
@@ -173,6 +182,123 @@ class TurnosHttpTest {
                 .content("{\"fondo\":0}")
                 .header("Authorization", como("recepcionista")))
         .andExpect(status().isConflict());
+  }
+
+  @Test
+  void el_admin_no_abre_ni_cierra_el_turno() throws Exception {
+    mockMvc
+        .perform(
+            post("/api/v1/caja/turnos")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"fondo\":100}")
+                .header("Authorization", como("clinica_admin")))
+        .andExpect(status().isForbidden());
+
+    mockMvc
+        .perform(
+            post("/api/v1/caja/turnos")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"fondo\":100}")
+                .header("Authorization", como("recepcionista")))
+        .andExpect(status().isCreated());
+
+    mockMvc
+        .perform(
+            post("/api/v1/caja/turnos/cerrar")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"contado\":100}")
+                .header("Authorization", como("clinica_admin")))
+        .andExpect(status().isForbidden());
+
+    mockMvc
+        .perform(get("/api/v1/caja/turnos").header("Authorization", como("clinica_admin")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.fondo").value(100.0));
+  }
+
+  @Test
+  void sin_turno_abierto_no_se_cobra() throws Exception {
+    long concepto =
+        jdbc.queryForObject(
+            "INSERT INTO "
+                + clinica.esquema()
+                + ".concepto (nombre, tipo, precio) VALUES ('Consulta', 'SERVICIO', 250)"
+                + " RETURNING id",
+            Long.class);
+    String respuesta =
+        mockMvc
+            .perform(
+                post("/api/v1/tickets")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"lineas\":[{\"conceptoId\":" + concepto + ",\"cantidad\":1}]}")
+                    .header("Authorization", como("recepcionista")))
+            .andExpect(status().isCreated())
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+    long ticketId = ((Number) JsonPath.read(respuesta, "$.data.id")).longValue();
+
+    mockMvc
+        .perform(
+            post("/api/v1/tickets/" + ticketId + "/emitir")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"recibido\":250}")
+                .header("Authorization", como("recepcionista")))
+        .andExpect(status().is(422))
+        .andExpect(jsonPath("$.success").value(false));
+
+    mockMvc
+        .perform(
+            post("/api/v1/caja/turnos")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"fondo\":0}")
+                .header("Authorization", como("recepcionista")))
+        .andExpect(status().isCreated());
+
+    mockMvc
+        .perform(
+            post("/api/v1/tickets/" + ticketId + "/emitir")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"recibido\":250}")
+                .header("Authorization", como("recepcionista")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.estado").value("PAGADO"));
+  }
+
+  @Test
+  void no_cancela_un_ticket_de_un_turno_cerrado() throws Exception {
+    String e = clinica.esquema();
+    long turno =
+        jdbc.queryForObject(
+            "INSERT INTO "
+                + e
+                + ".turno_caja (abierto_por, fondo, cerrado_en, cerrado_por, contado, esperado,"
+                + " diferencia) VALUES ('"
+                + UUID.randomUUID()
+                + "', 0, now(), '"
+                + UUID.randomUUID()
+                + "', 100, 100, 0) RETURNING id",
+            Long.class);
+    long ticket =
+        jdbc.queryForObject(
+            "INSERT INTO "
+                + e
+                + ".ticket (folio, estado, total, emitido_en) VALUES (1, 'PAGADO', 100, now())"
+                + " RETURNING id",
+            Long.class);
+    jdbc.update(
+        "INSERT INTO " + e + ".pago (ticket_id, recibido, cambio, turno_id) VALUES (?, 100, 0, ?)",
+        ticket,
+        turno);
+
+    mockMvc
+        .perform(
+            post("/api/v1/tickets/" + ticket + "/cancelar")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"motivo\":\"Ya se cerró la caja\"}")
+                .header("Authorization", como("clinica_admin")))
+        .andExpect(status().is(422))
+        .andExpect(jsonPath("$.success").value(false));
   }
 
   @Test

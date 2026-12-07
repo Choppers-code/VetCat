@@ -39,12 +39,14 @@ public class TurnosController {
 
   @PostMapping
   @ResponseStatus(HttpStatus.CREATED)
+  @PreAuthorize("hasRole('recepcionista')")
   public Sobre<TurnoResponse> abrir(
       @Valid @RequestBody AbrirTurnoRequest datos, @AuthenticationPrincipal Jwt jwt) {
     return Sobre.ok(turnos.abrir(datos.fondo(), UUID.fromString(jwt.getSubject())));
   }
 
   @PostMapping("/cerrar")
+  @PreAuthorize("hasRole('recepcionista')")
   public Sobre<TurnoResponse> cerrar(
       @Valid @RequestBody CerrarTurnoRequest datos, @AuthenticationPrincipal Jwt jwt) {
     return Sobre.ok(turnos.cerrar(datos.contado(), UUID.fromString(jwt.getSubject())));
