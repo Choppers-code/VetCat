@@ -8,6 +8,7 @@ abstract final class Rutas {
   static const clientePerfil = '$cliente/perfil';
   static const agenda = '$veterinario/agenda';
   static const nuevaCita = '$agenda/nueva';
+  static const vacunas = '$veterinario/vacunas';
   static const solicitudes = '$veterinario/solicitudes';
   static const cancelaciones = '$veterinario/cancelaciones';
 

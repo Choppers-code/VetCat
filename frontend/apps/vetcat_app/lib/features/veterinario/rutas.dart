@@ -6,6 +6,7 @@ import '../agenda/bandeja_de_solicitudes.dart';
 import '../agenda/formulario_de_cita.dart';
 import '../agenda/pantalla_de_agenda.dart';
 import '../mascotas/ficha_de_mascota.dart';
+import '../vacunas/pantalla_de_vacunas.dart';
 import 'inicio.dart';
 
 /// Árbol de la vista de veterinario (y del resto del personal). Los destinos de
@@ -26,6 +27,10 @@ final rutasDeVeterinario = ShellRoute(
               builder: (context, state) => const FormularioDeCita(),
             ),
           ],
+        ),
+        GoRoute(
+          path: 'vacunas',
+          builder: (context, state) => const PantallaDeVacunas(),
         ),
         GoRoute(
           path: 'solicitudes',
