@@ -21,6 +21,8 @@ class PortalFalso implements RepositorioDelPortal {
   Object? error;
   List<CitaPortalResponse> citasDe = [];
   final pedidas = <bool>[];
+  final cancelaciones = <(int, String)>[];
+  Object? errorAlCancelar;
 
   @override
   Future<List<MascotaPortalResponse>> mascotas() async {
@@ -41,6 +43,21 @@ class PortalFalso implements RepositorioDelPortal {
     return lista.firstWhere(
       (m) => m.id == id,
       orElse: () => throw errorDeApi(404, 'No encontrado'),
+    );
+  }
+
+  @override
+  Future<SolicitudCancelacionResponse> pedirCancelacion(
+    int citaId,
+    String motivo,
+  ) async {
+    if (errorAlCancelar != null) throw errorAlCancelar!;
+    cancelaciones.add((citaId, motivo));
+    return SolicitudCancelacionResponse(
+      id: 1,
+      citaId: citaId,
+      estado: EstadoDeSolicitud.pendiente,
+      motivo: motivo,
     );
   }
 }
