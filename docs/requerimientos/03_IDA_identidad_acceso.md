@@ -49,7 +49,7 @@ Todas las superficies. Autenticación con Keycloak (OIDC, Authorization Code + P
 - **Actor:** Persona sin cuenta · **Superficie:** `APP` · **Prioridad:** Debe
 - **Criterios de aceptación:**
   - Una cuenta sin correo confirmado no entra.
-  - La contraseña se establece después de confirmar el correo (Keycloak 26.7+). El registro por cuenta propia y `verifyEmail` siguen activos.
+  - La contraseña se establece después de confirmar el correo (Keycloak 26.7+; el stack usa 26.8.2). El registro por cuenta propia y `verifyEmail` siguen activos.
   - El registro por cuenta propia solo crea el rol `cliente`; nunca otro rol.
   - Una cuenta recién creada no ve ninguna mascota hasta vincularse a un propietario (IDA-008).
 
