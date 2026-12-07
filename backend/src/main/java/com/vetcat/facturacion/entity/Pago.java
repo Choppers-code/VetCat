@@ -24,12 +24,20 @@ public class Pago {
 
   private BigDecimal cambio;
 
+  @Column(name = "turno_id")
+  private Long turnoId;
+
   protected Pago() {}
 
   public Pago(Long ticketId, BigDecimal recibido, BigDecimal cambio) {
+    this(ticketId, recibido, cambio, null);
+  }
+
+  public Pago(Long ticketId, BigDecimal recibido, BigDecimal cambio, Long turnoId) {
     this.ticketId = ticketId;
     this.recibido = recibido;
     this.cambio = cambio;
+    this.turnoId = turnoId;
   }
 
   public BigDecimal getRecibido() {
@@ -38,5 +46,9 @@ public class Pago {
 
   public BigDecimal getCambio() {
     return cambio;
+  }
+
+  public Long getTurnoId() {
+    return turnoId;
   }
 }

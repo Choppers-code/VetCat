@@ -9,10 +9,13 @@ import com.vetcat.facturacion.entity.Concepto;
 import com.vetcat.facturacion.entity.LineaTicket;
 import com.vetcat.facturacion.entity.Pago;
 import com.vetcat.facturacion.entity.Ticket;
+import com.vetcat.facturacion.entity.TurnoCaja;
 import com.vetcat.facturacion.repository.ConceptoRepository;
 import com.vetcat.facturacion.repository.LineaTicketRepository;
 import com.vetcat.facturacion.repository.PagoRepository;
 import com.vetcat.facturacion.repository.TicketRepository;
+import com.vetcat.facturacion.repository.TurnoCajaRepository;
+import com.vetcat.planes.service.VerificadorDePlan;
 import com.vetcat.tenancy.TenantContext;
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -40,6 +43,8 @@ public class TicketsService {
   private final PagoRepository pagos;
   private final ConceptoRepository conceptos;
   private final CatalogoFachada catalogo;
+  private final TurnoCajaRepository turnos;
+  private final VerificadorDePlan planes;
   private final Clock reloj;
 
   public TicketsService(
@@ -48,12 +53,16 @@ public class TicketsService {
       PagoRepository pagos,
       ConceptoRepository conceptos,
       CatalogoFachada catalogo,
+      TurnoCajaRepository turnos,
+      VerificadorDePlan planes,
       Clock reloj) {
     this.tickets = tickets;
     this.lineas = lineas;
     this.pagos = pagos;
     this.conceptos = conceptos;
     this.catalogo = catalogo;
+    this.turnos = turnos;
+    this.planes = planes;
     this.reloj = reloj;
   }
 
@@ -103,13 +112,14 @@ public class TicketsService {
       throw new TicketInvalidoException("El efectivo no cubre el total");
     }
 
+    Long turnoId = resolverTurno();
     tickets.bloquearFolio(CLAVE_FOLIO);
     long folio = Optional.ofNullable(tickets.ultimoFolio()).orElse(0L) + 1;
     ticket.emitir(folio, reloj.instant());
     // FAC-003 y FAC-004 se componen en la misma transacción: la venta es en efectivo, sin apartado.
     ticket.pagar();
     BigDecimal cambio = datos.recibido().subtract(total);
-    pagos.saveAndFlush(new Pago(id, datos.recibido(), cambio));
+    pagos.saveAndFlush(new Pago(id, datos.recibido(), cambio, turnoId));
     return aRespuesta(ticket, suyas, cambio);
   }
 
@@ -120,6 +130,7 @@ public class TicketsService {
     if (!"PAGADO".equals(ticket.getEstado())) {
       throw new TicketInvalidoException("Solo se cancela un ticket cobrado");
     }
+    verificarTurnoAbierto(id);
     ticket.cancelar(actor, motivo.strip(), reloj.instant());
     BigDecimal cambio = pagos.findByTicketId(id).map(Pago::getCambio).orElse(null);
     return aRespuesta(ticket, lineas.findByTicketIdOrderById(id), cambio);
@@ -155,6 +166,38 @@ public class TicketsService {
         ticket.getTotal(),
         pago.getRecibido(),
         pago.getCambio());
+  }
+
+  /**
+   * Turno al que se imputa el cobro. Si el plan incluye `turno_caja`, es obligatorio y se bloquea
+   * para que un cierre simultáneo no deje el pago fuera del arqueo (FAC-009).
+   */
+  private Long resolverTurno() {
+    long clinicaId = TenantContext.actual().orElseThrow();
+    boolean exigeTurno =
+        planes.planDe(clinicaId).map(plan -> plan.incluye("turno_caja")).orElse(false);
+    if (exigeTurno) {
+      return turnos
+          .bloquearAbierto()
+          .orElseThrow(() -> new TicketInvalidoException("No hay un turno de caja abierto"))
+          .getId();
+    }
+    return turnos.findFirstByCerradoEnIsNull().map(TurnoCaja::getId).orElse(null);
+  }
+
+  /** FAC-007: un ticket de un turno cerrado no se cancela. */
+  private void verificarTurnoAbierto(long ticketId) {
+    Optional<Pago> pago = pagos.findByTicketId(ticketId);
+    if (pago.isEmpty() || pago.get().getTurnoId() == null) {
+      return;
+    }
+    turnos
+        .bloquearPorId(pago.get().getTurnoId())
+        .filter(turno -> turno.getCerradoEn() != null)
+        .ifPresent(
+            turno -> {
+              throw new TicketInvalidoException("El turno de caja ya está cerrado");
+            });
   }
 
   private static TicketResponse aRespuesta(
