@@ -128,6 +128,63 @@ void main() {
     expect(v.activo, isTrue);
   });
 
+  test('lee la forma que recibe la recepción, sin id ni intervalo', () {
+    final v = VacunaDelCatalogo.fromJson({
+      'nombre': 'Rabia',
+      'especie': 'PERRO',
+      'existencia': 4,
+    });
+
+    expect(v.id, isNull);
+    expect(v.intervaloDias, isNull);
+    expect(v.existencia, 4);
+    expect(v.activo, isTrue);
+  });
+
+  test('lee la recepción sin inventario: ni existencia', () {
+    final v = VacunaDelCatalogo.fromJson({
+      'nombre': 'Rabia',
+      'especie': 'GATO',
+    });
+
+    expect(v.existencia, isNull);
+    expect(v.especie, Especie.gato);
+  });
+
+  testWidgets('la recepción ve nombre, especie y existencia, sin editar', (
+    tester,
+  ) async {
+    vacunas.lista = [
+      const VacunaDelCatalogo(
+        nombre: 'Rabia',
+        especie: Especie.perro,
+        existencia: 4,
+      ),
+      const VacunaDelCatalogo(nombre: 'Triple', especie: Especie.gato),
+    ];
+
+    await abrir(tester, roles: const ['recepcionista']);
+
+    expect(find.text('Perro · existencia 4'), findsOneWidget);
+    expect(find.text('Gato'), findsOneWidget);
+    expect(find.text('Nueva vacuna'), findsNothing);
+    expect(find.byIcon(Icons.edit_outlined), findsNothing);
+  });
+
+  testWidgets('una vacuna sin id no se puede editar ni con permiso', (
+    tester,
+  ) async {
+    vacunas.lista = [
+      const VacunaDelCatalogo(nombre: 'Rabia', especie: Especie.perro),
+    ];
+
+    await abrir(tester);
+    await tester.tap(find.text('Rabia'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Editar vacuna'), findsNothing);
+  });
+
   testWidgets('sin vacunas lo dice', (tester) async {
     await abrir(tester);
 

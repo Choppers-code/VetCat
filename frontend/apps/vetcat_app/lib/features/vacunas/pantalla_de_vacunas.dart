@@ -14,6 +14,13 @@ bool puedeMantenerVacunas(List<String> roles) =>
 
 String _dias(int n) => n == 1 ? 'cada día' : 'cada $n días';
 
+/// Especie y, si el rol los recibe, el intervalo y la existencia.
+String _detalle(VacunaDelCatalogo v) => [
+  v.especie.etiqueta,
+  if (v.intervaloDias != null) _dias(v.intervaloDias!),
+  if (v.existencia != null) 'existencia ${v.existencia}',
+].join(' · ');
+
 /// Catálogo de vacunas de la clínica: nombre, especie e intervalo entre dosis.
 class PantallaDeVacunas extends ConsumerWidget {
   const PantallaDeVacunas({super.key});
@@ -44,13 +51,11 @@ class PantallaDeVacunas extends ConsumerWidget {
                         Card(
                           child: ListTile(
                             title: Text(v.nombre),
-                            subtitle: Text(
-                              '${v.especie.etiqueta} · ${_dias(v.intervaloDias)}',
-                            ),
-                            trailing: puedeEditar
+                            subtitle: Text(_detalle(v)),
+                            trailing: puedeEditar && v.id != null
                                 ? const Icon(Icons.edit_outlined)
                                 : null,
-                            onTap: puedeEditar
+                            onTap: puedeEditar && v.id != null
                                 ? () => abrirFormularioDeVacuna(
                                     context,
                                     vacuna: v,

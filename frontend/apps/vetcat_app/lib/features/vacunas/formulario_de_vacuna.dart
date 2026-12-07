@@ -30,7 +30,7 @@ class FormularioDeVacuna extends ConsumerStatefulWidget {
 class _Estado extends ConsumerState<FormularioDeVacuna> {
   late final _nombre = TextEditingController(text: widget.vacuna?.nombre);
   late final _intervalo = TextEditingController(
-    text: widget.vacuna?.intervaloDias.toString(),
+    text: widget.vacuna?.intervaloDias?.toString(),
   );
   late Especie? _especie = widget.vacuna?.especie;
   late bool _activa = widget.vacuna?.activo ?? true;
@@ -66,7 +66,8 @@ class _Estado extends ConsumerState<FormularioDeVacuna> {
     final contenedor = ProviderScope.containerOf(context, listen: false);
     try {
       final vacuna = widget.vacuna;
-      if (vacuna == null) {
+      final id = vacuna?.id;
+      if (vacuna == null || id == null) {
         await repositorio.crear(
           nombre: nombre,
           especie: especie,
@@ -74,7 +75,7 @@ class _Estado extends ConsumerState<FormularioDeVacuna> {
         );
       } else {
         await repositorio.editar(
-          vacuna.id,
+          id,
           nombre: nombre,
           especie: especie,
           intervaloDias: intervalo,

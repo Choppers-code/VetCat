@@ -3,34 +3,42 @@ import 'package:vetcat_core/vetcat_core.dart';
 
 import '../sesion/controlador_de_clinica.dart';
 
-/// Una vacuna del catálogo de la clínica (VAC-001).
+/// Una vacuna del catálogo de la clínica (VAC-001). El backend manda dos
+/// formas: veterinario y administrador reciben `id` e `intervaloDias`; la
+/// recepción solo nombre, especie y, con inventario, la existencia (VAC-008).
+/// Por eso `id`, `intervaloDias` y `existencia` pueden faltar.
 class VacunaDelCatalogo {
   const VacunaDelCatalogo({
-    required this.id,
     required this.nombre,
     required this.especie,
-    required this.intervaloDias,
+    this.id,
+    this.intervaloDias,
+    this.existencia,
     this.activo = true,
   });
 
   factory VacunaDelCatalogo.fromJson(Map<String, Object?> json) =>
       VacunaDelCatalogo(
-        id: json['id']! as int,
+        id: (json['id'] as num?)?.toInt(),
         nombre: json['nombre']! as String,
         especie: Especie.values.firstWhere(
           (e) => e.name.toUpperCase() == json['especie'],
           orElse: () => Especie.otra,
         ),
-        intervaloDias: json['intervaloDias']! as int,
+        intervaloDias: (json['intervaloDias'] as num?)?.toInt(),
+        existencia: (json['existencia'] as num?)?.toInt(),
         activo: json['activo'] as bool? ?? true,
       );
 
-  final int id;
+  final int? id;
   final String nombre;
   final Especie especie;
 
-  /// Días entre una dosis y la siguiente.
-  final int intervaloDias;
+  /// Días entre una dosis y la siguiente; la recepción no lo recibe.
+  final int? intervaloDias;
+
+  /// Unidades en inventario, solo si la clínica lleva inventario.
+  final int? existencia;
   final bool activo;
 }
 
