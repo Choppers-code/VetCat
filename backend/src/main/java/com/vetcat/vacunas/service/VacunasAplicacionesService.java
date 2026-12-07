@@ -71,7 +71,9 @@ public class VacunasAplicacionesService {
                 peticion.vacunaId(),
                 peticion.fechaAplicacion(),
                 vacuna.getIntervaloDias(),
-                calculo,
+                calculo.calculada(),
+                calculo.efectiva(),
+                calculo.ajustada(),
                 texto(peticion.lote()),
                 texto(peticion.observaciones()),
                 contexto.veterinarioId(),
@@ -110,7 +112,9 @@ public class VacunasAplicacionesService {
 
     aplicacion.corregir(
         peticion.fechaAplicacion(),
-        calculo,
+        calculo.calculada(),
+        calculo.efectiva(),
+        calculo.ajustada(),
         texto(peticion.lote()),
         texto(peticion.observaciones()),
         contexto.veterinarioId(),

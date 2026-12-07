@@ -1,6 +1,5 @@
 package com.vetcat.vacunas.entity;
 
-import com.vetcat.vacunas.service.CalculoProximaDosis;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -70,7 +69,9 @@ public class VacunaAplicada {
       long vacunaId,
       LocalDate fechaAplicacion,
       int intervaloDias,
-      CalculoProximaDosis calculo,
+      LocalDate proximaDosisCalculada,
+      LocalDate proximaDosis,
+      boolean proximaDosisAjustada,
       String lote,
       String observaciones,
       long veterinarioId,
@@ -81,13 +82,21 @@ public class VacunaAplicada {
     this.veterinarioId = veterinarioId;
     this.version = 1;
     this.actualizadaEn = ahora;
-    actualizar(fechaAplicacion, calculo, lote, observaciones);
+    actualizar(
+        fechaAplicacion,
+        proximaDosisCalculada,
+        proximaDosis,
+        proximaDosisAjustada,
+        lote,
+        observaciones);
   }
 
   /** La corrección reemplaza la foto vigente; las anteriores siguen en la tabla de versiones. */
   public void corregir(
       LocalDate fechaAplicacion,
-      CalculoProximaDosis calculo,
+      LocalDate proximaDosisCalculada,
+      LocalDate proximaDosis,
+      boolean proximaDosisAjustada,
       String lote,
       String observaciones,
       long veterinarioId,
@@ -96,15 +105,26 @@ public class VacunaAplicada {
     this.veterinarioId = veterinarioId;
     this.version = version;
     this.actualizadaEn = ahora;
-    actualizar(fechaAplicacion, calculo, lote, observaciones);
+    actualizar(
+        fechaAplicacion,
+        proximaDosisCalculada,
+        proximaDosis,
+        proximaDosisAjustada,
+        lote,
+        observaciones);
   }
 
   private void actualizar(
-      LocalDate fechaAplicacion, CalculoProximaDosis calculo, String lote, String observaciones) {
+      LocalDate fechaAplicacion,
+      LocalDate proximaDosisCalculada,
+      LocalDate proximaDosis,
+      boolean proximaDosisAjustada,
+      String lote,
+      String observaciones) {
     this.fechaAplicacion = fechaAplicacion;
-    this.proximaDosisCalculada = calculo.calculada();
-    this.proximaDosis = calculo.efectiva();
-    this.proximaDosisAjustada = calculo.ajustada();
+    this.proximaDosisCalculada = proximaDosisCalculada;
+    this.proximaDosis = proximaDosis;
+    this.proximaDosisAjustada = proximaDosisAjustada;
     this.lote = lote;
     this.observaciones = observaciones;
   }
