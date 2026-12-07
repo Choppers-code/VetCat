@@ -1,0 +1,25 @@
+package com.vetcat.facturacion.repository;
+
+import com.vetcat.facturacion.entity.Ticket;
+import jakarta.persistence.LockModeType;
+import java.util.Optional;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+/** Tickets de la clínica (FAC-002 a FAC-008). */
+public interface TicketRepository extends JpaRepository<Ticket, Long> {
+
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
+  @Query("select t from Ticket t where t.id = :id")
+  Optional<Ticket> findForUpdateById(@Param("id") Long id);
+
+  /** Folio más alto de la clínica; el siguiente se calcula con la transacción bloqueada. */
+  @Query("select max(t.folio) from Ticket t")
+  Long ultimoFolio();
+
+  /** Serializa el cálculo del folio entre cobros simultáneos. */
+  @Query(value = "select pg_advisory_xact_lock(:clave)", nativeQuery = true)
+  void bloquearFolio(@Param("clave") long clave);
+}
