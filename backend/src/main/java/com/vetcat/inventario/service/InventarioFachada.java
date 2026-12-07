@@ -20,6 +20,9 @@ public class InventarioFachada {
   /** Línea de un ticket: producto y cantidad vendida. */
   public record Linea(long conceptoId, int cantidad) {}
 
+  /** Producto controlado con existencia igual o menor a su mínimo (INV-007). */
+  public record StockBajo(long productoId, int existencia, int stockMinimo) {}
+
   private final InventarioRepository inventario;
   private final ConceptoInventario conceptos;
   private final VerificadorDePlan planes;
@@ -29,6 +32,15 @@ public class InventarioFachada {
     this.inventario = inventario;
     this.conceptos = conceptos;
     this.planes = planes;
+  }
+
+  /** Stock bajo de la clínica, con la misma consulta que lista INV-007. */
+  @Transactional(value = "tenantTransactionManager", readOnly = true)
+  public List<StockBajo> stockBajo() {
+    return inventario.listarStockBajo().stream()
+        .map(
+            alerta -> new StockBajo(alerta.productoId(), alerta.existencia(), alerta.stockMinimo()))
+        .toList();
   }
 
   public Optional<Integer> existenciaDeProducto(long clinicaId, long conceptoId) {

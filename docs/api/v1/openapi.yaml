@@ -2588,6 +2588,37 @@ paths:
         '422':
           $ref: '#/components/responses/EntradaInvalida'
 
+  /reportes/productos:
+    get:
+      summary: Productos más vendidos y stock bajo en un rango.
+      description: >-
+        Solo el clinica_admin, con las funciones reportes, ventas e inventario
+        (REP-004). Cuenta únicamente productos de tickets pagados, por la fecha
+        de emisión, y la lista de stock bajo coincide con INV-007.
+      operationId: reporteProductos
+      parameters:
+        - name: desde
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+        - name: hasta
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          $ref: '#/components/responses/ReporteProductos'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+        '422':
+          $ref: '#/components/responses/EntradaInvalida'
+
 components:
   securitySchemes:
     bearerAuth:
@@ -3933,6 +3964,45 @@ components:
         total:
           type: number
 
+    ReporteProductosResponse:
+      type: object
+      properties:
+        desde:
+          type: string
+          format: date
+        hasta:
+          type: string
+          format: date
+        masVendidos:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProductoVendidoResponse'
+        stockBajo:
+          type: array
+          items:
+            $ref: '#/components/schemas/StockBajoResponse'
+    ProductoVendidoResponse:
+      type: object
+      properties:
+        productoId:
+          type: integer
+          format: int64
+        nombre:
+          type: string
+        cantidadVendida:
+          type: integer
+          format: int64
+    StockBajoResponse:
+      type: object
+      properties:
+        productoId:
+          type: integer
+          format: int64
+        existencia:
+          type: integer
+        stockMinimo:
+          type: integer
+
 
   responses:
     TurnoFicha:
@@ -4413,6 +4483,17 @@ components:
                 properties:
                   data:
                     $ref: '#/components/schemas/ReporteVentasResponse'
+    ReporteProductos:
+      description: Productos más vendidos y stock bajo del rango.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Respuesta'
+              - type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ReporteProductosResponse'
     EntradaInvalida:
       description: La entrada no supera la validación.
       content:
