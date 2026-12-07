@@ -507,14 +507,16 @@ class VacunasCatalogoHttpTest {
   }
 
   private static boolean existeConceptoEnA(long conceptoId) throws SQLException {
-    return "true"
-        .equals(
-            texto(
-                "SELECT EXISTS (SELECT 1 FROM "
-                    + esquemaA
-                    + ".concepto WHERE id = "
-                    + conceptoId
-                    + ")"));
+    try (Connection conexion = conexion();
+        PreparedStatement sentencia =
+            conexion.prepareStatement(
+                "SELECT EXISTS (SELECT 1 FROM " + esquemaA + ".concepto WHERE id = ?)")) {
+      sentencia.setLong(1, conceptoId);
+      try (ResultSet resultado = sentencia.executeQuery()) {
+        resultado.next();
+        return resultado.getBoolean(1);
+      }
+    }
   }
 
   private static void asignaPlan(long clinicaId, String... funciones) throws SQLException {
