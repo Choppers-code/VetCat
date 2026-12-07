@@ -14,10 +14,14 @@ String _fecha(DateTime d) =>
 
 /// Ficha de una cita. El veterinario de la cita puede confirmarla o marcar la
 /// inasistencia; marcarla atendida llega con la consulta cerrada.
+///
+/// La hoja crece lo que pida su contenido, y si ni así cabe (teléfono chico,
+/// letra grande) se desplaza: los botones nunca quedan fuera (#437).
 Future<void> abrirFichaDeCita(BuildContext context, CitaResponse cita) =>
     showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
+      isScrollControlled: true,
       builder: (_) => FichaDeCita(cita: cita),
     );
 
@@ -30,7 +34,7 @@ class FichaDeCita extends StatelessWidget {
   Widget build(BuildContext context) {
     final tema = Theme.of(context).textTheme;
     return SafeArea(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(
           VetcatEspaciado.m,
           0,
