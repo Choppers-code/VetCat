@@ -26,12 +26,15 @@ class EsquemaVacunasTest {
   private static final String CLINICA_B = "clinica_vacunas_b";
 
   @BeforeAll
-  static void migraDosClinicas() throws SQLException {
+  static void migraDosClinicas() {
+    Flyway.configure()
+        .dataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())
+        .schemas("catalogo")
+        .defaultSchema("catalogo")
+        .locations("filesystem:../database/migrations/catalogo")
+        .load()
+        .migrate();
     for (String esquema : new String[] {CLINICA_A, CLINICA_B}) {
-      try (Connection c = conexion();
-          Statement s = c.createStatement()) {
-        s.execute("CREATE SCHEMA " + esquema);
-      }
       Flyway.configure()
           .dataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())
           .schemas(esquema, "ext")
