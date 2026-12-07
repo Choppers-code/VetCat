@@ -12,8 +12,8 @@ Primero aislamiento, autorización y cálculo (prioridad 5 del proyecto); despu�
 - [X] T004 Persistencia en unidad `tenant` y migración por clínica al implementar.
 ## Catálogo (PR 2)
 
-- [ ] T005 [US1/US4] Probar nombre, especie, intervalo positivo, compatibilidad, permisos y existencia condicional.
-- [ ] T006 [US1] Probar desactivación/no borrado e invariancia de dosis al editar intervalo.
+- [X] T005 [US1/US4] Probar nombre, especie, intervalo positivo, compatibilidad, permisos y existencia condicional.
+- [X] T006 [US1] Probar desactivación/no borrado e invariancia de dosis al editar intervalo.
 ## Aplicaciones (PR 3)
 
 - [ ] T007 [US2] Prueba de cálculo fecha + N días, año bisiesto y cambio de año.
