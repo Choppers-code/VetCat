@@ -44,13 +44,16 @@ Todas las superficies. Autenticación con Keycloak (OIDC, Authorization Code + P
   - En desarrollo los correos llegan a un buzón local de pruebas; en producción hace falta un servidor SMTP configurado (lista de despliegue).
   - Quien no recibe el correo puede pedir otro desde la misma pantalla.
 
-### IDA-006 · Registro del cliente por su cuenta
-- **EARS:** Cuando una persona se registre desde la app del cliente con nombre, correo y contraseña, el sistema deberá crear su cuenta con el rol `cliente` y pedirle que confirme su correo.
+### IDA-006 — Registro del cliente por su cuenta
+- **EARS:** Cuando una persona se registre desde la app del cliente con nombre y correo, el sistema deberá crear su cuenta con el rol `cliente`, pedirle que confirme su correo y, una vez confirmado, pedirle que establezca su contraseña.
 - **Actor:** Persona sin cuenta · **Superficie:** `APP` · **Prioridad:** Debe
 - **Criterios de aceptación:**
   - Una cuenta sin correo confirmado no entra.
+  - La contraseña se establece después de confirmar el correo (Keycloak 26.7+; el stack usa 26.8.2). El registro por cuenta propia y `verifyEmail` siguen activos.
   - El registro por cuenta propia solo crea el rol `cliente`; nunca otro rol.
   - Una cuenta recién creada no ve ninguna mascota hasta vincularse a un propietario (IDA-008).
+
+> **Decisión (Keycloak 26.8):** se acepta el orden nuevo —perfil, confirmación de correo y contraseña—. Evita que alguien fije una contraseña sobre un correo que no es suyo; el tema de Keycloak no oculta nada y la app no crea cuentas por su lado.
 
 ### IDA-007 · Invitar a un cliente
 - **EARS:** Cuando el `clinica_admin` o la `recepcionista` invite a un propietario a la app, el sistema deberá enviarle por correo un enlace de invitación vinculado a su ficha de propietario.
