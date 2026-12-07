@@ -3,11 +3,16 @@ package com.vetcat.vacunas;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.vetcat.plataforma.repository.MigracionTenantRepository;
+import com.vetcat.plataforma.service.MigradorTenant;
+import com.zaxxer.hikari.HikariConfig;
+import com.zaxxer.hikari.HikariDataSource;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.sql.Statement;
 import org.flywaydb.core.Flyway;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -22,27 +27,47 @@ class EsquemaVacunasTest {
   @Container
   static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:17.11-alpine");
 
-  private static final String CLINICA_A = "clinica_vacunas_a";
-  private static final String CLINICA_B = "clinica_vacunas_b";
+  private static HikariDataSource pool;
+  private static String CLINICA_A;
+  private static String CLINICA_B;
 
   @BeforeAll
-  static void migraDosClinicas() {
+  static void migraDosClinicas() throws SQLException {
+    HikariConfig config = new HikariConfig();
+    config.setJdbcUrl(POSTGRES.getJdbcUrl());
+    config.setUsername(POSTGRES.getUsername());
+    config.setPassword(POSTGRES.getPassword());
+    pool = new HikariDataSource(config);
+    ejecuta("CREATE SCHEMA catalogo");
     Flyway.configure()
-        .dataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())
+        .dataSource(pool)
         .schemas("catalogo")
         .defaultSchema("catalogo")
         .locations("filesystem:../database/migrations/catalogo")
         .load()
         .migrate();
-    for (String esquema : new String[] {CLINICA_A, CLINICA_B}) {
-      Flyway.configure()
-          .dataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())
-          .schemas(esquema, "ext")
-          .defaultSchema(esquema)
-          .locations("filesystem:../database/migrations/tenant")
-          .load()
-          .migrate();
-    }
+    var estados = new MigracionTenantRepository(pool);
+    var migrador = new MigradorTenant(pool, estados, "filesystem:../database/migrations/tenant");
+    CLINICA_A = registraClinica(estados, migrador, "Vacunas A");
+    CLINICA_B = registraClinica(estados, migrador, "Vacunas B");
+  }
+
+  @AfterAll
+  static void cierraElPool() {
+    pool.close();
+  }
+
+  private static String registraClinica(
+      MigracionTenantRepository estados, MigradorTenant migrador, String nombre)
+      throws SQLException {
+    String esquema =
+        consulta(
+            "INSERT INTO catalogo.clinica (nombre, zona_horaria) VALUES ('"
+                + nombre
+                + "', 'UTC') RETURNING esquema");
+    estados.registrarPendiente(esquema);
+    migrador.aplicar(esquema);
+    return esquema;
   }
 
   @BeforeEach
