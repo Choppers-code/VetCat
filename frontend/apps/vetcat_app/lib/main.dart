@@ -6,7 +6,21 @@ import 'package:vetcat_ui/vetcat_ui.dart';
 import 'navegacion/router.dart';
 import 'sesion/pantallas_de_sesion.dart';
 
-void main() => runApp(const ProviderScope(child: VetcatApp()));
+/// Reintenta solo cuando el error puede cambiar: no hubo respuesta o fue 5xx.
+/// Un 403, 404 o 422 no cambia al repetir y la persona vería la rueda de más.
+Duration? reintentar(int reintento, Object error) {
+  if (error is! ErrorDeApi) return null;
+  if (error.tipo != TipoDeError.sinConexion &&
+      error.tipo != TipoDeError.servidor) {
+    return null;
+  }
+  final espera = 200 * (1 << reintento);
+  return Duration(milliseconds: espera > 6400 ? 6400 : espera);
+}
+
+void main() => runApp(
+  ProviderScope(retry: reintentar, child: const VetcatApp()),
+);
 
 class VetcatApp extends StatefulWidget {
   const VetcatApp({super.key});
