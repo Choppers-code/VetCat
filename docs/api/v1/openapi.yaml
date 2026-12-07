@@ -634,7 +634,11 @@ paths:
   /vacunas/catalogo:
     get:
       summary: Consultar el catálogo activo de vacunas (VAC-008).
-      description: 'Roles: clinica_admin, veterinario y recepcionista. AC/V reciben catálogo; recepción solo nombre/especie y existencia si aplica.'
+      description: >-
+        Roles: clinica_admin, veterinario y recepcionista; super_admin y cliente
+        no acceden. Vacunas no está condicionada a una función del plan. La
+        recepción solo recibe nombre y especie; existencia se incluye únicamente
+        si el plan tiene ventas e inventario.
       operationId: listarVacunas
       responses:
         '200': {$ref: '#/components/responses/VacunasCatalogo'}
@@ -642,7 +646,10 @@ paths:
         '403': {$ref: '#/components/responses/Prohibido'}
     post:
       summary: Crear una vacuna del catálogo de la clínica (VAC-001).
-      description: 'Roles: clinica_admin y veterinario; solo el primero establece conceptoId.'
+      description: >-
+        Roles: clinica_admin y veterinario; solo clinica_admin establece
+        conceptoId, y solo si el plan incluye ventas. El catálogo de vacunas no
+        está condicionado a una función del plan.
       operationId: crearVacuna
       requestBody:
         required: true
@@ -660,7 +667,10 @@ paths:
     parameters: [{$ref: '#/components/parameters/Id'}]
     put:
       summary: Editar una vacuna del catálogo (VAC-001).
-      description: 'Roles: clinica_admin y veterinario. activo=false desactiva; el intervalo no recalcula aplicaciones.'
+      description: >-
+        Roles: clinica_admin y veterinario. activo=false desactiva; el intervalo
+        no recalcula aplicaciones. Vacunas no está condicionada a una función
+        del plan.
       operationId: editarVacuna
       requestBody:
         required: true
@@ -679,8 +689,10 @@ paths:
     post:
       summary: Registrar una aplicación en el carnet de la mascota (VAC-002).
       description: >-
-        Rol: veterinario. Valida mascota/tenant/especie y fecha; calcula fecha +
-        intervaloDias. Ajuste manual posterior a la aplicación.
+        Solo veterinario; super_admin, clinica_admin, recepcionista y cliente no
+        acceden a esta operación. Valida mascota/tenant/especie y fecha; calcula
+        fecha + intervaloDias. Ajuste manual posterior a la aplicación. La
+        aplicación de vacunas no está condicionada a una función del plan.
       operationId: registrarVacunaAplicada
       requestBody:
         required: true
@@ -696,7 +708,10 @@ paths:
     parameters: [{$ref: '#/components/parameters/Id'}]
     put:
       summary: Corregir una aplicación con una versión nueva (VAC-002).
-      description: 'Rol: veterinario. Exige versionBase; 409 si está obsoleta. Mascota/vacuna no cambian; conserva versión previa según EXP-006.'
+      description: >-
+        Solo veterinario. Exige versionBase; 409 si está obsoleta.
+        Mascota/vacuna no cambian; conserva versión previa según EXP-006.
+        Vacunas no está condicionada a una función del plan.
       operationId: corregirVacunaAplicada
       requestBody:
         required: true
@@ -716,9 +731,11 @@ paths:
     get:
       summary: Consultar la cartilla de una mascota (VAC-005).
       description: >-
-        Roles: clinica_admin, veterinario. Cada lectura se audita; devuelve
-        aplicaciones en orden inverso, agrupadas por vacuna. Cliente consulta
-        su proyección por el portal.
+        Roles: clinica_admin y veterinario; cada lectura se audita y devuelve
+        aplicaciones en orden inverso, agrupadas por vacuna. super_admin y
+        recepcionista no acceden. El cliente consulta su proyección por el portal,
+        que requiere portal_cliente. Vacunas no está condicionada a otra función
+        del plan.
       operationId: consultarCartillaVacunacion
       parameters: [{$ref: '#/components/parameters/Id'}]
       responses:
@@ -730,7 +747,10 @@ paths:
   /vacunas/alertas:
     get:
       summary: Consultar dosis vencidas y próximas (VAC-007).
-      description: 'Roles: clinica_admin y veterinario; dosis vigente, mascotas activas, próximas en 30 días configurables.'
+      description: >-
+        Roles: clinica_admin y veterinario; dosis vigente, mascotas activas,
+        próximas en 30 días configurables. super_admin, recepcionista y cliente
+        no acceden. Vacunas no está condicionada a una función del plan.
       operationId: consultarAlertasVacunas
       responses:
         '200': {$ref: '#/components/responses/AlertasVacunas'}

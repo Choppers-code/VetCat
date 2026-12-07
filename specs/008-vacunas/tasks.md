@@ -6,10 +6,10 @@ Primero aislamiento, autorización y cálculo (prioridad 5 del proyecto); despu�
 
 ## Base y contrato (PR 1)
 
-- [ ] T001 Paths/esquemas OpenAPI; sobre uniforme.
-- [ ] T002 Prueba: dos clínicas sin lecturas ni escrituras cruzadas.
-- [ ] T003 Autorización: 401 sin JWT, 403 rol incorrecto; `super_admin` sin acceso clínico.
-- [ ] T004 Persistencia en unidad `tenant` y migración por clínica al implementar.
+- [X] T001 Paths/esquemas OpenAPI; sobre uniforme.
+- [X] T002 Prueba: dos clínicas sin lecturas ni escrituras cruzadas.
+- [X] T003 Autorización: 401 sin JWT, 403 rol incorrecto; `super_admin` sin acceso clínico.
+- [X] T004 Persistencia en unidad `tenant` y migración por clínica al implementar.
 ## Catálogo (PR 2)
 
 - [ ] T005 [US1/US4] Probar nombre, especie, intervalo positivo, compatibilidad, permisos y existencia condicional.
