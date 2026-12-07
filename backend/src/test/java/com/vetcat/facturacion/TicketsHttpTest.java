@@ -18,6 +18,12 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -271,5 +277,48 @@ class TicketsHttpTest {
     byte[] pdf = respuesta.getResponse().getContentAsByteArray();
     assertThat(pdf.length).isGreaterThan(500);
     assertThat(new String(pdf, 0, 4, StandardCharsets.US_ASCII)).isEqualTo("%PDF");
+  }
+
+  @Test
+  void dos_cobros_simultaneos_reciben_folios_distintos_y_consecutivos() throws Exception {
+    long uno = creaTicket("{\"conceptoId\":1,\"cantidad\":1}");
+    long dos = creaTicket("{\"conceptoId\":2,\"cantidad\":1}");
+    ExecutorService pool = Executors.newFixedThreadPool(2);
+    CountDownLatch salida = new CountDownLatch(1);
+    Callable<MvcResult> cobraUno =
+        () -> {
+          salida.await();
+          return cobra(uno);
+        };
+    Callable<MvcResult> cobraDos =
+        () -> {
+          salida.await();
+          return cobra(dos);
+        };
+    Future<MvcResult> primero = pool.submit(cobraUno);
+    Future<MvcResult> segundo = pool.submit(cobraDos);
+    salida.countDown();
+    assertThat(primero.get(15, TimeUnit.SECONDS).getResponse().getStatus()).isEqualTo(200);
+    assertThat(segundo.get(15, TimeUnit.SECONDS).getResponse().getStatus()).isEqualTo(200);
+    pool.shutdownNow();
+
+    assertThat(
+            jdbc.queryForList(
+                "SELECT folio FROM "
+                    + clinica.esquema()
+                    + ".ticket WHERE folio IS NOT NULL ORDER BY folio",
+                Long.class))
+        .containsExactly(1L, 2L);
+  }
+
+  private MvcResult cobra(long id) throws Exception {
+    return mockMvc
+        .perform(
+            post("/api/v1/tickets/" + id + "/emitir")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"recibido\":500}")
+                .header("Authorization", como("recepcionista")))
+        .andExpect(status().isOk())
+        .andReturn();
   }
 }

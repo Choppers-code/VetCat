@@ -106,6 +106,8 @@ public class TicketsService {
     tickets.bloquearFolio(CLAVE_FOLIO);
     long folio = Optional.ofNullable(tickets.ultimoFolio()).orElse(0L) + 1;
     ticket.emitir(folio, reloj.instant());
+    // FAC-003 y FAC-004 se componen en la misma transacción: la venta es en efectivo, sin apartado.
+    ticket.pagar();
     BigDecimal cambio = datos.recibido().subtract(total);
     pagos.saveAndFlush(new Pago(id, datos.recibido(), cambio));
     return aRespuesta(ticket, suyas, cambio);

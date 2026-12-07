@@ -45,11 +45,22 @@ public class Ticket {
     this.total = total;
   }
 
-  /** Emite el ticket con su folio; el pago se registra aparte (FAC-004). */
+  /** Emite el ticket con su folio (FAC-003). */
   public void emitir(long folio, Instant momento) {
     this.folio = folio;
-    this.estado = "PAGADO";
+    this.estado = "EMITIDO";
     this.emitidoEn = momento;
+  }
+
+  /**
+   * Registra el cobro en efectivo sobre un ticket emitido (FAC-004).
+   *
+   * <p>El cobro es inmediato: la transacción pasa por EMITIDO y termina en PAGADO. No se persiste
+   * el estado intermedio porque no hay apartados ni crédito; el CHECK de la base solo admite
+   * PAGADO.
+   */
+  public void pagar() {
+    this.estado = "PAGADO";
   }
 
   public Long getId() {
