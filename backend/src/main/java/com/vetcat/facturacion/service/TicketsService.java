@@ -1,5 +1,7 @@
 package com.vetcat.facturacion.service;
 
+import com.vetcat.catalogo.service.CatalogoFachada;
+import com.vetcat.catalogo.service.CatalogoFachada.Membrete;
 import com.vetcat.facturacion.dto.EmitirTicketRequest;
 import com.vetcat.facturacion.dto.TicketRequest;
 import com.vetcat.facturacion.dto.TicketResponse;
@@ -11,8 +13,10 @@ import com.vetcat.facturacion.repository.ConceptoRepository;
 import com.vetcat.facturacion.repository.LineaTicketRepository;
 import com.vetcat.facturacion.repository.PagoRepository;
 import com.vetcat.facturacion.repository.TicketRepository;
+import com.vetcat.tenancy.TenantContext;
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -35,6 +39,7 @@ public class TicketsService {
   private final LineaTicketRepository lineas;
   private final PagoRepository pagos;
   private final ConceptoRepository conceptos;
+  private final CatalogoFachada catalogo;
   private final Clock reloj;
 
   public TicketsService(
@@ -42,11 +47,13 @@ public class TicketsService {
       LineaTicketRepository lineas,
       PagoRepository pagos,
       ConceptoRepository conceptos,
+      CatalogoFachada catalogo,
       Clock reloj) {
     this.tickets = tickets;
     this.lineas = lineas;
     this.pagos = pagos;
     this.conceptos = conceptos;
+    this.catalogo = catalogo;
     this.reloj = reloj;
   }
 
@@ -110,6 +117,30 @@ public class TicketsService {
     List<LineaTicket> suyas = lineas.findByTicketIdOrderById(id);
     BigDecimal cambio = pagos.findByTicketId(id).map(Pago::getCambio).orElse(null);
     return aRespuesta(ticket, suyas, cambio);
+  }
+
+  /** Comprobante de un ticket cobrado, generado al momento (FAC-008). */
+  @Transactional(value = "tenantTransactionManager", readOnly = true)
+  public byte[] comprobante(long id) {
+    Ticket ticket = tickets.findById(id).orElseThrow(TicketNoEncontradoException::new);
+    if (!"PAGADO".equals(ticket.getEstado())) {
+      throw new TicketInvalidoException("El comprobante se descarga de un ticket cobrado");
+    }
+    List<LineaTicket> suyas = lineas.findByTicketIdOrderById(id);
+    Pago pago =
+        pagos
+            .findByTicketId(id)
+            .orElseThrow(() -> new TicketInvalidoException("El ticket no tiene pago"));
+    Membrete clinica = catalogo.membrete(TenantContext.actual().orElseThrow());
+    LocalDate fecha = ticket.getEmitidoEn().atZone(clinica.zona()).toLocalDate();
+    return ComprobantePdf.generar(
+        clinica,
+        ticket.getFolio(),
+        fecha,
+        suyas,
+        ticket.getTotal(),
+        pago.getRecibido(),
+        pago.getCambio());
   }
 
   private static TicketResponse aRespuesta(
