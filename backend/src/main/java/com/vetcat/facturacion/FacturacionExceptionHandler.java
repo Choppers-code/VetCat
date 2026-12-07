@@ -4,6 +4,8 @@ import com.vetcat.facturacion.service.ConceptoDuplicadoException;
 import com.vetcat.facturacion.service.ConceptoNoEncontradoException;
 import com.vetcat.facturacion.service.TicketInvalidoException;
 import com.vetcat.facturacion.service.TicketNoEncontradoException;
+import com.vetcat.facturacion.service.TurnoCerradoException;
+import com.vetcat.facturacion.service.TurnoYaAbiertoException;
 import com.vetcat.shared.Sobre;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -29,6 +31,18 @@ public class FacturacionExceptionHandler {
   @ExceptionHandler(TicketNoEncontradoException.class)
   @ResponseStatus(HttpStatus.NOT_FOUND)
   public Sobre<Void> ticketNoEncontrado(TicketNoEncontradoException excepcion) {
+    return Sobre.error(excepcion.getMessage());
+  }
+
+  @ExceptionHandler(TurnoYaAbiertoException.class)
+  @ResponseStatus(HttpStatus.CONFLICT)
+  public Sobre<Void> turnoYaAbierto(TurnoYaAbiertoException excepcion) {
+    return Sobre.error(excepcion.getMessage());
+  }
+
+  @ExceptionHandler(TurnoCerradoException.class)
+  @ResponseStatus(HttpStatus.UNPROCESSABLE_CONTENT)
+  public Sobre<Void> turnoCerrado(TurnoCerradoException excepcion) {
     return Sobre.error(excepcion.getMessage());
   }
 

@@ -2296,6 +2296,72 @@ paths:
         '422':
           $ref: '#/components/responses/EntradaInvalida'
 
+  /caja/turnos:
+    get:
+      summary: Turno de caja abierto, si lo hay.
+      description: >-
+        Roles: clinica_admin y recepcionista, con la función turno_caja (FAC-009).
+        Devuelve null cuando no hay turno abierto.
+      operationId: consultarTurnoDeCaja
+      responses:
+        '200':
+          $ref: '#/components/responses/TurnoFicha'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+        '422':
+          $ref: '#/components/responses/EntradaInvalida'
+    post:
+      summary: Abrir el turno de caja con su fondo.
+      description: >-
+        Rol: recepcionista (FAC-009). Solo puede haber uno abierto por clínica:
+        409 si ya lo hay. El clinica_admin solo consulta los turnos.
+      operationId: abrirTurnoDeCaja
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AbrirTurnoRequest'
+      responses:
+        '201':
+          $ref: '#/components/responses/TurnoFicha'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+        '409':
+          $ref: '#/components/responses/Conflicto'
+        '422':
+          $ref: '#/components/responses/EntradaInvalida'
+
+  /caja/turnos/cerrar:
+    post:
+      summary: Cerrar el turno y arquear.
+      description: >-
+        Rol: recepcionista. Lo esperado es el fondo más los cobros en efectivo del
+        turno; la diferencia es lo contado menos lo esperado. 422 si no hay turno
+        abierto (FAC-010). Los cobros de tickets cancelados siguen contando: el
+        alcance no incluye devolución de efectivo, así que si se devuelve, el
+        arqueo marcará el faltante.
+      operationId: cerrarTurnoDeCaja
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CerrarTurnoRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/TurnoFicha'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+        '422':
+          $ref: '#/components/responses/EntradaInvalida'
+
 components:
   securitySchemes:
     bearerAuth:

@@ -1,0 +1,64 @@
+package com.vetcat.facturacion.service;
+
+import com.vetcat.facturacion.dto.TurnoResponse;
+import com.vetcat.facturacion.entity.TurnoCaja;
+import com.vetcat.facturacion.repository.PagoRepository;
+import com.vetcat.facturacion.repository.TurnoCajaRepository;
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/** Turno de caja y arqueo (FAC-009 y FAC-010). */
+@Service
+public class TurnosService {
+
+  private final TurnoCajaRepository turnos;
+  private final PagoRepository pagos;
+  private final Clock reloj;
+
+  public TurnosService(TurnoCajaRepository turnos, PagoRepository pagos, Clock reloj) {
+    this.turnos = turnos;
+    this.pagos = pagos;
+    this.reloj = reloj;
+  }
+
+  @Transactional(value = "tenantTransactionManager", readOnly = true)
+  public Optional<TurnoResponse> abierto() {
+    return turnos.findFirstByCerradoEnIsNull().map(TurnosService::aRespuesta);
+  }
+
+  /** Abre el turno con su fondo; solo puede haber uno abierto por clínica. */
+  @Transactional("tenantTransactionManager")
+  public TurnoResponse abrir(BigDecimal fondo, UUID actor) {
+    if (turnos.findFirstByCerradoEnIsNull().isPresent()) {
+      throw new TurnoYaAbiertoException();
+    }
+    TurnoCaja turno = new TurnoCaja(actor, fondo, reloj.instant());
+    turnos.saveAndFlush(turno);
+    return aRespuesta(turno);
+  }
+
+  /** Cierra el turno: lo esperado es el fondo más los cobros en efectivo del turno. */
+  @Transactional("tenantTransactionManager")
+  public TurnoResponse cerrar(BigDecimal contado, UUID actor) {
+    TurnoCaja turno = turnos.bloquearAbierto().orElseThrow(TurnoCerradoException::new);
+    BigDecimal cobrado = pagos.sumaPorTurno(turno.getId());
+    BigDecimal esperado = turno.getFondo().add(cobrado);
+    turno.cerrar(actor, contado, esperado, reloj.instant());
+    return aRespuesta(turno);
+  }
+
+  private static TurnoResponse aRespuesta(TurnoCaja turno) {
+    return new TurnoResponse(
+        turno.getId(),
+        turno.getAbiertoEn(),
+        turno.getFondo(),
+        turno.getCerradoEn(),
+        turno.getContado(),
+        turno.getEsperado(),
+        turno.getDiferencia());
+  }
+}

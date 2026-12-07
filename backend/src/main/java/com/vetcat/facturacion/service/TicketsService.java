@@ -14,6 +14,7 @@ import com.vetcat.facturacion.repository.LineaTicketRepository;
 import com.vetcat.facturacion.repository.PagoRepository;
 import com.vetcat.facturacion.repository.TicketRepository;
 import com.vetcat.tenancy.TenantContext;
+import com.vetcat.facturacion.repository.TurnoCajaRepository;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
@@ -40,6 +41,7 @@ public class TicketsService {
   private final PagoRepository pagos;
   private final ConceptoRepository conceptos;
   private final CatalogoFachada catalogo;
+  private final TurnoCajaRepository turnos;
   private final Clock reloj;
 
   public TicketsService(
@@ -48,12 +50,14 @@ public class TicketsService {
       PagoRepository pagos,
       ConceptoRepository conceptos,
       CatalogoFachada catalogo,
+      TurnoCajaRepository turnos,
       Clock reloj) {
     this.tickets = tickets;
     this.lineas = lineas;
     this.pagos = pagos;
     this.conceptos = conceptos;
     this.catalogo = catalogo;
+    this.turnos = turnos;
     this.reloj = reloj;
   }
 
@@ -109,7 +113,8 @@ public class TicketsService {
     // FAC-003 y FAC-004 se componen en la misma transacción: la venta es en efectivo, sin apartado.
     ticket.pagar();
     BigDecimal cambio = datos.recibido().subtract(total);
-    pagos.saveAndFlush(new Pago(id, datos.recibido(), cambio));
+    Long turnoId = turnos.findFirstByCerradoEnIsNull().map(t -> t.getId()).orElse(null);
+    pagos.saveAndFlush(new Pago(id, datos.recibido(), cambio, turnoId));
     return aRespuesta(ticket, suyas, cambio);
   }
 
