@@ -56,7 +56,7 @@ public class ClinicasDePlataformaService {
         rs.getString("nombre"),
         rs.getString("estado"),
         rs.getString("esquema"),
-        rs.getObject("creada_en", Instant.class),
+        rs.getTimestamp("creada_en").toInstant(),
         rs.getString("plan"),
         rs.getObject("vigente_hasta", LocalDate.class),
         rs.getLong("usuarios"));

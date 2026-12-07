@@ -2007,6 +2007,21 @@ paths:
         '403': {$ref: '#/components/responses/Prohibido'}
 
 
+  /plataforma/clinicas:
+    get:
+      summary: Clínicas de la plataforma con plan, vigencia y uso.
+      description: >-
+        Solo el super_admin (CLI-001 y CLI-007). Datos administrativos: nombre, estado,
+        plan, vigencia, alta, personal activo y mascotas activas. Nada clínico.
+      operationId: listarClinicasDePlataforma
+      responses:
+        '200':
+          $ref: '#/components/responses/ClinicasDePlataforma'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+
 components:
   securitySchemes:
     bearerAuth:
@@ -2774,6 +2789,32 @@ components:
           type: string
           enum: [PENDIENTE, CONFIRMADA]
 
+    ClinicaDePlataformaResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        nombre:
+          type: string
+        estado:
+          type: string
+          enum: [ACTIVA, SUSPENDIDA, BAJA]
+        plan:
+          type: [string, "null"]
+        vigenteHasta:
+          type: [string, "null"]
+          format: date
+        creadaEn:
+          type: string
+          format: date-time
+        usuariosActivos:
+          type: integer
+          format: int64
+        mascotasActivas:
+          type: integer
+          format: int64
+
     PlanRequest:
       type: object
       required: [nombre]
@@ -3477,6 +3518,20 @@ components:
                     type: array
                     items:
                       $ref: '#/components/schemas/CitaAfectadaResponse'
+
+    ClinicasDePlataforma:
+      description: Clínicas de la plataforma, por nombre.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Respuesta'
+              - type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ClinicaDePlataformaResponse'
     EntradaInvalida:
       description: La entrada no supera la validación.
       content:
