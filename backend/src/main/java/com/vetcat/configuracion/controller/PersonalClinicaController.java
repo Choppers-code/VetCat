@@ -50,7 +50,9 @@ public class PersonalClinicaController {
   @ResponseStatus(HttpStatus.CREATED)
   public Sobre<MiembroResponse> agregar(
       @Valid @RequestBody PersonalRequest datos, @AuthenticationPrincipal Jwt jwt) {
-    return Sobre.ok(personal.agregar(clinicaId(), actor(jwt), datos.keycloakId(), datos.roles()));
+    return Sobre.ok(
+        personal.agregar(
+            clinicaId(), actor(jwt), datos.keycloakId(), datos.roles(), datos.nombre()));
   }
 
   @PutMapping("/{keycloakId}/roles")
@@ -58,7 +60,8 @@ public class PersonalClinicaController {
       @PathVariable UUID keycloakId,
       @Valid @RequestBody RolesRequest datos,
       @AuthenticationPrincipal Jwt jwt) {
-    return Sobre.ok(personal.cambiarRoles(clinicaId(), actor(jwt), keycloakId, datos.roles()));
+    return Sobre.ok(
+        personal.cambiarRoles(clinicaId(), actor(jwt), keycloakId, datos.roles(), datos.nombre()));
   }
 
   @PostMapping("/{keycloakId}/desactivar")

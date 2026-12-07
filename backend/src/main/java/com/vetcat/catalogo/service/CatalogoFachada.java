@@ -65,6 +65,15 @@ public class CatalogoFachada {
     return membresias.countByClinicaIdAndRolAndEstado(clinicaId, "veterinario", "ACTIVO");
   }
 
+  /** Nombre visible del veterinario activo, si se guardó al darlo de alta (EXP-009). */
+  @Transactional(value = "catalogoTransactionManager", readOnly = true)
+  public Optional<String> nombreDeVeterinario(long clinicaId, UUID keycloakId) {
+    return membresias
+        .findByKeycloakIdAndClinicaIdAndRolAndEstado(keycloakId, clinicaId, "veterinario", "ACTIVO")
+        .map(UsuarioClinica::getNombre)
+        .filter(nombre -> nombre != null && !nombre.isBlank());
+  }
+
   @Transactional(value = "catalogoTransactionManager", readOnly = true)
   public Optional<UUID> keycloakIdDeVeterinarioActivo(long clinicaId, long veterinarioId) {
     return membresias

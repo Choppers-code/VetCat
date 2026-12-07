@@ -2297,6 +2297,7 @@ components:
           items:
             type: string
             enum: [clinica_admin, veterinario, recepcionista]
+        nombre: {type: string, maxLength: 120}
 
     RolesRequest:
       type: object
@@ -2308,6 +2309,7 @@ components:
           items:
             type: string
             enum: [clinica_admin, veterinario, recepcionista]
+        nombre: {type: string, maxLength: 120}
 
     MiembroResponse:
       type: object
@@ -2320,6 +2322,7 @@ components:
         estado:
           type: string
           enum: [ACTIVO, INACTIVO]
+        nombre: {type: [string, "null"]}
 
     MascotaDatos:
       type: object
