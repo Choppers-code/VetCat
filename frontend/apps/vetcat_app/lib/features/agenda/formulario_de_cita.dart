@@ -31,10 +31,11 @@ String _fechaIso(DateTime f) =>
 String _hora(DateTime h) =>
     '${h.hour.toString().padLeft(2, '0')}:${h.minute.toString().padLeft(2, '0')}';
 
-/// Nueva cita en consultorio (AGE-001, AGE-013): se elige mascota, día,
-/// duración, consultorio y veterinario, y la app muestra solo las franjas que
-/// el backend dice libres. El backend vuelve a validar al crear: si otra
-/// persona tomó la franja responde 409 y se piden las franjas de nuevo.
+/// Nueva cita (AGE-001, AGE-013, AGE-016): se elige mascota, día, duración,
+/// tipo (consultorio o domicilio), consultorio, veterinario y dirección si es
+/// a domicilio, y la app muestra solo las franjas que el backend dice libres.
+/// El backend vuelve a validar al crear: si otra persona tomó la franja
+/// responde 409 y se piden las franjas de nuevo.
 ///
 /// Con [original] reprograma esa cita (AGE-006): la mascota queda fija, el
 /// resto parte de lo que ya tenía y al guardar nace una cita nueva.
@@ -50,6 +51,7 @@ class FormularioDeCita extends ConsumerStatefulWidget {
 class _Estado extends ConsumerState<FormularioDeCita> {
   final _busqueda = TextEditingController();
   final _motivo = TextEditingController();
+  final _direccion = TextEditingController();
 
   MascotaResponse? _mascota;
   List<MascotaResponse>? _resultados;
@@ -57,6 +59,9 @@ class _Estado extends ConsumerState<FormularioDeCita> {
   late int _duracion = _duracionInicial();
   late int? _consultorioId = widget.original?.consultorioId;
   late int? _veterinarioId = widget.original?.veterinarioId;
+  late TipoDeCitaRequest _tipo = widget.original?.tipo == TipoDeCita.domicilio
+      ? TipoDeCitaRequest.domicilio
+      : TipoDeCitaRequest.consultorio;
 
   List<FranjaDisponible>? _franjas;
   FranjaDisponible? _franja;
@@ -71,6 +76,13 @@ class _Estado extends ConsumerState<FormularioDeCita> {
   static DateTime _soloFecha(DateTime f) => DateTime(f.year, f.month, f.day);
 
   bool get _reprograma => widget.original != null;
+
+  /// El plan manda: sin `visitas_domicilio` nunca se envía una cita a
+  /// domicilio, aunque la original lo fuera (el backend la rechaza igual).
+  TipoDeCitaRequest get _tipoEfectivo =>
+      _tipo == TipoDeCitaRequest.domicilio && ref.read(visitasDomicilioProvider)
+      ? TipoDeCitaRequest.domicilio
+      : TipoDeCitaRequest.consultorio;
 
   /// El día de la cita original, o hoy si ya pasó.
   DateTime _fechaInicial() {
@@ -91,6 +103,7 @@ class _Estado extends ConsumerState<FormularioDeCita> {
   void initState() {
     super.initState();
     _motivo.text = widget.original?.motivo ?? '';
+    _direccion.text = widget.original?.direccion ?? '';
     // Con consultorio y veterinario de partida ya se pueden pedir las franjas.
     if (_reprograma) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -103,6 +116,7 @@ class _Estado extends ConsumerState<FormularioDeCita> {
   void dispose() {
     _busqueda.dispose();
     _motivo.dispose();
+    _direccion.dispose();
     super.dispose();
   }
 
@@ -184,6 +198,13 @@ class _Estado extends ConsumerState<FormularioDeCita> {
     final franja = _franja;
     final veterinario = _veterinarioId;
     if (mascotaId == null || franja == null || veterinario == null) return;
+    final tipo = _tipoEfectivo;
+    final esDomicilio = tipo == TipoDeCitaRequest.domicilio;
+    final direccion = _direccion.text.trim();
+    if (esDomicilio && direccion.isEmpty) {
+      setState(() => _error = 'Escribe la dirección de la cita a domicilio.');
+      return;
+    }
     setState(() {
       _guardando = true;
       _error = null;
@@ -193,7 +214,10 @@ class _Estado extends ConsumerState<FormularioDeCita> {
       final datos = CitaRequest(
         mascotaId: mascotaId,
         veterinarioId: veterinario,
-        consultorioId: _consultorioId,
+        tipo: tipo,
+        // En domicilio el consultorio solo sirvió para calcular las franjas.
+        consultorioId: esDomicilio ? null : _consultorioId,
+        direccion: esDomicilio ? direccion : null,
         inicio: franja.inicioTexto,
         duracionMinutos: _duracion,
         motivo: motivo.isEmpty ? null : motivo,
@@ -228,6 +252,9 @@ class _Estado extends ConsumerState<FormularioDeCita> {
   Widget build(BuildContext context) {
     final consultorios = ref.watch(consultoriosProvider);
     final veterinarios = ref.watch(veterinariosProvider);
+    final permiteDomicilio = ref.watch(visitasDomicilioProvider);
+    final tipo = permiteDomicilio ? _tipo : TipoDeCitaRequest.consultorio;
+    final esDomicilio = tipo == TipoDeCitaRequest.domicilio;
     return Scaffold(
       appBar: AppBar(
         title: Text(_reprograma ? 'Reprogramar cita' : 'Nueva cita'),
@@ -237,6 +264,36 @@ class _Estado extends ConsumerState<FormularioDeCita> {
         children: [
           _seccionMascota(context),
           const SizedBox(height: VetcatEspaciado.l),
+          if (permiteDomicilio) ...[
+            Text('Tipo de cita', style: Theme.of(context).textTheme.titleSmall),
+            SegmentedButton<TipoDeCitaRequest>(
+              segments: const [
+                ButtonSegment(
+                  value: TipoDeCitaRequest.consultorio,
+                  label: Text('Consultorio'),
+                  icon: Icon(Icons.local_hospital_outlined),
+                ),
+                ButtonSegment(
+                  value: TipoDeCitaRequest.domicilio,
+                  label: Text('Domicilio'),
+                  icon: Icon(Icons.home_outlined),
+                ),
+              ],
+              selected: {tipo},
+              onSelectionChanged: (elegido) {
+                setState(() => _tipo = elegido.first);
+                _cargarFranjas();
+              },
+            ),
+            const SizedBox(height: VetcatEspaciado.l),
+          ] else if (widget.original?.tipo == TipoDeCita.domicilio) ...[
+            Text(
+              'El plan de la clínica no incluye visitas a domicilio: '
+              'esta cita se reprogramará en consultorio.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            const SizedBox(height: VetcatEspaciado.m),
+          ],
           Text('Día', style: Theme.of(context).textTheme.titleSmall),
           OutlinedButton.icon(
             onPressed: _elegirFecha,
@@ -266,7 +323,13 @@ class _Estado extends ConsumerState<FormularioDeCita> {
           ),
           const SizedBox(height: VetcatEspaciado.m),
           _selector<ConsultorioResponse>(
-            etiqueta: 'Consultorio',
+            etiqueta: esDomicilio
+                ? 'Consultorio base para la agenda'
+                : 'Consultorio',
+            ayuda: esDomicilio
+                ? 'Se usa para calcular la agenda; la cita se atiende '
+                      'en la dirección.'
+                : null,
             datos: consultorios,
             valor: _consultorioId,
             id: (c) => c.id,
@@ -288,8 +351,19 @@ class _Estado extends ConsumerState<FormularioDeCita> {
               _cargarFranjas();
             },
           ),
+          if (esDomicilio) ...[
+            const SizedBox(height: VetcatEspaciado.m),
+            TextField(
+              controller: _direccion,
+              maxLength: 300,
+              onChanged: (_) => setState(() {}),
+              decoration: const InputDecoration(
+                labelText: 'Dirección de la visita',
+              ),
+            ),
+          ],
           const SizedBox(height: VetcatEspaciado.m),
-          _seccionFranjas(context),
+          _seccionFranjas(context, esDomicilio: esDomicilio),
           const SizedBox(height: VetcatEspaciado.m),
           TextField(
             controller: _motivo,
@@ -309,7 +383,8 @@ class _Estado extends ConsumerState<FormularioDeCita> {
             onPressed:
                 (!_reprograma && _mascota == null) ||
                     _franja == null ||
-                    _guardando
+                    _guardando ||
+                    (esDomicilio && _direccion.text.trim().isEmpty)
                 ? null
                 : _crear,
             child: Text(
@@ -385,6 +460,7 @@ class _Estado extends ConsumerState<FormularioDeCita> {
 
   Widget _selector<T>({
     required String etiqueta,
+    String? ayuda,
     required AsyncValue<List<T>> datos,
     required int? valor,
     required int Function(T) id,
@@ -404,7 +480,7 @@ class _Estado extends ConsumerState<FormularioDeCita> {
       }
       return DropdownButtonFormField<int>(
         initialValue: existe ? valor : null,
-        decoration: InputDecoration(labelText: etiqueta),
+        decoration: InputDecoration(labelText: etiqueta, helperText: ayuda),
         items: [
           for (final e in lista)
             DropdownMenuItem(value: id(e), child: Text(nombre(e))),
@@ -414,7 +490,7 @@ class _Estado extends ConsumerState<FormularioDeCita> {
     },
   );
 
-  Widget _seccionFranjas(BuildContext context) {
+  Widget _seccionFranjas(BuildContext context, {required bool esDomicilio}) {
     final franjas = _franjas;
     final titulo = Text(
       'Horarios libres',
@@ -431,7 +507,12 @@ class _Estado extends ConsumerState<FormularioDeCita> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           titulo,
-          const Text('Elige consultorio y veterinario para ver los horarios.'),
+          Text(
+            esDomicilio
+                ? 'Elige el consultorio base y el veterinario para ver los '
+                      'horarios.'
+                : 'Elige consultorio y veterinario para ver los horarios.',
+          ),
         ],
       );
     }

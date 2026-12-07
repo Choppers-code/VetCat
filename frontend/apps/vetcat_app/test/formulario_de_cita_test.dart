@@ -101,7 +101,9 @@ class NuevaCitaFalso implements RepositorioDeNuevaCita {
       id: 1,
       mascotaId: datos.mascotaId,
       veterinarioId: datos.veterinarioId,
-      tipo: TipoDeCita.consultorio,
+      tipo: datos.tipo == TipoDeCitaRequest.domicilio
+          ? TipoDeCita.domicilio
+          : TipoDeCita.consultorio,
       inicio: DateTime.utc(2026, 12, 4, 9),
       fin: DateTime.utc(2026, 12, 4, 9, 30),
       estado: EstadoDeCita.pendiente,
@@ -116,7 +118,9 @@ class NuevaCitaFalso implements RepositorioDeNuevaCita {
       id: 99,
       mascotaId: datos.mascotaId,
       veterinarioId: datos.veterinarioId,
-      tipo: TipoDeCita.consultorio,
+      tipo: datos.tipo == TipoDeCitaRequest.domicilio
+          ? TipoDeCita.domicilio
+          : TipoDeCita.consultorio,
       inicio: DateTime.utc(2026, 12, 4, 9),
       fin: DateTime.utc(2026, 12, 4, 9, 30),
       estado: EstadoDeCita.pendiente,
@@ -133,7 +137,11 @@ void main() {
     resultado = null;
   });
 
-  Future<void> abrir(WidgetTester tester, {CitaResponse? original}) async {
+  Future<void> abrir(
+    WidgetTester tester, {
+    CitaResponse? original,
+    bool visitasDomicilio = false,
+  }) async {
     tester.view.physicalSize = const Size(800, 2400);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -146,6 +154,7 @@ void main() {
           ),
           ahoraProvider.overrideWithValue(DateTime(2026, 12, 4, 8)),
           clinicaIdProvider.overrideWithValue(1),
+          visitasDomicilioProvider.overrideWithValue(visitasDomicilio),
         ],
         child: MaterialApp(
           home: Builder(
@@ -184,6 +193,24 @@ void main() {
     await tester.tap(find.text('Veterinario'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Veterinario 7').last);
+    await tester.pumpAndSettle();
+  }
+
+  /// En domicilio el consultorio solo calcula la agenda: su selector cambia de
+  /// etiqueta.
+  Future<void> elegirBaseYVeterinario(WidgetTester tester) async {
+    await tester.tap(find.text('Consultorio base para la agenda'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sala 1').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Veterinario'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Veterinario 7').last);
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> aDomicilio(WidgetTester tester) async {
+    await tester.tap(find.text('Domicilio'));
     await tester.pumpAndSettle();
   }
 
@@ -300,6 +327,102 @@ void main() {
         expect(resultado, isNull);
       },
     );
+
+    testWidgets('un 422 de horario muestra el mensaje del backend', (
+      tester,
+    ) async {
+      await abrir(tester);
+      await elegirMascota(tester);
+      await elegirLugarYVeterinario(tester);
+      await tester.tap(find.text('09:00'));
+      await tester.pump();
+      citas.alCrear = errorDeApi(
+        422,
+        'La cita está fuera del horario efectivo del consultorio',
+      );
+
+      await tester.tap(find.text('Crear cita'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('La cita está fuera del horario efectivo del consultorio'),
+        findsOneWidget,
+      );
+      expect(find.text('Nueva cita'), findsOneWidget);
+    });
+  });
+
+  group('citas a domicilio (AGE-016)', () {
+    testWidgets('sin visitas_domicilio el tipo no aparece', (tester) async {
+      await abrir(tester);
+
+      expect(find.text('Domicilio'), findsNothing);
+    });
+
+    testWidgets('con visitas_domicilio se ofrece el tipo', (tester) async {
+      await abrir(tester, visitasDomicilio: true);
+
+      expect(find.text('Domicilio'), findsOneWidget);
+    });
+
+    testWidgets('a domicilio pide dirección y no manda consultorio', (
+      tester,
+    ) async {
+      await abrir(tester, visitasDomicilio: true);
+      await elegirMascota(tester);
+      await aDomicilio(tester);
+      await elegirBaseYVeterinario(tester);
+      await tester.tap(find.text('09:00'));
+      await tester.pump();
+
+      expect(botonCrear(tester).onPressed, isNull); // falta la dirección
+
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Dirección de la visita'),
+        'Calle 1 # 2-3',
+      );
+      await tester.pump();
+      expect(botonCrear(tester).onPressed, isNotNull);
+
+      await tester.tap(find.text('Crear cita'));
+      await tester.pumpAndSettle();
+
+      final c = citas.creadas.single;
+      expect(c.tipo, TipoDeCitaRequest.domicilio);
+      expect(c.direccion, 'Calle 1 # 2-3');
+      expect(c.consultorioId, isNull);
+      expect(c.toJson().containsKey('consultorioId'), isFalse);
+      expect(c.toJson()['direccion'], 'Calle 1 # 2-3');
+    });
+
+    testWidgets('un 422 del plan se muestra con el mensaje del sobre', (
+      tester,
+    ) async {
+      await abrir(tester, visitasDomicilio: true);
+      await elegirMascota(tester);
+      await aDomicilio(tester);
+      await elegirBaseYVeterinario(tester);
+      await tester.tap(find.text('09:00'));
+      await tester.pump();
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Dirección de la visita'),
+        'Calle 1',
+      );
+      await tester.pump();
+      citas.alCrear = errorDeApi(
+        422,
+        'El plan de la clínica no incluye visitas a domicilio',
+      );
+
+      await tester.tap(find.text('Crear cita'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('El plan de la clínica no incluye visitas a domicilio'),
+        findsOneWidget,
+      );
+      expect(citas.creadas, hasLength(1));
+    });
   });
 
   group('reprogramar una cita (AGE-006)', () {
@@ -379,5 +502,59 @@ void main() {
       );
       expect(boton.onPressed, isNull);
     });
+
+    final aDomicilio = original.copyWith(
+      tipo: TipoDeCita.domicilio,
+      consultorioId: null,
+      direccion: 'Calle 1 # 2-3',
+    );
+
+    testWidgets('una cita a domicilio parte en Domicilio con su dirección', (
+      tester,
+    ) async {
+      await abrir(tester, original: aDomicilio, visitasDomicilio: true);
+
+      expect(find.text('Reprogramar cita'), findsOneWidget);
+      expect(find.text('Calle 1 # 2-3'), findsOneWidget);
+      // Sin consultorio base no hay franjas que pedir.
+      expect(citas.consultasDeFranjas, isEmpty);
+
+      await elegirBaseYVeterinario(tester);
+      await tester.tap(find.text('09:00'));
+      await tester.pump();
+      await tester.tap(find.text('Reprogramar'));
+      await tester.pumpAndSettle();
+
+      final (id, datos) = citas.reprogramadas.single;
+      expect(id, 41);
+      expect(datos.tipo, TipoDeCitaRequest.domicilio);
+      expect(datos.direccion, 'Calle 1 # 2-3');
+      expect(datos.consultorioId, isNull);
+      expect(datos.toJson().containsKey('consultorioId'), isFalse);
+    });
+
+    testWidgets(
+      'sin visitas_domicilio una cita a domicilio se guarda en consultorio',
+      (tester) async {
+        await abrir(tester, original: aDomicilio);
+
+        expect(find.text('Domicilio'), findsNothing);
+        expect(
+          find.textContaining('no incluye visitas a domicilio'),
+          findsOneWidget,
+        );
+
+        await elegirLugarYVeterinario(tester);
+        await tester.tap(find.text('09:00'));
+        await tester.pump();
+        await tester.tap(find.text('Reprogramar'));
+        await tester.pumpAndSettle();
+
+        final (_, datos) = citas.reprogramadas.single;
+        expect(datos.tipo, TipoDeCitaRequest.consultorio);
+        expect(datos.consultorioId, 1);
+        expect(datos.direccion, isNull);
+      },
+    );
   });
 }
