@@ -25,6 +25,24 @@ class AdaptadorFalso implements HttpClientAdapter {
     );
   }
 
+  /// Respuesta binaria, como la receta en PDF; [tipo] permite simular el
+  /// sobre JSON de un error.
+  void responderBytes(
+    int estado,
+    List<int> bytes, {
+    String tipo = 'application/pdf',
+  }) {
+    _respuestas.add(
+      (_) => ResponseBody.fromBytes(
+        bytes,
+        estado,
+        headers: {
+          Headers.contentTypeHeader: [tipo],
+        },
+      ),
+    );
+  }
+
   void fallarConexion() {
     _respuestas.add(
       (opciones) => throw DioException.connectionError(
@@ -375,6 +393,72 @@ void main() {
 
     expect(red.peticiones.map((p) => p.method), ['POST', 'PUT']);
     expect(red.peticiones.first.data, {'nombre': 'Ana'});
+  });
+
+  group('descarga binaria', () {
+    final pdf = utf8.encode('%PDF-1.7 receta');
+
+    test('éxito: devuelve los bytes y pide el PDF con el token', () async {
+      red.responderBytes(200, pdf);
+
+      final bytes = await api.descargar('/consultas/5/receta.pdf');
+
+      expect(bytes, pdf);
+      final peticion = red.peticiones.single;
+      expect(peticion.method, 'GET');
+      expect(peticion.responseType, ResponseType.bytes);
+      expect(red.cabeceras.single['Authorization'], 'Bearer token-viejo');
+      expect(red.cabeceras.single[Headers.acceptHeader], 'application/pdf');
+    });
+
+    test('409: el mensaje del sobre se lee aunque llegue en bytes', () async {
+      red.responderBytes(
+        409,
+        utf8.encode(jsonEncode(fallo('La consulta está abierta.'))),
+        tipo: Headers.jsonContentType,
+      );
+
+      await expectLater(
+        api.descargar('/consultas/5/receta.pdf'),
+        throwsA(
+          isA<ErrorDeApi>()
+              .having((e) => e.tipo, 'tipo', TipoDeError.conflicto)
+              .having((e) => e.codigoHttp, 'codigoHttp', 409)
+              .having((e) => e.mensaje, 'mensaje', 'La consulta está abierta.'),
+        ),
+      );
+    });
+
+    test('422 sin sobre válido usa el texto del tipo', () async {
+      red.responderBytes(422, utf8.encode('no es json'));
+
+      await expectLater(
+        api.descargar('/consultas/5/receta.pdf'),
+        throwsA(
+          isA<ErrorDeApi>().having(
+            (e) => e.mensaje,
+            'mensaje',
+            ErrorDeApi.mensajePorTipo(TipoDeError.entradaInvalida),
+          ),
+        ),
+      );
+    });
+
+    test('un 401 renueva la sesión y repite la descarga', () async {
+      red
+        ..responderBytes(
+          401,
+          utf8.encode(jsonEncode(fallo('Tu sesión venció'))),
+          tipo: Headers.jsonContentType,
+        )
+        ..responderBytes(200, pdf);
+
+      final bytes = await api.descargar('/consultas/5/receta.pdf');
+
+      expect(bytes, pdf);
+      expect(tokens.renovaciones, 1);
+      expect(red.peticiones, hasLength(2));
+    });
   });
 
   test('desdeEntorno exige la variable API_BASE_URL', () {

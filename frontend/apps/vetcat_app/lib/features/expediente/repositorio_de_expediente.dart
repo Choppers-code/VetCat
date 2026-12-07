@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:vetcat_core/vetcat_core.dart';
 
@@ -52,6 +54,30 @@ class RepositorioDeExpediente {
     convertir: (d) =>
         ConsultaEscrituraResponse.fromJson(d! as Map<String, Object?>),
   );
+
+  /// Versiones de la consulta, de la más reciente a la más antigua
+  /// (EXP-006). Cada lectura queda auditada en el backend.
+  Future<List<ConsultaVersionResumenResponse>> versiones(int id) =>
+      _api.obtener(
+        '/consultas/$id/versiones',
+        convertir: (d) => [
+          for (final e in d! as List<Object?>)
+            ConsultaVersionResumenResponse.fromJson(e! as Map<String, Object?>),
+        ],
+      );
+
+  /// Una versión concreta con su contenido completo, de solo lectura
+  /// (EXP-006). Cada lectura queda auditada en el backend.
+  Future<ConsultaVersionResponse> version(int id, int numero) => _api.obtener(
+    '/consultas/$id/versiones/$numero',
+    convertir: (d) =>
+        ConsultaVersionResponse.fromJson(d! as Map<String, Object?>),
+  );
+
+  /// Receta de la última versión en PDF (EXP-009). La genera la API al
+  /// momento: la app solo recibe los bytes, no los guarda.
+  Future<Uint8List> recetaPdf(int id) =>
+      _api.descargar('/consultas/$id/receta.pdf');
 }
 
 final repositorioDeExpedienteProvider = Provider<RepositorioDeExpediente>(
@@ -71,6 +97,26 @@ final consultaProvider = FutureProvider.autoDispose
     .family<ConsultaResponse, int>((ref, id) {
       ref.watch(clinicaIdProvider);
       return ref.watch(repositorioDeExpedienteProvider).consulta(id);
+    });
+
+/// Versiones de la consulta abierta en pantalla (EXP-006). Otra clínica no
+/// hereda lo clínico (IDA-003) y al salir de la pantalla no queda nada.
+final versionesProvider = FutureProvider.autoDispose
+    .family<List<ConsultaVersionResumenResponse>, int>((ref, id) {
+      ref.watch(clinicaIdProvider);
+      return ref.watch(repositorioDeExpedienteProvider).versiones(id);
+    });
+
+/// Una versión concreta, de solo lectura. Se identifica por consulta y número.
+final versionProvider = FutureProvider.autoDispose
+    .family<ConsultaVersionResponse, ({int consultaId, int numero})>((
+      ref,
+      clave,
+    ) {
+      ref.watch(clinicaIdProvider);
+      return ref
+          .watch(repositorioDeExpedienteProvider)
+          .version(clave.consultaId, clave.numero);
     });
 
 /// Roles de la persona en la clínica activa.
