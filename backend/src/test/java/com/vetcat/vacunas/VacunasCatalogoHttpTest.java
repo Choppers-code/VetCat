@@ -191,12 +191,12 @@ class VacunasCatalogoHttpTest {
         "INSERT INTO "
             + esquemaA
             + ".vacuna_aplicada (mascota_id, vacuna_id, fecha_aplicacion,"
-            + " proxima_dosis_calculada, proxima_dosis, veterinario_id)"
+            + " proxima_dosis_calculada, proxima_dosis, intervalo_dias, veterinario_id)"
             + " VALUES ("
             + mascotaId
             + ", "
             + vacunaId
-            + ", DATE '2026-01-01', DATE '2027-01-01', DATE '2027-01-01', 1)");
+            + ", DATE '2026-01-01', DATE '2027-01-01', DATE '2027-01-01', 365, 1)");
 
     editar(
             clinicaA,
