@@ -8,10 +8,10 @@ import com.vetcat.facturacion.service.TicketsService;
 import com.vetcat.planes.web.RequiereFuncion;
 import com.vetcat.shared.Sobre;
 import jakarta.validation.Valid;
+import java.util.UUID;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
-import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -52,6 +52,7 @@ public class TicketsController {
   }
 
   @PostMapping("/{id}/cancelar")
+  @PreAuthorize("hasRole('clinica_admin')")
   public Sobre<TicketResponse> cancelar(
       @PathVariable long id,
       @Valid @RequestBody CancelarTicketRequest datos,

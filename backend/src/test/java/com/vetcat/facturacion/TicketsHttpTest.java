@@ -249,7 +249,7 @@ class TicketsHttpTest {
             post("/api/v1/tickets/" + id + "/cancelar")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"motivo\":\"Error de cobro\"}")
-                .header("Authorization", como("recepcionista")))
+                .header("Authorization", como("clinica_admin")))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data.estado").value("CANCELADO"))
         .andExpect(jsonPath("$.data.folio").value(1));
@@ -259,7 +259,7 @@ class TicketsHttpTest {
             post("/api/v1/tickets/" + id + "/cancelar")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"motivo\":\"Otra vez\"}")
-                .header("Authorization", como("recepcionista")))
+                .header("Authorization", como("clinica_admin")))
         .andExpect(status().is(422));
   }
 
@@ -272,8 +272,29 @@ class TicketsHttpTest {
             post("/api/v1/tickets/" + id + "/cancelar")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"motivo\":\"Error\"}")
-                .header("Authorization", como("recepcionista")))
+                .header("Authorization", como("clinica_admin")))
         .andExpect(status().is(422));
+  }
+
+  @Test
+  void la_recepcionista_no_cancela_tickets() throws Exception {
+    long id = creaTicket("{\"conceptoId\":1,\"cantidad\":1}");
+    mockMvc
+        .perform(
+            post("/api/v1/tickets/" + id + "/emitir")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"recibido\":250}")
+                .header("Authorization", como("recepcionista")))
+        .andExpect(status().isOk());
+
+    mockMvc
+        .perform(
+            post("/api/v1/tickets/" + id + "/cancelar")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"motivo\":\"No me corresponde\"}")
+                .header("Authorization", como("recepcionista")))
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.success").value(false));
   }
 
   @Test

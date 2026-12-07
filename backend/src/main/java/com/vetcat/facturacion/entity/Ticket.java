@@ -72,6 +72,7 @@ public class Ticket {
     this.estado = "PAGADO";
   }
 
+  /**
    * Cancela un ticket cobrado; el folio se conserva y queda constancia de quién y por qué
    * (FAC-006).
    */
