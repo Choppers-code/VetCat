@@ -14,6 +14,7 @@ export 'src/pagina.dart';
 export 'src/propietarios/mascota_response.dart';
 export 'src/propietarios/propietario.dart';
 export 'src/portal/cita_portal_response.dart';
+export 'src/portal/consulta_portal_response.dart';
 export 'src/portal/mascota_portal_response.dart';
 export 'src/portal/solicitud_cancelacion_response.dart';
 export 'src/proveedor_de_token.dart';

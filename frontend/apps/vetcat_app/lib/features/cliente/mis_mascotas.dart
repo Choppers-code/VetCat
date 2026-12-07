@@ -6,6 +6,7 @@ import 'package:vetcat_ui/vetcat_ui.dart';
 
 import '../../navegacion/destinos.dart';
 import '../propietarios/pantallas_de_propietarios.dart';
+import 'consultas_de_mi_mascota.dart';
 import 'repositorio_del_portal.dart';
 
 /// En 422 el mensaje del sobre es del dominio (por ejemplo, el plan sin
@@ -106,6 +107,8 @@ class FichaDeMiMascota extends ConsumerWidget {
             if (m.fechaNacimiento != null)
               Text('Nacimiento: ${_fecha(m.fechaNacimiento!)}'),
             if (m.pesoKg != null) Text('Peso: ${m.pesoKg} kg'),
+            const SizedBox(height: VetcatEspaciado.l),
+            ConsultasDeMiMascota(mascotaId: m.id),
           ],
         ),
       );
