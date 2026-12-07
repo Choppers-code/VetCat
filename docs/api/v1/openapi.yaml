@@ -2175,6 +2175,52 @@ paths:
           $ref: '#/components/responses/EntradaInvalida'
 
   /tickets:
+    get:
+      summary: Listar tickets por fecha, folio, estado o propietario.
+      description: >-
+        Roles: clinica_admin y recepcionista, con la función ventas (FAC-008).
+        El total del periodo no cuenta los tickets cancelados ni los borradores.
+      operationId: listarTickets
+      parameters:
+        - name: desde
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+        - name: hasta
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+        - name: folio
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+        - name: estado
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [BORRADOR, PAGADO, CANCELADO]
+        - name: propietarioId
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          $ref: '#/components/responses/TicketListado'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+        '422':
+          $ref: '#/components/responses/EntradaInvalida'
     post:
       summary: Abrir un ticket en borrador.
       description: >-
@@ -2194,6 +2240,8 @@ paths:
           $ref: '#/components/responses/NoAutenticado'
         '403':
           $ref: '#/components/responses/Prohibido'
+        '404':
+          $ref: '#/components/responses/NoEncontrado'
         '422':
           $ref: '#/components/responses/EntradaInvalida'
 
@@ -2269,13 +2317,56 @@ paths:
           $ref: '#/components/responses/Prohibido'
         '404':
           $ref: '#/components/responses/NoEncontrado'
+    put:
+      summary: Editar un ticket en borrador.
+      description: >-
+        Roles: clinica_admin y recepcionista, con la función ventas (FAC-002).
+        Solo un BORRADOR; un ticket cobrado responde 422.
+      operationId: editarTicket
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TicketRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/TicketFicha'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+        '404':
+          $ref: '#/components/responses/NoEncontrado'
+        '422':
+          $ref: '#/components/responses/EntradaInvalida'
+    delete:
+      summary: Descartar un ticket en borrador.
+      description: 'Roles: clinica_admin y recepcionista, con la función ventas (FAC-002). Solo BORRADOR; 422 si ya se cobró.'
+      operationId: descartarTicket
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '204':
+          description: Ticket descartado.
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+        '404':
+          $ref: '#/components/responses/NoEncontrado'
+        '422':
+          $ref: '#/components/responses/EntradaInvalida'
 
   /tickets/{id}/comprobante.pdf:
     get:
       summary: Comprobante de venta en PDF.
       description: >-
-        Roles: clinica_admin y recepcionista, con la función ventas (FAC-008).
-        Solo de un ticket cobrado; se genera al momento y no se guarda.
+        Roles: clinica_admin y recepcionista, con la función ventas (FAC-005).
+        De un ticket cobrado o cancelado (con la marca); se genera al momento y no
+        se guarda.
       operationId: descargarComprobante
       parameters:
         - $ref: '#/components/parameters/Id'
@@ -3252,6 +3343,12 @@ components:
               cantidad:
                 type: integer
                 minimum: 1
+        propietarioId:
+          type: [integer, "null"]
+          format: int64
+        consultaId:
+          type: [integer, "null"]
+          format: int64
     EmitirTicketRequest:
       type: object
       required: [recibido]
@@ -3296,6 +3393,43 @@ components:
           type: [number, "null"]
         cambio:
           type: [number, "null"]
+        propietarioId:
+          type: [integer, "null"]
+          format: int64
+        consultaId:
+          type: [integer, "null"]
+          format: int64
+    TicketResumenResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        folio:
+          type: [integer, "null"]
+        estado:
+          type: string
+          enum: [BORRADOR, PAGADO, CANCELADO]
+        total:
+          type: number
+        creadoEn:
+          type: string
+          format: date-time
+        propietarioId:
+          type: [integer, "null"]
+          format: int64
+        consultaId:
+          type: [integer, "null"]
+          format: int64
+    TicketListadoResponse:
+      type: object
+      properties:
+        tickets:
+          type: array
+          items:
+            $ref: '#/components/schemas/TicketResumenResponse'
+        total:
+          type: number
 
     PlanRequest:
       type: object
@@ -4149,6 +4283,17 @@ components:
                     type: array
                     items:
                       $ref: '#/components/schemas/ConceptoResponse'
+    TicketListado:
+      description: Tickets filtrados y total del periodo, sin cancelados ni borradores.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Respuesta'
+              - type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/TicketListadoResponse'
     TicketFicha:
       description: Ticket con sus líneas y, si ya se cobró, el efectivo y el cambio.
       content:

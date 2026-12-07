@@ -11,7 +11,9 @@ public record TicketResponse(
     BigDecimal total,
     List<LineaResponse> lineas,
     BigDecimal recibido,
-    BigDecimal cambio) {
+    BigDecimal cambio,
+    Long propietarioId,
+    Long consultaId) {
 
   /** Línea vendida, con el nombre y el precio copiados del concepto. */
   public record LineaResponse(
