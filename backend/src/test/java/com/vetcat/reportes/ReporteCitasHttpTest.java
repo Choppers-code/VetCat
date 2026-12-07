@@ -1,5 +1,6 @@
 package com.vetcat.reportes;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -16,6 +17,7 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import org.flywaydb.core.Flyway;
@@ -219,6 +221,42 @@ class ReporteCitasHttpTest {
                 .param("hasta", "2026-01-01")
                 .header("Authorization", como("clinica_admin")))
         .andExpect(status().is(422));
+  }
+
+  @Test
+  void un_mes_con_10000_citas_responde_en_menos_de_3_segundos() throws Exception {
+    String sql =
+        "INSERT INTO "
+            + clinica.esquema()
+            + ".cita (mascota_id, veterinario_id, tipo, direccion, inicio, fin, estado)"
+            + " VALUES (1, ?, 'DOMICILIO', 'Calle 1', ?, ?, ?)";
+    OffsetDateTime base =
+        LocalDate.parse("2026-11-01")
+            .atStartOfDay(ZoneId.of("America/Mexico_City"))
+            .toOffsetDateTime();
+    String[] estados = {"PENDIENTE", "CONFIRMADA", "ATENDIDA", "NO_ASISTIO"};
+    List<Object[]> filas = new ArrayList<>();
+    for (int i = 0; i < 10_000; i++) {
+      OffsetDateTime inicio = base.plusMinutes(30L * (i / 100));
+      filas.add(
+          new Object[] {
+            101L + (i % 100), inicio, inicio.plusMinutes(30), estados[i % estados.length]
+          });
+    }
+    jdbc.batchUpdate(sql, filas);
+
+    long marca = System.nanoTime();
+    mockMvc
+        .perform(
+            get(RUTA)
+                .param("desde", "2026-11-01")
+                .param("hasta", "2026-11-30")
+                .header("Authorization", como("clinica_admin")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.total").value(10_000));
+    long milisegundos = (System.nanoTime() - marca) / 1_000_000;
+
+    assertThat(milisegundos).as("SC-005: un mes con 10 000 citas").isLessThan(3_000);
   }
 
   @Test

@@ -77,4 +77,22 @@ public interface TicketRepository extends JpaRepository<Ticket, Long> {
       nativeQuery = true)
   List<Object[]> ventasPorDia(
       @Param("inicio") Instant inicio, @Param("fin") Instant fin, @Param("zona") String zona);
+
+  /** Productos vendidos en el rango, de más a menos vendidos; solo tickets pagados (REP-004). */
+  @Query(
+      value =
+          """
+          select lt.concepto_id, c.nombre, sum(lt.cantidad) as vendidos
+          from linea_ticket lt
+          join ticket t on t.id = lt.ticket_id
+          join concepto c on c.id = lt.concepto_id
+          where t.estado = 'PAGADO'
+            and t.emitido_en >= :inicio
+            and t.emitido_en < :fin
+            and c.tipo = 'PRODUCTO'
+          group by lt.concepto_id, c.nombre
+          order by vendidos desc, lt.concepto_id
+          """,
+      nativeQuery = true)
+  List<Object[]> productosVendidos(@Param("inicio") Instant inicio, @Param("fin") Instant fin);
 }
