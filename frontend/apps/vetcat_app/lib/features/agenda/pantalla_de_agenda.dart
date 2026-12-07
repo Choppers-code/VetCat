@@ -112,6 +112,7 @@ class _PantallaDeAgendaState extends ConsumerState<PantallaDeAgenda> {
                 if (elegido == null || c.veterinarioId == elegido) c,
             ],
             conTitulos: _vista == VistaDeAgenda.semana,
+            ahora: ref.watch(ahoraProvider),
           ),
         ),
       ],
@@ -121,85 +122,213 @@ class _PantallaDeAgendaState extends ConsumerState<PantallaDeAgenda> {
   @override
   Widget build(BuildContext context) {
     final rango = _rango;
-    return Column(
+    final hoy = _fecha(ref.watch(ahoraProvider));
+    return Stack(
       children: [
-        Padding(
-          padding: const EdgeInsets.all(VetcatEspaciado.m),
-          child: Column(
-            children: [
-              SegmentedButton<VistaDeAgenda>(
-                segments: const [
-                  ButtonSegment(value: VistaDeAgenda.dia, label: Text('Día')),
-                  ButtonSegment(
-                    value: VistaDeAgenda.semana,
-                    label: Text('Semana'),
-                  ),
-                ],
-                selected: {_vista},
-                onSelectionChanged: (s) => setState(() => _vista = s.first),
+        Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                VetcatEspaciado.m,
+                VetcatEspaciado.s,
+                VetcatEspaciado.m,
+                0,
               ),
-              Row(
+              child: Column(
                 children: [
-                  IconButton(
-                    tooltip: 'Anterior',
-                    onPressed: () => _mover(-1),
-                    icon: const Icon(Icons.chevron_left),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: SegmentedButton<VistaDeAgenda>(
+                          segments: const [
+                            ButtonSegment(
+                              value: VistaDeAgenda.dia,
+                              label: Text('Día'),
+                            ),
+                            ButtonSegment(
+                              value: VistaDeAgenda.semana,
+                              label: Text('Semana'),
+                            ),
+                          ],
+                          selected: {_vista},
+                          onSelectionChanged: (s) =>
+                              setState(() => _vista = s.first),
+                        ),
+                      ),
+                      const SizedBox(width: VetcatEspaciado.s),
+                      TextButton.icon(
+                        onPressed: () => setState(() => _dia = hoy),
+                        icon: const Icon(Icons.today),
+                        label: const Text('Hoy'),
+                      ),
+                    ],
                   ),
-                  Expanded(
-                    child: Text(
-                      _etiqueta,
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.titleMedium,
+                  Row(
+                    children: [
+                      IconButton(
+                        tooltip: 'Anterior',
+                        onPressed: () => _mover(-1),
+                        icon: const Icon(Icons.chevron_left),
+                      ),
+                      Expanded(
+                        child: Text(
+                          _etiqueta,
+                          textAlign: TextAlign.center,
+                          style: Theme.of(context).textTheme.titleMedium
+                              ?.copyWith(
+                                fontWeight: VetcatTipografia.pesoEnfasis,
+                              ),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Siguiente',
+                        onPressed: () => _mover(1),
+                        icon: const Icon(Icons.chevron_right),
+                      ),
+                    ],
+                  ),
+                  if (_vista == VistaDeAgenda.dia)
+                    _TiraDeLaSemana(
+                      dia: _dia,
+                      hoy: hoy,
+                      alElegir: (d) => setState(() => _dia = d),
                     ),
+                  const SizedBox(height: VetcatEspaciado.s),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () => context.push(Rutas.solicitudes),
+                          icon: const Icon(Icons.inbox_outlined),
+                          label: const Text('Solicitudes'),
+                        ),
+                      ),
+                      const SizedBox(width: VetcatEspaciado.s),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () => context.push(Rutas.cancelaciones),
+                          icon: const Icon(Icons.event_busy_outlined),
+                          label: const Text('Cancelaciones'),
+                        ),
+                      ),
+                    ],
                   ),
-                  IconButton(
-                    tooltip: 'Siguiente',
-                    onPressed: () => _mover(1),
-                    icon: const Icon(Icons.chevron_right),
-                  ),
+                  const SizedBox(height: VetcatEspaciado.s),
                 ],
               ),
-              TextButton(
-                onPressed: () =>
-                    setState(() => _dia = _fecha(ref.read(ahoraProvider))),
-                child: const Text('Hoy'),
-              ),
-              Wrap(
-                spacing: VetcatEspaciado.s,
-                runSpacing: VetcatEspaciado.s,
-                children: [
-                  FilledButton.icon(
-                    onPressed: () => context.push(Rutas.nuevaCita),
-                    icon: const Icon(Icons.add),
-                    label: const Text('Nueva cita'),
+            ),
+            Expanded(
+              child: ref
+                  .watch(agendaProvider(rango))
+                  .when(
+                    loading: () =>
+                        const Center(child: CircularProgressIndicator()),
+                    error: (e, _) => VetcatMensaje(
+                      _texto(e),
+                      alReintentar: () => ref.invalidate(agendaProvider(rango)),
+                    ),
+                    data: (citas) => _conLeyenda(rango, citas),
                   ),
-                  OutlinedButton.icon(
-                    onPressed: () => context.push(Rutas.solicitudes),
-                    icon: const Icon(Icons.inbox_outlined),
-                    label: const Text('Solicitudes'),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: () => context.push(Rutas.cancelaciones),
-                    icon: const Icon(Icons.event_busy_outlined),
-                    label: const Text('Cancelaciones'),
-                  ),
-                ],
-              ),
-            ],
+            ),
+          ],
+        ),
+        Positioned(
+          right: VetcatEspaciado.m,
+          bottom: VetcatEspaciado.m,
+          child: FloatingActionButton.extended(
+            heroTag: null,
+            onPressed: () => context.push(Rutas.nuevaCita),
+            icon: const Icon(Icons.add),
+            label: const Text('Nueva cita'),
           ),
         ),
-        Expanded(
-          child: ref
-              .watch(agendaProvider(rango))
-              .when(
-                loading: () => const Center(child: CircularProgressIndicator()),
-                error: (e, _) => VetcatMensaje(
-                  _texto(e),
-                  alReintentar: () => ref.invalidate(agendaProvider(rango)),
-                ),
-                data: (citas) => _conLeyenda(rango, citas),
-              ),
-        ),
+      ],
+    );
+  }
+}
+
+const _iniciales = ['lu', 'ma', 'mi', 'ju', 'vi', 'sá', 'do'];
+
+/// Los siete días de la semana del día elegido. Tocar uno lo abre; hoy lleva
+/// un borde coral aunque no esté elegido.
+class _TiraDeLaSemana extends StatelessWidget {
+  const _TiraDeLaSemana({
+    required this.dia,
+    required this.hoy,
+    required this.alElegir,
+  });
+
+  final DateTime dia;
+  final DateTime hoy;
+  final ValueChanged<DateTime> alElegir;
+
+  @override
+  Widget build(BuildContext context) {
+    final textos = Theme.of(context).textTheme;
+    final lunes = _lunesDe(dia);
+    return Row(
+      children: [
+        for (var i = 0; i < 7; i++)
+          Expanded(
+            child: Builder(
+              builder: (context) {
+                final d = lunes.add(Duration(days: i));
+                final elegido = d == dia;
+                final color = elegido
+                    ? VetcatColores.sobrePrincipal
+                    : VetcatColores.texto;
+                return Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 2),
+                  child: Semantics(
+                    button: true,
+                    selected: elegido,
+                    label: _titulo(d),
+                    excludeSemantics: true,
+                    child: Material(
+                      color: elegido
+                          ? VetcatColores.principal
+                          : VetcatColores.superficie,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(VetcatRadios.m),
+                        side: d == hoy && !elegido
+                            ? const BorderSide(
+                                color: VetcatColores.acento,
+                                width: 2,
+                              )
+                            : BorderSide.none,
+                      ),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(VetcatRadios.m),
+                        onTap: () => alElegir(d),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            vertical: VetcatEspaciado.s,
+                          ),
+                          child: Column(
+                            children: [
+                              Text(
+                                _iniciales[i],
+                                style: textos.labelSmall?.copyWith(
+                                  color: color,
+                                ),
+                              ),
+                              Text(
+                                '${d.day}',
+                                style: textos.titleMedium?.copyWith(
+                                  color: color,
+                                  fontWeight: VetcatTipografia.pesoEnfasis,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
       ],
     );
   }
@@ -211,19 +340,27 @@ class _Citas extends StatelessWidget {
     required this.dias,
     required this.citas,
     required this.conTitulos,
+    required this.ahora,
   });
 
   final DateTime inicio;
   final int dias;
   final List<CitaResponse> citas;
   final bool conTitulos;
+  final DateTime ahora;
 
   @override
   Widget build(BuildContext context) {
     final tema = Theme.of(context).textTheme;
     final ordenadas = [...citas]..sort((a, b) => a.inicio.compareTo(b.inicio));
     return ListView(
-      padding: const EdgeInsets.symmetric(horizontal: VetcatEspaciado.m),
+      // Abajo deja sitio al botón «Nueva cita».
+      padding: const EdgeInsets.fromLTRB(
+        VetcatEspaciado.m,
+        0,
+        VetcatEspaciado.m,
+        VetcatEspaciado.xl * 3,
+      ),
       children: [
         for (var i = 0; i < dias; i++) ...[
           if (conTitulos)
@@ -231,7 +368,9 @@ class _Citas extends StatelessWidget {
               padding: const EdgeInsets.only(top: VetcatEspaciado.m),
               child: Text(
                 _titulo(inicio.add(Duration(days: i))),
-                style: tema.titleSmall,
+                style: tema.titleSmall?.copyWith(
+                  fontWeight: VetcatTipografia.pesoEnfasis,
+                ),
               ),
             ),
           ..._delDia(ordenadas, inicio.add(Duration(days: i))),
@@ -250,8 +389,208 @@ class _Citas extends StatelessWidget {
         ),
       ];
     }
-    return [for (final c in delDia) _TarjetaDeCita(cita: c)];
+    return _lineaDeTiempo(
+      delDia,
+      // Los huecos libres solo en la vista de día, que es donde se agenda.
+      conHuecos: !conTitulos,
+      ahora: _fecha(ahora) == dia ? ahora : null,
+    );
   }
+}
+
+/// Hueco mínimo entre citas que vale la pena mostrar como libre.
+const _huecoMinimo = Duration(minutes: 30);
+
+/// Las citas del día en orden, con los huecos libres entre ellas y la marca
+/// de «ahora» si el día es hoy. Una cita cancelada no ocupa la agenda: no
+/// parte un hueco.
+List<Widget> _lineaDeTiempo(
+  List<CitaResponse> citas, {
+  required bool conHuecos,
+  required DateTime? ahora,
+}) {
+  final filas = <(DateTime, Widget)>[];
+  DateTime? finOcupado;
+  for (final c in citas) {
+    final ocupa = c.estado != EstadoDeCita.cancelada;
+    if (conHuecos &&
+        ocupa &&
+        finOcupado != null &&
+        c.inicio.difference(finOcupado) >= _huecoMinimo) {
+      filas.add((finOcupado, _Hueco(desde: finOcupado, hasta: c.inicio)));
+    }
+    filas.add((
+      c.inicio,
+      _Paso(
+        hora: _hora(c.inicio),
+        punto: colorDeEstado(c.estado),
+        hijo: _TarjetaDeCita(cita: c),
+      ),
+    ));
+    if (ocupa && (finOcupado == null || c.fin.isAfter(finOcupado))) {
+      finOcupado = c.fin;
+    }
+  }
+  if (ahora != null) {
+    final i = filas.indexWhere((f) => f.$1.isAfter(ahora));
+    filas.insert(i < 0 ? filas.length : i, (ahora, _Ahora(ahora)));
+  }
+  return [for (final f in filas) f.$2];
+}
+
+/// Una fila de la línea de tiempo: la hora, el punto sobre la línea y lo que
+/// va a la derecha.
+class _Paso extends StatelessWidget {
+  const _Paso({
+    required this.hora,
+    required this.punto,
+    required this.hijo,
+    this.estiloDeHora,
+  });
+
+  final String hora;
+  final Color punto;
+  final Widget hijo;
+  final TextStyle? estiloDeHora;
+
+  @override
+  Widget build(BuildContext context) {
+    final textos = Theme.of(context).textTheme;
+    // La línea va detrás y ocupa el alto de la fila, sea cual sea: sin
+    // IntrinsicHeight, que recorta las tarjetas de tres líneas.
+    return Stack(
+      children: [
+        const Positioned(
+          left: _anchoDeHora + _anchoDeLinea / 2 - 1,
+          top: 0,
+          bottom: 0,
+          child: SizedBox(
+            width: 2,
+            child: ColoredBox(color: VetcatColores.borde),
+          ),
+        ),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(
+              width: _anchoDeHora,
+              child: Padding(
+                padding: const EdgeInsets.only(top: VetcatEspaciado.m),
+                child: Text(
+                  hora,
+                  style:
+                      estiloDeHora ??
+                      textos.labelLarge?.copyWith(
+                        color: VetcatColores.textoSecundario,
+                      ),
+                ),
+              ),
+            ),
+            SizedBox(
+              width: _anchoDeLinea,
+              child: Padding(
+                padding: const EdgeInsets.only(top: VetcatEspaciado.m + 3),
+                child: Center(
+                  child: Container(
+                    width: 12,
+                    height: 12,
+                    decoration: BoxDecoration(
+                      color: punto,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: VetcatColores.fondo, width: 2),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: VetcatEspaciado.s),
+            Expanded(child: hijo),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+const double _anchoDeHora = 48;
+const double _anchoDeLinea = 20;
+
+/// Tiempo libre entre dos citas. Tocarlo abre el formulario de cita.
+class _Hueco extends StatelessWidget {
+  const _Hueco({required this.desde, required this.hasta});
+
+  final DateTime desde;
+  final DateTime hasta;
+
+  @override
+  Widget build(BuildContext context) => _Paso(
+    hora: _hora(desde),
+    punto: VetcatColores.suave,
+    hijo: Padding(
+      padding: const EdgeInsets.only(top: VetcatEspaciado.s),
+      child: Material(
+        color: VetcatColores.suave,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(VetcatRadios.l),
+          side: const BorderSide(color: VetcatColores.borde),
+        ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(VetcatRadios.l),
+          onTap: () => context.push(Rutas.nuevaCita),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: VetcatEspaciado.m,
+              vertical: VetcatEspaciado.s + 2,
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Libre · ${_hora(desde)} – ${_hora(hasta)}',
+                    style: Theme.of(context).textTheme.bodyMedium
+                        ?.copyWith(color: VetcatColores.principalOscuro),
+                  ),
+                ),
+                const Icon(Icons.add, color: VetcatColores.principalOscuro),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// La hora actual sobre la línea de tiempo de hoy.
+class _Ahora extends StatelessWidget {
+  const _Ahora(this.ahora);
+
+  final DateTime ahora;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: 'Ahora, ${_hora(ahora)}',
+    excludeSemantics: true,
+    child: _Paso(
+      hora: _hora(ahora),
+      punto: VetcatColores.acento,
+      estiloDeHora: Theme.of(context).textTheme.labelLarge?.copyWith(
+        color: VetcatColores.texto,
+        fontWeight: VetcatTipografia.pesoEnfasis,
+      ),
+      hijo: Padding(
+        padding: const EdgeInsets.only(top: VetcatEspaciado.m + 8),
+        child: Align(
+          alignment: Alignment.topLeft,
+          child: Container(
+            height: 2,
+            width: double.infinity,
+            color: VetcatColores.acento,
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 class _TarjetaDeCita extends StatelessWidget {
