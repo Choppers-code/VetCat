@@ -83,6 +83,7 @@ Decididas en el [ADR-0002](adr/0002-versiones-del-stack.md) y registradas tambi�
 | Autenticación OIDC (consola web) | openid_client | Adaptador JS de Keycloak: script externo y globales |
 | Almacenamiento de tokens (móvil) | flutter_secure_storage — Keychain y Keystore | `shared_preferences`, no recomendado |
 | Almacenamiento de tokens (consola web) | memoria, sin persistencia: recargar reautentica | `localStorage`: cualquier XSS lo lee |
+| Compartir PDF (app y consola) | printing | Guardar el archivo en el dispositivo |
 
 Reglas asociadas:
 
