@@ -1901,6 +1901,33 @@ paths:
         '422':
           $ref: '#/components/responses/EntradaInvalida'
 
+  /portal/citas/{id}/comprobante.pdf:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      summary: Comprobante en PDF de una cita propia (AGE-015).
+      description: >-
+        Solo cliente con portal_cliente. Trae clínica, mascota, veterinario,
+        consultorio, fecha, hora y estado, sin datos clínicos; una cita
+        cancelada sale marcada. Una cita ajena o inexistente responde 404.
+      operationId: descargarComprobanteDeCita
+      responses:
+        '200':
+          description: PDF del comprobante.
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+        '404':
+          $ref: '#/components/responses/NoEncontrado'
+        '422':
+          $ref: '#/components/responses/EntradaInvalida'
+
   /plataforma/planes:
     get:
       summary: Catálogo de planes de la plataforma.
