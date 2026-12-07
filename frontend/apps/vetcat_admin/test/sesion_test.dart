@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:vetcat_admin/navegacion/destinos.dart';
-import 'package:vetcat_admin/pantallas/acceso.dart';
+import 'package:vetcat_admin/features/sesion/acceso.dart';
 import 'package:vetcat_admin/sesion/controlador_de_sesion.dart';
 import 'package:vetcat_admin/sesion/token_en_memoria.dart';
 import 'package:vetcat_core/vetcat_core.dart';

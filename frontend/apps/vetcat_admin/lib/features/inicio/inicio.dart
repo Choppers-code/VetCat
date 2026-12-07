@@ -3,8 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:vetcat_ui/vetcat_ui.dart';
 
-import '../navegacion/destinos.dart';
-import '../sesion/controlador_de_sesion.dart';
+import '../../navegacion/destinos.dart';
+import '../../sesion/controlador_de_sesion.dart';
 
 class PantallaDeInicio extends ConsumerWidget {
   const PantallaDeInicio({super.key});

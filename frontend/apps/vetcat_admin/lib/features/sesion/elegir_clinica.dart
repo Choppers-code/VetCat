@@ -3,8 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:vetcat_core/vetcat_core.dart';
 import 'package:vetcat_ui/vetcat_ui.dart';
 
-import '../sesion/controlador_de_sesion.dart';
-import 'comunes.dart';
+import '../../sesion/controlador_de_sesion.dart';
+import '../comunes.dart';
 
 /// Selector de clínica: abre el token de clínica con la identidad de Keycloak.
 class PantallaDeClinicas extends ConsumerWidget {

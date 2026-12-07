@@ -1,13 +1,13 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../pantallas/acceso.dart';
-import '../pantallas/clinica/mi_plan.dart';
-import '../pantallas/elegir_clinica.dart';
-import '../pantallas/espera.dart';
-import '../pantallas/inicio.dart';
-import '../pantallas/plataforma/clinicas.dart';
-import '../pantallas/plataforma/planes.dart';
+import '../features/sesion/acceso.dart';
+import '../features/clinica/mi_plan.dart';
+import '../features/sesion/elegir_clinica.dart';
+import '../features/sesion/espera.dart';
+import '../features/inicio/inicio.dart';
+import '../features/plataforma/clinicas.dart';
+import '../features/plataforma/planes.dart';
 import '../sesion/controlador_de_sesion.dart';
 import 'destinos.dart';
 import 'marco.dart';
