@@ -153,10 +153,13 @@ class ExpedienteTest {
               + " (1, 'Max', 'PERRO')");
       ejecuta("INSERT INTO %s.consultorio (nombre) VALUES ('Consultorio 1')".formatted(e));
       for (UUID vet : List.of(VET1, VET2)) {
+        String nombre = vet.equals(VET1) ? "Dra. Ana" : "Dr. Beto";
         ejecuta(
-            "INSERT INTO catalogo.usuario_clinica (keycloak_id, clinica_id, rol)"
-                + " VALUES ('%s', %d, 'veterinario') ON CONFLICT DO NOTHING"
-                    .formatted(vet, clinica.id()));
+            ("INSERT INTO catalogo.usuario_clinica (keycloak_id, clinica_id, rol, nombre)"
+                    + " VALUES ('%s', %d, 'veterinario', '%s')"
+                    + " ON CONFLICT (keycloak_id, clinica_id, rol)"
+                    + " DO UPDATE SET nombre = EXCLUDED.nombre")
+                .formatted(vet, clinica.id(), nombre));
       }
     }
     ejecuta(
@@ -553,6 +556,7 @@ class ExpedienteTest {
     assertThat(texto(respuesta.getContentAsByteArray()))
         .contains("Clínica A", "Av. Juárez 10", "5522223333", "Luna")
         .contains("Omeprazol", "5 mg", "cada 24 h", "5 días", "En ayunas")
+        .contains("Dra. Ana")
         .contains(DateTimeFormatter.ofPattern("dd/MM/yyyy").format(ZonedDateTime.now(ZONA)))
         .contains("sin validez legal")
         .doesNotContain("Gastritis", "Dieta blanda", "Abdomen blando");

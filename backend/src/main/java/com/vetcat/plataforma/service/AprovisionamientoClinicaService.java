@@ -70,7 +70,9 @@ public class AprovisionamientoClinicaService {
       UUID administrador =
           administradores.registrar(
               nueva.getId(), alta.nombreAdministrador(), alta.correoAdministrador());
-      membresias.save(new UsuarioClinica(administrador, nueva.getId(), "clinica_admin"));
+      membresias.save(
+          new UsuarioClinica(
+              administrador, nueva.getId(), "clinica_admin", alta.nombreAdministrador()));
       return new ClinicaResponse(nueva.getId(), nueva.getNombre(), esquema, nueva.getEstado());
     } catch (RuntimeException e) {
       deshacer(nueva.getId(), esquema);

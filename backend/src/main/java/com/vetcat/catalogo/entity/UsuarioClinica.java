@@ -30,6 +30,8 @@ public class UsuarioClinica {
 
   private String rol;
 
+  private String nombre;
+
   private String estado;
 
   @Column(name = "creado_en", insertable = false, updatable = false)
@@ -38,14 +40,23 @@ public class UsuarioClinica {
   protected UsuarioClinica() {}
 
   public UsuarioClinica(UUID keycloakId, Long clinicaId, String rol) {
+    this(keycloakId, clinicaId, rol, null);
+  }
+
+  public UsuarioClinica(UUID keycloakId, Long clinicaId, String rol, String nombre) {
     this.keycloakId = keycloakId;
     this.clinicaId = clinicaId;
     this.rol = rol;
+    this.nombre = nombre;
     this.estado = "ACTIVO";
   }
 
   public void setEstado(String estado) {
     this.estado = estado;
+  }
+
+  public void setNombre(String nombre) {
+    this.nombre = nombre;
   }
 
   public Long getId() {
@@ -62,6 +73,10 @@ public class UsuarioClinica {
 
   public String getRol() {
     return rol;
+  }
+
+  public String getNombre() {
+    return nombre;
   }
 
   public String getEstado() {

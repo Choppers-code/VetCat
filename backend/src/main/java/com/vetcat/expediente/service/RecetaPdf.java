@@ -30,7 +30,11 @@ final class RecetaPdf {
   private RecetaPdf() {}
 
   static byte[] generar(
-      Membrete clinica, String mascota, LocalDate fecha, List<Medicamento> medicamentos) {
+      Membrete clinica,
+      String mascota,
+      LocalDate fecha,
+      List<Medicamento> medicamentos,
+      String veterinario) {
     ByteArrayOutputStream salida = new ByteArrayOutputStream();
     Document documento = new Document(PageSize.A5, 36, 36, 36, 36);
     PdfWriter.getInstance(documento, salida);
@@ -66,8 +70,12 @@ final class RecetaPdf {
       }
     }
 
-    // El sistema aún no guarda el nombre del personal: el veterinario lo escribe al entregar.
-    Paragraph firma = new Paragraph("Veterinario (nombre y firma): ______________________", TEXTO);
+    Paragraph firma =
+        new Paragraph(
+            veterinario == null
+                ? "Veterinario (nombre y firma): ______________________"
+                : "Veterinario: " + veterinario + "    Firma: ______________________",
+            TEXTO);
     firma.setSpacingBefore(40);
     documento.add(firma);
     Paragraph leyenda =

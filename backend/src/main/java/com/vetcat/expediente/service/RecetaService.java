@@ -63,10 +63,14 @@ public class RecetaService {
       throw new AgendaException(
           HttpStatus.UNPROCESSABLE_CONTENT, "La consulta no tiene medicamentos");
     }
-    Membrete clinica = catalogo.membrete(TenantContext.actual().orElseThrow());
+    long clinicaId = TenantContext.actual().orElseThrow();
+    Membrete clinica = catalogo.membrete(clinicaId);
+    String veterinario =
+        catalogo.nombreDeVeterinario(clinicaId, consulta.getVeterinarioKeycloakId()).orElse(null);
     LocalDate fecha = consulta.getCerradaEn().atZone(clinica.zona()).toLocalDate();
     byte[] pdf =
-        RecetaPdf.generar(clinica, mascotas.nombreDe(consulta.getMascotaId()), fecha, medicamentos);
+        RecetaPdf.generar(
+            clinica, mascotas.nombreDe(consulta.getMascotaId()), fecha, medicamentos, veterinario);
     auditoria.registrar(actor, "RECETA_DESCARGADA", "consulta", consultaId);
     return pdf;
   }

@@ -69,13 +69,18 @@ public class PersonalClinicaService {
    * @param actor quien hace el cambio, tomado del token y nunca de la petición
    */
   public MiembroResponse agregar(long clinicaId, UUID actor, UUID keycloakId, Set<String> roles) {
+    return agregar(clinicaId, actor, keycloakId, roles, null);
+  }
+
+  public MiembroResponse agregar(
+      long clinicaId, UUID actor, UUID keycloakId, Set<String> roles, String nombre) {
     validar(roles);
     bloquear(clinicaId);
     impedirAutoasignacion(clinicaId, actor, keycloakId, roles);
     if (!filasDelMiembro(clinicaId, keycloakId).isEmpty()) {
       throw new MiembroExistenteException();
     }
-    return aplicar(clinicaId, keycloakId, roles, false);
+    return aplicar(clinicaId, keycloakId, roles, false, nombre);
   }
 
   /**
@@ -88,7 +93,7 @@ public class PersonalClinicaService {
     validar(roles);
     bloquear(clinicaId);
     impedirAutoasignacion(clinicaId, actor, keycloakId, roles);
-    return aplicar(clinicaId, keycloakId, roles, true);
+    return aplicar(clinicaId, keycloakId, roles, true, null);
   }
 
   /** Impide el acceso a la clínica conservando al miembro y sus roles (CON-004). */
@@ -125,11 +130,14 @@ public class PersonalClinicaService {
   }
 
   private MiembroResponse aplicar(
-      long clinicaId, UUID keycloakId, Set<String> roles, boolean debeExistir) {
+      long clinicaId, UUID keycloakId, Set<String> roles, boolean debeExistir, String nombre) {
     long administradoresAntes = administradoresActivos(clinicaId);
     List<UsuarioClinica> actuales = filasDelMiembro(clinicaId, keycloakId);
     if (debeExistir && actuales.isEmpty()) {
       throw new MiembroNoEncontradoException();
+    }
+    if (nombre != null && !nombre.isBlank()) {
+      actuales.forEach(fila -> fila.setNombre(nombre.strip()));
     }
     // Una persona desactivada conserva su estado al cambiarle los roles.
     String estado =
@@ -161,7 +169,8 @@ public class PersonalClinicaService {
     }
     for (String rol : roles) {
       if (actuales.stream().noneMatch(f -> f.getRol().equals(rol))) {
-        UsuarioClinica nueva = new UsuarioClinica(keycloakId, clinicaId, rol);
+        UsuarioClinica nueva =
+            new UsuarioClinica(keycloakId, clinicaId, rol, nombre == null ? null : nombre.strip());
         nueva.setEstado(estado);
         resultado.add(nueva);
       }

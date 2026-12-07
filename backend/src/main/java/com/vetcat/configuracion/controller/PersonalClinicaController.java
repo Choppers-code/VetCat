@@ -50,7 +50,9 @@ public class PersonalClinicaController {
   @ResponseStatus(HttpStatus.CREATED)
   public Sobre<MiembroResponse> agregar(
       @Valid @RequestBody PersonalRequest datos, @AuthenticationPrincipal Jwt jwt) {
-    return Sobre.ok(personal.agregar(clinicaId(), actor(jwt), datos.keycloakId(), datos.roles()));
+    return Sobre.ok(
+        personal.agregar(
+            clinicaId(), actor(jwt), datos.keycloakId(), datos.roles(), datos.nombre()));
   }
 
   @PutMapping("/{keycloakId}/roles")
