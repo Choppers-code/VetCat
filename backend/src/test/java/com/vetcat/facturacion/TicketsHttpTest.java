@@ -9,15 +9,19 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.vetcat.inventario.service.InventarioException;
+import com.vetcat.inventario.service.InventarioFachada;
 import com.vetcat.plataforma.dto.AltaClinicaRequest;
 import com.vetcat.plataforma.dto.ClinicaResponse;
 import com.vetcat.plataforma.service.AprovisionamientoClinicaService;
 import com.vetcat.plataforma.service.RegistroAdministrador;
 import com.vetcat.security.TokenTenantService;
+import com.vetcat.tenancy.TenantContext;
 import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Callable;
@@ -26,6 +30,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -99,7 +104,11 @@ class TicketsHttpTest {
   @Autowired MockMvc mockMvc;
   @Autowired AprovisionamientoClinicaService aprovisionamiento;
   @Autowired TokenTenantService tokens;
+  @Autowired InventarioFachada inventario;
   @Autowired JdbcTemplate jdbc;
+
+  /** Conceptos de inventario únicos por prueba: los movimientos no se pueden borrar. */
+  private static final AtomicLong CONCEPTOS = new AtomicLong(1_000_000);
 
   @BeforeEach
   void preparaLaClinica() {
@@ -117,7 +126,10 @@ class TicketsHttpTest {
           jdbc.queryForObject(
               "INSERT INTO catalogo.plan (nombre) VALUES ('Con ventas') RETURNING id", Long.class);
       jdbc.update(
-          "INSERT INTO catalogo.plan_funcion (plan_id, funcion) VALUES (?, 'ventas')", plan);
+          "INSERT INTO catalogo.plan_funcion (plan_id, funcion)"
+              + " VALUES (?, 'ventas'), (?, 'inventario')",
+          plan,
+          plan);
       jdbc.update("UPDATE catalogo.clinica SET plan_id = ? WHERE id = ?", plan, clinica.id());
     }
     String e = clinica.esquema();
@@ -568,6 +580,194 @@ class TicketsHttpTest {
                     + ".ticket WHERE folio IS NOT NULL ORDER BY folio",
                 Long.class))
         .containsExactly(1L, 2L);
+  }
+
+  @Test
+  void el_ticket_descuenta_stock_y_la_cancelacion_lo_devuelve_una_sola_vez() throws Exception {
+    long producto = productoControlado(10);
+    long id = creaTicket("{\"conceptoId\":" + producto + ",\"cantidad\":3}");
+
+    mockMvc
+        .perform(
+            post("/api/v1/tickets/" + id + "/emitir")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"recibido\":300}")
+                .header("Authorization", como("recepcionista")))
+        .andExpect(status().isOk());
+
+    assertThat(existencia(producto)).isEqualTo(7);
+    assertThat(movimientos(producto)).containsExactly("VENTA:-3:7:ticket:" + id);
+
+    mockMvc
+        .perform(
+            post("/api/v1/tickets/" + id + "/cancelar")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"motivo\":\"Error de cobro\"}")
+                .header("Authorization", como("clinica_admin")))
+        .andExpect(status().isOk());
+
+    assertThat(existencia(producto)).isEqualTo(10);
+    assertThat(movimientos(producto))
+        .containsExactly("VENTA:-3:7:ticket:" + id, "DEVOLUCION:3:10:ticket:" + id);
+
+    mockMvc
+        .perform(
+            post("/api/v1/tickets/" + id + "/cancelar")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"motivo\":\"Otra vez\"}")
+                .header("Authorization", como("clinica_admin")))
+        .andExpect(status().is(422));
+    assertThat(movimientos(producto))
+        .containsExactly("VENTA:-3:7:ticket:" + id, "DEVOLUCION:3:10:ticket:" + id);
+  }
+
+  @Test
+  void sin_stock_suficiente_no_emite_ni_deja_un_descuento_parcial() throws Exception {
+    long producto = productoControlado(1);
+    long id = creaTicket("{\"conceptoId\":" + producto + ",\"cantidad\":2}");
+
+    mockMvc
+        .perform(
+            post("/api/v1/tickets/" + id + "/emitir")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"recibido\":500}")
+                .header("Authorization", como("recepcionista")))
+        .andExpect(status().is(422))
+        .andExpect(jsonPath("$.success").value(false))
+        .andExpect(
+            jsonPath("$.message").value(org.hamcrest.Matchers.containsString("disponibles 1")));
+
+    assertThat(existencia(producto)).isEqualTo(1);
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT count(*) FROM "
+                    + clinica.esquema()
+                    + ".movimiento_inventario WHERE referencia = ? AND concepto_id = ?",
+                Integer.class,
+                "ticket:" + id,
+                producto))
+        .isZero();
+    mockMvc
+        .perform(get("/api/v1/tickets/" + id).header("Authorization", como("recepcionista")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.estado").value("BORRADOR"));
+  }
+
+  @Test
+  void cincuenta_descuentos_simultaneos_sobre_diez_dejan_cero_y_nunca_negativo() throws Exception {
+    String e = clinica.esquema();
+    long producto = CONCEPTOS.incrementAndGet();
+    jdbc.update(
+        "INSERT INTO " + e + ".inventario_producto (concepto_id, unidad) VALUES (?, 'pieza')",
+        producto);
+    jdbc.update(
+        "INSERT INTO "
+            + e
+            + ".entrada_inventario"
+            + " (concepto_id, cantidad_recibida, restante, registrada_por)"
+            + " VALUES (?, 10, 10, gen_random_uuid())",
+        producto);
+
+    int intentos = 50;
+    ExecutorService pool = Executors.newFixedThreadPool(10);
+    CountDownLatch salida = new CountDownLatch(1);
+    List<Future<Boolean>> resultados = new ArrayList<>();
+    for (int i = 0; i < intentos; i++) {
+      String referencia = "prueba:" + i;
+      resultados.add(
+          pool.submit(
+              () -> {
+                salida.await();
+                try {
+                  TenantContext.ejecutar(
+                      clinica.id(),
+                      () -> {
+                        inventario.descontar(
+                            clinica.id(),
+                            referencia,
+                            List.of(new InventarioFachada.Linea(producto, 1)),
+                            UUID.randomUUID());
+                        return null;
+                      });
+                  return true;
+                } catch (InventarioException excepcion) {
+                  return false;
+                }
+              }));
+    }
+    salida.countDown();
+    int exitos = 0;
+    for (Future<Boolean> resultado : resultados) {
+      if (resultado.get(60, TimeUnit.SECONDS)) {
+        exitos++;
+      }
+    }
+    pool.shutdownNow();
+
+    assertThat(exitos).isEqualTo(10);
+    assertThat(existencia(producto)).isZero();
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT MIN(restante) FROM " + e + ".entrada_inventario WHERE concepto_id = ?",
+                Integer.class,
+                producto))
+        .isGreaterThanOrEqualTo(0);
+    assertThat(
+            jdbc.queryForList(
+                "SELECT saldo FROM "
+                    + e
+                    + ".movimiento_inventario WHERE concepto_id = ? ORDER BY id",
+                Integer.class,
+                producto))
+        .hasSize(10)
+        .allMatch(saldo -> saldo >= 0);
+  }
+
+  /** Concepto PRODUCTO controlado con una entrada vigente de la existencia indicada. */
+  private long productoControlado(int existencia) {
+    long conceptoId = CONCEPTOS.incrementAndGet();
+    String e = clinica.esquema();
+    jdbc.update(
+        "INSERT INTO "
+            + e
+            + ".concepto (id, nombre, tipo, precio) OVERRIDING SYSTEM VALUE"
+            + " VALUES (?, ?, 'PRODUCTO', 100)",
+        conceptoId,
+        "Controlado " + conceptoId);
+    jdbc.update(
+        "INSERT INTO "
+            + e
+            + ".inventario_producto (concepto_id, unidad, tiene_caducidad)"
+            + " VALUES (?, 'pieza', true)",
+        conceptoId);
+    jdbc.update(
+        "INSERT INTO "
+            + e
+            + ".entrada_inventario"
+            + " (concepto_id, fecha_caducidad, cantidad_recibida, restante, registrada_por)"
+            + " VALUES (?, CURRENT_DATE + 30, ?, ?, gen_random_uuid())",
+        conceptoId,
+        existencia,
+        existencia);
+    return conceptoId;
+  }
+
+  private int existencia(long conceptoId) {
+    return jdbc.queryForObject(
+        "SELECT COALESCE(SUM(restante), 0) FROM "
+            + clinica.esquema()
+            + ".entrada_inventario WHERE concepto_id = ?",
+        Integer.class,
+        conceptoId);
+  }
+
+  private List<String> movimientos(long conceptoId) {
+    return jdbc.queryForList(
+        "SELECT tipo || ':' || cantidad || ':' || saldo || COALESCE(':' || referencia, '') FROM "
+            + clinica.esquema()
+            + ".movimiento_inventario WHERE concepto_id = ? ORDER BY id",
+        String.class,
+        conceptoId);
   }
 
   private MvcResult cobra(long id) throws Exception {

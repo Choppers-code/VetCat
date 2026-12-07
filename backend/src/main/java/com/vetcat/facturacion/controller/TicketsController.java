@@ -77,8 +77,10 @@ public class TicketsController {
 
   @PostMapping("/{id}/emitir")
   public Sobre<TicketResponse> emitir(
-      @PathVariable long id, @Valid @RequestBody EmitirTicketRequest datos) {
-    return Sobre.ok(tickets.emitir(id, datos));
+      @PathVariable long id,
+      @Valid @RequestBody EmitirTicketRequest datos,
+      @AuthenticationPrincipal Jwt jwt) {
+    return Sobre.ok(tickets.emitir(id, datos, UUID.fromString(jwt.getSubject())));
   }
 
   @PostMapping("/{id}/cancelar")

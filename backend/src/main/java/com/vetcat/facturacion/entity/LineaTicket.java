@@ -52,6 +52,10 @@ public class LineaTicket {
     return nombre;
   }
 
+  public Long getConceptoId() {
+    return conceptoId;
+  }
+
   public int getCantidad() {
     return cantidad;
   }
