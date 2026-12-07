@@ -107,10 +107,17 @@ class TicketsHttpTest {
       jdbc.update("UPDATE catalogo.clinica SET plan_id = ? WHERE id = ?", plan, clinica.id());
     }
     String e = clinica.esquema();
-    jdbc.update("DELETE FROM " + e + ".pago");
-    jdbc.update("DELETE FROM " + e + ".linea_ticket");
-    jdbc.update("DELETE FROM " + e + ".ticket");
-    jdbc.update("DELETE FROM " + e + ".concepto");
+    // Reinicia las identidades: las pruebas usan los conceptos 1 y 2.
+    jdbc.execute(
+        "TRUNCATE "
+            + e
+            + ".pago, "
+            + e
+            + ".linea_ticket, "
+            + e
+            + ".ticket, "
+            + e
+            + ".concepto RESTART IDENTITY CASCADE");
     jdbc.update(
         "INSERT INTO "
             + e
