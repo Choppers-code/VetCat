@@ -1,8 +1,10 @@
 package com.vetcat.facturacion;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -28,6 +30,8 @@ import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.openpdf.text.pdf.PdfReader;
+import org.openpdf.text.pdf.parser.PdfTextExtractor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -126,6 +130,12 @@ class TicketsHttpTest {
             + ".linea_ticket, "
             + e
             + ".ticket, "
+            + e
+            + ".consulta, "
+            + e
+            + ".mascota, "
+            + e
+            + ".propietario, "
             + e
             + ".concepto RESTART IDENTITY CASCADE");
     jdbc.update(
@@ -254,6 +264,17 @@ class TicketsHttpTest {
         .andExpect(jsonPath("$.data.estado").value("CANCELADO"))
         .andExpect(jsonPath("$.data.folio").value(1));
 
+    MvcResult cancelado =
+        mockMvc
+            .perform(
+                get("/api/v1/tickets/" + id + "/comprobante.pdf")
+                    .header("Authorization", como("recepcionista")))
+            .andExpect(status().isOk())
+            .andReturn();
+    PdfReader lector = new PdfReader(cancelado.getResponse().getContentAsByteArray());
+    assertThat(new PdfTextExtractor(lector).getTextFromPage(1))
+        .contains("CANCELADO", "Error de cobro");
+
     mockMvc
         .perform(
             post("/api/v1/tickets/" + id + "/cancelar")
@@ -295,6 +316,143 @@ class TicketsHttpTest {
                 .header("Authorization", como("recepcionista")))
         .andExpect(status().isForbidden())
         .andExpect(jsonPath("$.success").value(false));
+  }
+
+  @Test
+  void edita_y_descarta_un_borrador() throws Exception {
+    long id = creaTicket("{\"conceptoId\":1,\"cantidad\":1}");
+
+    mockMvc
+        .perform(
+            put("/api/v1/tickets/" + id)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"lineas\":[{\"conceptoId\":2,\"cantidad\":2}]}")
+                .header("Authorization", como("recepcionista")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.total").value(300.0))
+        .andExpect(jsonPath("$.data.lineas.length()").value(1));
+
+    mockMvc
+        .perform(delete("/api/v1/tickets/" + id).header("Authorization", como("recepcionista")))
+        .andExpect(status().isNoContent());
+
+    mockMvc
+        .perform(get("/api/v1/tickets/" + id).header("Authorization", como("recepcionista")))
+        .andExpect(status().isNotFound());
+  }
+
+  @Test
+  void no_edita_ni_descarta_un_ticket_cobrado() throws Exception {
+    long id = creaTicket("{\"conceptoId\":1,\"cantidad\":1}");
+    mockMvc
+        .perform(
+            post("/api/v1/tickets/" + id + "/emitir")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"recibido\":300}")
+                .header("Authorization", como("recepcionista")))
+        .andExpect(status().isOk());
+
+    mockMvc
+        .perform(
+            put("/api/v1/tickets/" + id)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"lineas\":[{\"conceptoId\":2,\"cantidad\":1}]}")
+                .header("Authorization", como("recepcionista")))
+        .andExpect(status().is(422));
+    mockMvc
+        .perform(delete("/api/v1/tickets/" + id).header("Authorization", como("recepcionista")))
+        .andExpect(status().is(422));
+  }
+
+  @Test
+  void liga_un_ticket_a_propietario_y_consulta() throws Exception {
+    String e = clinica.esquema();
+    long propietario =
+        jdbc.queryForObject(
+            "INSERT INTO "
+                + e
+                + ".propietario (nombre, telefono) VALUES ('Ana', '551234') RETURNING id",
+            Long.class);
+    long mascota =
+        jdbc.queryForObject(
+            "INSERT INTO "
+                + e
+                + ".mascota (propietario_id, nombre, especie) VALUES (?, 'Luna', 'PERRO')"
+                + " RETURNING id",
+            Long.class,
+            propietario);
+    long consulta =
+        jdbc.queryForObject(
+            "INSERT INTO "
+                + e
+                + ".consulta (mascota_id, veterinario_keycloak_id, estado, cerrada_en)"
+                + " VALUES (?, ?, 'CERRADA', now()) RETURNING id",
+            Long.class,
+            mascota,
+            UUID.randomUUID());
+
+    mockMvc
+        .perform(
+            post("/api/v1/tickets")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    "{\"lineas\":[{\"conceptoId\":1,\"cantidad\":1}],"
+                        + "\"propietarioId\":"
+                        + propietario
+                        + ",\"consultaId\":"
+                        + consulta
+                        + "}")
+                .header("Authorization", como("recepcionista")))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.data.propietarioId").value(propietario))
+        .andExpect(jsonPath("$.data.consultaId").value(consulta));
+  }
+
+  @Test
+  void lista_tickets_y_total_sin_cancelados() throws Exception {
+    long uno = creaTicket("{\"conceptoId\":1,\"cantidad\":1}");
+    long dos = creaTicket("{\"conceptoId\":2,\"cantidad\":1}");
+    long tres = creaTicket("{\"conceptoId\":1,\"cantidad\":1}");
+    for (long id : new long[] {uno, dos, tres}) {
+      mockMvc
+          .perform(
+              post("/api/v1/tickets/" + id + "/emitir")
+                  .contentType(MediaType.APPLICATION_JSON)
+                  .content("{\"recibido\":500}")
+                  .header("Authorization", como("recepcionista")))
+          .andExpect(status().isOk());
+    }
+    mockMvc
+        .perform(
+            post("/api/v1/tickets/" + tres + "/cancelar")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"motivo\":\"Error\"}")
+                .header("Authorization", como("clinica_admin")))
+        .andExpect(status().isOk());
+
+    mockMvc
+        .perform(get("/api/v1/tickets").header("Authorization", como("recepcionista")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.tickets.length()").value(3))
+        .andExpect(jsonPath("$.data.total").value(400.0));
+
+    mockMvc
+        .perform(
+            get("/api/v1/tickets")
+                .param("estado", "CANCELADO")
+                .header("Authorization", como("recepcionista")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.tickets.length()").value(1))
+        .andExpect(jsonPath("$.data.total").value(0));
+
+    mockMvc
+        .perform(
+            get("/api/v1/tickets")
+                .param("folio", "1")
+                .header("Authorization", como("recepcionista")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.tickets.length()").value(1))
+        .andExpect(jsonPath("$.data.tickets[0].folio").value(1));
   }
 
   @Test

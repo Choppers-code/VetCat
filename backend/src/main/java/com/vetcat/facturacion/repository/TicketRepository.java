@@ -2,6 +2,9 @@ package com.vetcat.facturacion.repository;
 
 import com.vetcat.facturacion.entity.Ticket;
 import jakarta.persistence.LockModeType;
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
@@ -22,4 +25,38 @@ public interface TicketRepository extends JpaRepository<Ticket, Long> {
   /** Serializa el cálculo del folio entre cobros simultáneos. */
   @Query(value = "select pg_advisory_xact_lock(:clave)", nativeQuery = true)
   void bloquearFolio(@Param("clave") long clave);
+
+  /** Listado por fecha, folio, estado o propietario (FAC-008). */
+  @Query(
+      """
+      select t from Ticket t
+      where t.creadoEn >= :desde and t.creadoEn < :hasta
+        and (:folio = -1 or t.folio = :folio)
+        and (:estado = '' or t.estado = :estado)
+        and (:propietarioId = -1 or t.propietarioId = :propietarioId)
+      order by t.creadoEn desc, t.id desc
+      """)
+  List<Ticket> buscar(
+      @Param("desde") Instant desde,
+      @Param("hasta") Instant hasta,
+      @Param("folio") Long folio,
+      @Param("estado") String estado,
+      @Param("propietarioId") Long propietarioId);
+
+  /** Total del periodo filtrado, sin contar cancelados (FAC-008). */
+  @Query(
+      """
+      select coalesce(sum(t.total), 0) from Ticket t
+      where t.creadoEn >= :desde and t.creadoEn < :hasta
+        and (:folio = -1 or t.folio = :folio)
+        and (:estado = '' or t.estado = :estado)
+        and (:propietarioId = -1 or t.propietarioId = :propietarioId)
+        and t.estado <> 'CANCELADO'
+      """)
+  BigDecimal total(
+      @Param("desde") Instant desde,
+      @Param("hasta") Instant hasta,
+      @Param("folio") Long folio,
+      @Param("estado") String estado,
+      @Param("propietarioId") Long propietarioId);
 }

@@ -26,6 +26,7 @@ final class ComprobantePdf {
 
   private static final Logger LOG = LoggerFactory.getLogger(ComprobantePdf.class);
   private static final DateTimeFormatter FECHA = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+  private static final java.awt.Color RED = java.awt.Color.RED;
   private static final Font TITULO = new Font(Font.HELVETICA, 14, Font.BOLD);
   private static final Font NEGRITA = new Font(Font.HELVETICA, 10, Font.BOLD);
   private static final Font TEXTO = new Font(Font.HELVETICA, 10);
@@ -40,7 +41,9 @@ final class ComprobantePdf {
       List<LineaTicket> lineas,
       BigDecimal total,
       BigDecimal recibido,
-      BigDecimal cambio) {
+      BigDecimal cambio,
+      boolean cancelado,
+      String motivoCancelacion) {
     ByteArrayOutputStream salida = new ByteArrayOutputStream();
     Document documento = new Document(PageSize.A5, 36, 36, 36, 36);
     PdfWriter.getInstance(documento, salida);
@@ -60,6 +63,14 @@ final class ComprobantePdf {
     documento.add(titulo);
     documento.add(new Paragraph("Folio: " + (folio == null ? "-" : folio), TEXTO));
     documento.add(new Paragraph("Fecha: " + FECHA.format(fecha), TEXTO));
+    if (cancelado) {
+      Paragraph marca = new Paragraph("CANCELADO", new Font(Font.HELVETICA, 16, Font.BOLD, RED));
+      marca.setSpacingBefore(8);
+      documento.add(marca);
+      if (motivoCancelacion != null) {
+        documento.add(new Paragraph("Motivo: " + motivoCancelacion, TEXTO));
+      }
+    }
 
     PdfPTable tabla = new PdfPTable(new float[] {1, 4, 2, 2});
     tabla.setWidthPercentage(100);
@@ -123,6 +134,6 @@ final class ComprobantePdf {
   }
 
   private static String dinero(BigDecimal valor) {
-    return "$ " + valor.setScale(2, RoundingMode.HALF_UP).toPlainString();
+    return valor == null ? "-" : "$ " + valor.setScale(2, RoundingMode.HALF_UP).toPlainString();
   }
 }

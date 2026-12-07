@@ -2,9 +2,12 @@ package com.vetcat.facturacion.service;
 
 import com.vetcat.catalogo.service.CatalogoFachada;
 import com.vetcat.catalogo.service.CatalogoFachada.Membrete;
+import com.vetcat.expediente.service.ExpedienteDelClienteFachada;
 import com.vetcat.facturacion.dto.EmitirTicketRequest;
+import com.vetcat.facturacion.dto.TicketListadoResponse;
 import com.vetcat.facturacion.dto.TicketRequest;
 import com.vetcat.facturacion.dto.TicketResponse;
+import com.vetcat.facturacion.dto.TicketResumenResponse;
 import com.vetcat.facturacion.entity.Concepto;
 import com.vetcat.facturacion.entity.LineaTicket;
 import com.vetcat.facturacion.entity.Pago;
@@ -15,14 +18,19 @@ import com.vetcat.facturacion.repository.LineaTicketRepository;
 import com.vetcat.facturacion.repository.PagoRepository;
 import com.vetcat.facturacion.repository.TicketRepository;
 import com.vetcat.facturacion.repository.TurnoCajaRepository;
+import com.vetcat.mascotas.service.MascotaFachada;
 import com.vetcat.planes.service.VerificadorDePlan;
+import com.vetcat.propietarios.service.PropietarioFachada;
 import com.vetcat.tenancy.TenantContext;
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -45,6 +53,9 @@ public class TicketsService {
   private final CatalogoFachada catalogo;
   private final TurnoCajaRepository turnos;
   private final VerificadorDePlan planes;
+  private final PropietarioFachada propietarios;
+  private final MascotaFachada mascotas;
+  private final ExpedienteDelClienteFachada expediente;
   private final Clock reloj;
 
   public TicketsService(
@@ -55,6 +66,9 @@ public class TicketsService {
       CatalogoFachada catalogo,
       TurnoCajaRepository turnos,
       VerificadorDePlan planes,
+      PropietarioFachada propietarios,
+      MascotaFachada mascotas,
+      ExpedienteDelClienteFachada expediente,
       Clock reloj) {
     this.tickets = tickets;
     this.lineas = lineas;
@@ -63,6 +77,9 @@ public class TicketsService {
     this.catalogo = catalogo;
     this.turnos = turnos;
     this.planes = planes;
+    this.propietarios = propietarios;
+    this.mascotas = mascotas;
+    this.expediente = expediente;
     this.reloj = reloj;
   }
 
@@ -70,11 +87,71 @@ public class TicketsService {
   @Transactional("tenantTransactionManager")
   public TicketResponse crear(TicketRequest datos) {
     Ticket ticket = new Ticket(BigDecimal.ZERO);
+    enlazar(ticket, datos);
     tickets.saveAndFlush(ticket);
+    Lineas nuevas = armarLineas(ticket.getId(), datos.lineas());
+    lineas.saveAllAndFlush(nuevas.filas());
+    ticket.recalcularTotal(nuevas.total());
+    return aRespuesta(ticket, nuevas.filas(), null);
+  }
 
-    List<LineaTicket> nuevas = new ArrayList<>();
+  /** Edita un borrador: reemplaza líneas y enlaces; un ticket emitido no se toca (FAC-002). */
+  @Transactional("tenantTransactionManager")
+  public TicketResponse editar(long id, TicketRequest datos) {
+    Ticket ticket = tickets.findForUpdateById(id).orElseThrow(TicketNoEncontradoException::new);
+    if (!"BORRADOR".equals(ticket.getEstado())) {
+      throw new TicketInvalidoException("Solo se edita un ticket en borrador");
+    }
+    enlazar(ticket, datos);
+    lineas.deleteByTicketId(id);
+    Lineas nuevas = armarLineas(id, datos.lineas());
+    lineas.saveAllAndFlush(nuevas.filas());
+    ticket.recalcularTotal(nuevas.total());
+    return aRespuesta(ticket, nuevas.filas(), null);
+  }
+
+  /** Descarta un borrador y sus líneas; los emitidos no se borran (FAC-002). */
+  @Transactional("tenantTransactionManager")
+  public void descartar(long id) {
+    Ticket ticket = tickets.findForUpdateById(id).orElseThrow(TicketNoEncontradoException::new);
+    if (!"BORRADOR".equals(ticket.getEstado())) {
+      throw new TicketInvalidoException("Solo se descarta un ticket en borrador");
+    }
+    lineas.deleteByTicketId(id);
+    tickets.delete(ticket);
+  }
+
+  /**
+   * Enlaces opcionales: un ticket de mostrador no tiene ninguno. Si liga una consulta cerrada, el
+   * propietario sale de su mascota; si también lo mandan, tienen que coincidir (FAC-002).
+   */
+  private void enlazar(Ticket ticket, TicketRequest datos) {
+    Long propietarioId = datos.propietarioId();
+    Long consultaId = datos.consultaId();
+    if (consultaId != null) {
+      long mascotaId =
+          expediente
+              .mascotaDeConsultaCerrada(consultaId)
+              .orElseThrow(
+                  () -> new TicketInvalidoException("La consulta no existe o no está cerrada"));
+      long duenio = mascotas.activa(mascotaId).propietarioId();
+      if (propietarioId != null && propietarioId.longValue() != duenio) {
+        throw new TicketInvalidoException("La consulta no pertenece al propietario");
+      }
+      propietarioId = duenio;
+    }
+    if (propietarioId != null) {
+      propietarios.retenerActivo(propietarioId);
+    }
+    ticket.enlazar(propietarioId, consultaId);
+  }
+
+  private record Lineas(List<LineaTicket> filas, BigDecimal total) {}
+
+  private Lineas armarLineas(long ticketId, List<TicketRequest.LineaTicketRequest> pedidas) {
+    List<LineaTicket> filas = new ArrayList<>();
     BigDecimal total = BigDecimal.ZERO;
-    for (TicketRequest.LineaTicketRequest pedida : datos.lineas()) {
+    for (TicketRequest.LineaTicketRequest pedida : pedidas) {
       Concepto concepto =
           conceptos
               .findById(pedida.conceptoId())
@@ -83,17 +160,15 @@ public class TicketsService {
                   () -> new TicketInvalidoException("El concepto no existe o está inactivo"));
       LineaTicket linea =
           new LineaTicket(
-              ticket.getId(),
+              ticketId,
               concepto.getId(),
               concepto.getNombre(),
               pedida.cantidad(),
               concepto.getPrecio());
       total = total.add(linea.getSubtotal());
-      nuevas.add(linea);
+      filas.add(linea);
     }
-    lineas.saveAllAndFlush(nuevas);
-    ticket.recalcularTotal(total);
-    return aRespuesta(ticket, nuevas, null);
+    return new Lineas(filas, total);
   }
 
   /** Cobra el ticket en efectivo: le da folio, lo marca pagado y guarda el cambio. */
@@ -144,18 +219,52 @@ public class TicketsService {
     return aRespuesta(ticket, suyas, cambio);
   }
 
-  /** Comprobante de un ticket cobrado, generado al momento (FAC-008). */
+  /** Listado por fecha, folio, estado o propietario y total del periodo (FAC-008). */
+  @Transactional(value = "tenantTransactionManager", readOnly = true)
+  public TicketListadoResponse listar(
+      LocalDate desde, LocalDate hasta, Long folio, String estado, Long propietarioId) {
+    if (estado != null && !Set.of("BORRADOR", "PAGADO", "CANCELADO").contains(estado)) {
+      throw new TicketInvalidoException("El estado no es válido");
+    }
+    if (desde != null && hasta != null && desde.isAfter(hasta)) {
+      throw new TicketInvalidoException("El rango de fechas no es válido");
+    }
+    ZoneId zona = catalogo.membrete(TenantContext.actual().orElseThrow()).zona();
+    Instant inicio = desde == null ? Instant.EPOCH : desde.atStartOfDay(zona).toInstant();
+    Instant fin =
+        hasta == null
+            ? Instant.parse("9999-12-31T23:59:59Z")
+            : hasta.plusDays(1).atStartOfDay(zona).toInstant();
+    Long folioBuscado = folio == null ? -1L : folio;
+    Long propietarioBuscado = propietarioId == null ? -1L : propietarioId;
+    String estadoBuscado = estado == null ? "" : estado;
+    List<TicketResumenResponse> filas =
+        tickets.buscar(inicio, fin, folioBuscado, estadoBuscado, propietarioBuscado).stream()
+            .map(
+                ticket ->
+                    new TicketResumenResponse(
+                        ticket.getId(),
+                        ticket.getFolio(),
+                        ticket.getEstado(),
+                        ticket.getTotal(),
+                        ticket.getCreadoEn().atZone(zona).toOffsetDateTime(),
+                        ticket.getPropietarioId(),
+                        ticket.getConsultaId()))
+            .toList();
+    return new TicketListadoResponse(
+        filas, tickets.total(inicio, fin, folioBuscado, estadoBuscado, propietarioBuscado));
+  }
+
+  /** Comprobante de un ticket cobrado o cancelado, generado al momento (FAC-008). */
   @Transactional(value = "tenantTransactionManager", readOnly = true)
   public byte[] comprobante(long id) {
     Ticket ticket = tickets.findById(id).orElseThrow(TicketNoEncontradoException::new);
-    if (!"PAGADO".equals(ticket.getEstado())) {
+    boolean cancelado = "CANCELADO".equals(ticket.getEstado());
+    if (!"PAGADO".equals(ticket.getEstado()) && !cancelado) {
       throw new TicketInvalidoException("El comprobante se descarga de un ticket cobrado");
     }
     List<LineaTicket> suyas = lineas.findByTicketIdOrderById(id);
-    Pago pago =
-        pagos
-            .findByTicketId(id)
-            .orElseThrow(() -> new TicketInvalidoException("El ticket no tiene pago"));
+    Pago pago = pagos.findByTicketId(id).orElse(null);
     Membrete clinica = catalogo.membrete(TenantContext.actual().orElseThrow());
     LocalDate fecha = ticket.getEmitidoEn().atZone(clinica.zona()).toLocalDate();
     return ComprobantePdf.generar(
@@ -164,8 +273,10 @@ public class TicketsService {
         fecha,
         suyas,
         ticket.getTotal(),
-        pago.getRecibido(),
-        pago.getCambio());
+        pago == null ? null : pago.getRecibido(),
+        pago == null ? null : pago.getCambio(),
+        cancelado,
+        ticket.getMotivoCancelacion());
   }
 
   /**
@@ -217,6 +328,8 @@ public class TicketsService {
         ticket.getTotal(),
         filas,
         recibido,
-        cambio);
+        cambio,
+        ticket.getPropietarioId(),
+        ticket.getConsultaId());
   }
 }

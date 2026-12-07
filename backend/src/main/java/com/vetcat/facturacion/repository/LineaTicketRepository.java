@@ -8,4 +8,6 @@ import org.springframework.data.jpa.repository.JpaRepository;
 public interface LineaTicketRepository extends JpaRepository<LineaTicket, Long> {
 
   List<LineaTicket> findByTicketIdOrderById(Long ticketId);
+
+  void deleteByTicketId(Long ticketId);
 }

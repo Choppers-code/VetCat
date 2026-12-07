@@ -42,6 +42,12 @@ public class Ticket {
   @Column(name = "motivo_cancelacion")
   private String motivoCancelacion;
 
+  @Column(name = "propietario_id")
+  private Long propietarioId;
+
+  @Column(name = "consulta_id")
+  private Long consultaId;
+
   protected Ticket() {}
 
   public Ticket(BigDecimal total) {
@@ -52,6 +58,12 @@ public class Ticket {
   /** Total del borrador tras agregar sus líneas. */
   public void recalcularTotal(BigDecimal total) {
     this.total = total;
+  }
+
+  /** Enlaces opcionales del ticket (FAC-002); solo se tocan en borrador. */
+  public void enlazar(Long propietarioId, Long consultaId) {
+    this.propietarioId = propietarioId;
+    this.consultaId = consultaId;
   }
 
   /** Emite el ticket con su folio (FAC-003). */
@@ -109,5 +121,17 @@ public class Ticket {
 
   public Instant getEmitidoEn() {
     return emitidoEn;
+  }
+
+  public Instant getCreadoEn() {
+    return creadoEn;
+  }
+
+  public Long getPropietarioId() {
+    return propietarioId;
+  }
+
+  public Long getConsultaId() {
+    return consultaId;
   }
 }
