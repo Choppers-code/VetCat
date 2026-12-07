@@ -90,10 +90,15 @@ public class PersonalClinicaService {
    */
   public MiembroResponse cambiarRoles(
       long clinicaId, UUID actor, UUID keycloakId, Set<String> roles) {
+    return cambiarRoles(clinicaId, actor, keycloakId, roles, null);
+  }
+
+  public MiembroResponse cambiarRoles(
+      long clinicaId, UUID actor, UUID keycloakId, Set<String> roles, String nombre) {
     validar(roles);
     bloquear(clinicaId);
     impedirAutoasignacion(clinicaId, actor, keycloakId, roles);
-    return aplicar(clinicaId, keycloakId, roles, true, null);
+    return aplicar(clinicaId, keycloakId, roles, true, nombre);
   }
 
   /** Impide el acceso a la clínica conservando al miembro y sus roles (CON-004). */
@@ -136,8 +141,9 @@ public class PersonalClinicaService {
     if (debeExistir && actuales.isEmpty()) {
       throw new MiembroNoEncontradoException();
     }
-    if (nombre != null && !nombre.isBlank()) {
-      actuales.forEach(fila -> fila.setNombre(nombre.strip()));
+    String nombreLimpio = nombre == null || nombre.isBlank() ? null : nombre.strip();
+    if (nombreLimpio != null) {
+      actuales.forEach(fila -> fila.setNombre(nombreLimpio));
     }
     // Una persona desactivada conserva su estado al cambiarle los roles.
     String estado =
@@ -169,8 +175,7 @@ public class PersonalClinicaService {
     }
     for (String rol : roles) {
       if (actuales.stream().noneMatch(f -> f.getRol().equals(rol))) {
-        UsuarioClinica nueva =
-            new UsuarioClinica(keycloakId, clinicaId, rol, nombre == null ? null : nombre.strip());
+        UsuarioClinica nueva = new UsuarioClinica(keycloakId, clinicaId, rol, nombreLimpio);
         nueva.setEstado(estado);
         resultado.add(nueva);
       }
@@ -236,6 +241,12 @@ public class PersonalClinicaService {
   private static MiembroResponse aMiembro(UUID keycloakId, List<UsuarioClinica> filas) {
     String estado = filas.stream().anyMatch(f -> ACTIVO.equals(f.getEstado())) ? ACTIVO : INACTIVO;
     List<String> roles = filas.stream().map(UsuarioClinica::getRol).sorted().toList();
-    return new MiembroResponse(keycloakId, roles, estado);
+    String nombre =
+        filas.stream()
+            .map(UsuarioClinica::getNombre)
+            .filter(n -> n != null && !n.isBlank())
+            .findFirst()
+            .orElse(null);
+    return new MiembroResponse(keycloakId, roles, estado, nombre);
   }
 }

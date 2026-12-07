@@ -225,9 +225,11 @@ class PersonalClinicaHttpTest {
             clinicaA,
             conCuerpo(
                 put(RUTA + "/" + VETERINARIA + "/roles"),
-                "{\"roles\": [\"recepcionista\", \"veterinario\"]}"))
+                "{\"roles\": [\"recepcionista\", \"veterinario\"],"
+                    + " \"nombre\": \"Dra. Nueva\"}"))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.data.roles.length()").value(2));
+        .andExpect(jsonPath("$.data.roles.length()").value(2))
+        .andExpect(jsonPath("$.data.nombre").value("Dra. Nueva"));
     assertThat(filas(VETERINARIA, clinicaA)).isEqualTo("recepcionista:ACTIVO,veterinario:ACTIVO");
 
     // Un identificador de la clínica B no existe para la A.

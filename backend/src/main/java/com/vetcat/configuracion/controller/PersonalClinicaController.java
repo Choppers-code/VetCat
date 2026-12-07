@@ -60,7 +60,8 @@ public class PersonalClinicaController {
       @PathVariable UUID keycloakId,
       @Valid @RequestBody RolesRequest datos,
       @AuthenticationPrincipal Jwt jwt) {
-    return Sobre.ok(personal.cambiarRoles(clinicaId(), actor(jwt), keycloakId, datos.roles()));
+    return Sobre.ok(
+        personal.cambiarRoles(clinicaId(), actor(jwt), keycloakId, datos.roles(), datos.nombre()));
   }
 
   @PostMapping("/{keycloakId}/desactivar")
