@@ -1,0 +1,230 @@
+package com.vetcat.facturacion;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.vetcat.plataforma.dto.AltaClinicaRequest;
+import com.vetcat.plataforma.dto.ClinicaResponse;
+import com.vetcat.plataforma.service.AprovisionamientoClinicaService;
+import com.vetcat.plataforma.service.RegistroAdministrador;
+import com.vetcat.security.TokenTenantService;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.util.List;
+import java.util.UUID;
+import org.flywaydb.core.Flyway;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+
+/** Tickets de caja: borrador, cobro en efectivo y folio secuencial (FAC-002 a FAC-004). */
+@Testcontainers
+@SpringBootTest(
+    properties = {
+      "vetcat.migraciones.tenant=filesystem:../database/migrations/tenant",
+      "vetcat.token.clave=clave-de-prueba-con-mas-de-32-bytes-para-hmac",
+      "vetcat.identidad.emisor=http://keycloak-de-prueba/realms/vetcat",
+      "vetcat.identidad.jwk-set-uri=http://127.0.0.1:1/certs"
+    })
+@AutoConfigureMockMvc
+class TicketsHttpTest {
+
+  @Container
+  static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:17.11-alpine");
+
+  @TestConfiguration
+  static class AdministradorDePrueba {
+    @Bean
+    @Primary
+    RegistroAdministrador registroAdministrador() {
+      return (clinicaId, nombre, correo) -> UUID.randomUUID();
+    }
+  }
+
+  @DynamicPropertySource
+  static void conexion(DynamicPropertyRegistry registro) {
+    registro.add("spring.datasource.url", POSTGRES::getJdbcUrl);
+    registro.add("spring.datasource.username", POSTGRES::getUsername);
+    registro.add("spring.datasource.password", POSTGRES::getPassword);
+  }
+
+  @BeforeAll
+  static void migraElCatalogo() throws SQLException {
+    try (Connection c = POSTGRES.createConnection("");
+        Statement s = c.createStatement()) {
+      s.execute("CREATE SCHEMA catalogo");
+    }
+    Flyway.configure()
+        .dataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())
+        .schemas("catalogo")
+        .defaultSchema("catalogo")
+        .locations("filesystem:../database/migrations/catalogo")
+        .load()
+        .migrate();
+  }
+
+  private static ClinicaResponse clinica;
+
+  @Autowired MockMvc mockMvc;
+  @Autowired AprovisionamientoClinicaService aprovisionamiento;
+  @Autowired TokenTenantService tokens;
+  @Autowired JdbcTemplate jdbc;
+
+  @BeforeEach
+  void preparaLaClinica() {
+    if (clinica == null) {
+      clinica =
+          aprovisionamiento.aprovisionar(
+              new AltaClinicaRequest(
+                  "Caja",
+                  "caja@vetcat.dev",
+                  null,
+                  "America/Mexico_City",
+                  "Ana",
+                  "caja@vetcat.dev"));
+      Long plan =
+          jdbc.queryForObject(
+              "INSERT INTO catalogo.plan (nombre) VALUES ('Con ventas') RETURNING id", Long.class);
+      jdbc.update(
+          "INSERT INTO catalogo.plan_funcion (plan_id, funcion) VALUES (?, 'ventas')", plan);
+      jdbc.update("UPDATE catalogo.clinica SET plan_id = ? WHERE id = ?", plan, clinica.id());
+    }
+    String e = clinica.esquema();
+    jdbc.update("DELETE FROM " + e + ".pago");
+    jdbc.update("DELETE FROM " + e + ".linea_ticket");
+    jdbc.update("DELETE FROM " + e + ".ticket");
+    jdbc.update("DELETE FROM " + e + ".concepto");
+    jdbc.update(
+        "INSERT INTO "
+            + e
+            + ".concepto (nombre, tipo, precio) VALUES ('Consulta', 'SERVICIO', 250)");
+    jdbc.update(
+        "INSERT INTO " + e + ".concepto (nombre, tipo, precio) VALUES ('Vacuna', 'PRODUCTO', 150)");
+  }
+
+  private String como(String rol) {
+    return "Bearer " + tokens.emitir("usuario-" + rol, clinica.id(), List.of(rol));
+  }
+
+  private String borrador(String lineas) {
+    return "{\"lineas\":[" + lineas + "]}";
+  }
+
+  private long creaTicket(String lineas) throws Exception {
+    String respuesta =
+        mockMvc
+            .perform(
+                post("/api/v1/tickets")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(borrador(lineas))
+                    .header("Authorization", como("recepcionista")))
+            .andExpect(status().isCreated())
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+    return ((Number) com.jayway.jsonpath.JsonPath.read(respuesta, "$.data.id")).longValue();
+  }
+
+  @Test
+  void crea_el_borrador_con_sus_lineas_y_el_total() throws Exception {
+    long id = creaTicket("{\"conceptoId\":1,\"cantidad\":2},{\"conceptoId\":2,\"cantidad\":1}");
+
+    mockMvc
+        .perform(get("/api/v1/tickets/" + id).header("Authorization", como("clinica_admin")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.estado").value("BORRADOR"))
+        .andExpect(jsonPath("$.data.total").value(650.0))
+        .andExpect(jsonPath("$.data.folio").doesNotExist())
+        .andExpect(jsonPath("$.data.lineas.length()").value(2));
+  }
+
+  @Test
+  void cobra_en_efectivo_con_cambio_y_folio_secuencial() throws Exception {
+    long primero = creaTicket("{\"conceptoId\":1,\"cantidad\":1}");
+    long segundo = creaTicket("{\"conceptoId\":2,\"cantidad\":1}");
+
+    mockMvc
+        .perform(
+            post("/api/v1/tickets/" + primero + "/emitir")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"recibido\":300}")
+                .header("Authorization", como("recepcionista")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.estado").value("PAGADO"))
+        .andExpect(jsonPath("$.data.folio").value(1))
+        .andExpect(jsonPath("$.data.cambio").value(50.0));
+
+    mockMvc
+        .perform(
+            post("/api/v1/tickets/" + segundo + "/emitir")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"recibido\":150}")
+                .header("Authorization", como("recepcionista")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.folio").value(2));
+  }
+
+  @Test
+  void el_efectivo_insuficiente_no_cobra_y_el_segundo_cobro_da_409() throws Exception {
+    long id = creaTicket("{\"conceptoId\":1,\"cantidad\":1}");
+
+    mockMvc
+        .perform(
+            post("/api/v1/tickets/" + id + "/emitir")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"recibido\":100}")
+                .header("Authorization", como("recepcionista")))
+        .andExpect(status().is(422))
+        .andExpect(jsonPath("$.success").value(false));
+
+    mockMvc
+        .perform(
+            post("/api/v1/tickets/" + id + "/emitir")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"recibido\":250}")
+                .header("Authorization", como("recepcionista")))
+        .andExpect(status().isOk());
+
+    mockMvc
+        .perform(
+            post("/api/v1/tickets/" + id + "/emitir")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"recibido\":250}")
+                .header("Authorization", como("recepcionista")))
+        .andExpect(status().is(422));
+  }
+
+  @Test
+  void el_veterinario_no_cobra_y_sin_token_401() throws Exception {
+    mockMvc
+        .perform(
+            post("/api/v1/tickets")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(borrador("{\"conceptoId\":1,\"cantidad\":1}"))
+                .header("Authorization", como("veterinario")))
+        .andExpect(status().isForbidden());
+    mockMvc
+        .perform(
+            post("/api/v1/tickets")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(borrador("{\"conceptoId\":1,\"cantidad\":1}")))
+        .andExpect(status().isUnauthorized());
+  }
+}
