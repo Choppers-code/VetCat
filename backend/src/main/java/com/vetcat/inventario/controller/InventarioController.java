@@ -1,6 +1,8 @@
 package com.vetcat.inventario.controller;
 
 import com.vetcat.inventario.dto.InventarioDtos.AjusteRequest;
+import com.vetcat.inventario.dto.InventarioDtos.AlertaCaducidadResponse;
+import com.vetcat.inventario.dto.InventarioDtos.AlertaStockBajoResponse;
 import com.vetcat.inventario.dto.InventarioDtos.EntradaRequest;
 import com.vetcat.inventario.dto.InventarioDtos.MovimientoResponse;
 import com.vetcat.inventario.dto.InventarioDtos.ProductoRequest;
@@ -68,5 +70,23 @@ public class InventarioController {
   @GetMapping("/productos/{id}/movimientos")
   public Sobre<List<MovimientoResponse>> movimientos(@PathVariable long id) {
     return Sobre.ok(inventario.listarMovimientos(id));
+  }
+
+  @GetMapping("/alertas/stock-bajo")
+  public Sobre<List<AlertaStockBajoResponse>> stockBajo() {
+    return Sobre.ok(inventario.listarStockBajo());
+  }
+
+  @GetMapping("/alertas/caducidades")
+  public Sobre<List<AlertaCaducidadResponse>> caducidades() {
+    return Sobre.ok(inventario.listarCaducidades());
+  }
+
+  @PostMapping("/entradas/{id}/retiro")
+  @ResponseStatus(HttpStatus.CREATED)
+  public Sobre<Void> retirarEntradaCaducada(
+      @PathVariable long id, @AuthenticationPrincipal Jwt identidad) {
+    inventario.retirarEntradaCaducada(id, identidad);
+    return Sobre.ok(null);
   }
 }

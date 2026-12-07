@@ -25,8 +25,8 @@
 
 ## Fase 4: Historia de usuario 4 — Alertas (PR 4)
 
-- [ ] T011 [US4] Lista de stock bajo
-- [ ] T012 [US4] Lista de caducidades y retiro de una entrada caducada con ajuste
+- [x] T011 [US4] Lista de stock bajo
+- [x] T012 [US4] Lista de caducidades y retiro de una entrada caducada con ajuste
 
 ## Fase 5: Historia de usuario 2 — Ticket (PR 5)
 

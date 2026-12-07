@@ -1,6 +1,8 @@
 package com.vetcat.inventario.service;
 
 import com.vetcat.inventario.dto.InventarioDtos.AjusteRequest;
+import com.vetcat.inventario.dto.InventarioDtos.AlertaCaducidadResponse;
+import com.vetcat.inventario.dto.InventarioDtos.AlertaStockBajoResponse;
 import com.vetcat.inventario.dto.InventarioDtos.EntradaRequest;
 import com.vetcat.inventario.dto.InventarioDtos.MovimientoResponse;
 import com.vetcat.inventario.dto.InventarioDtos.ProductoRequest;
@@ -37,6 +39,36 @@ public class InventarioService {
   @PreAuthorize("hasRole('clinica_admin')")
   public List<ProductoResponse> listarProductos() {
     return inventario.listarProductos();
+  }
+
+  @Transactional(value = "tenantTransactionManager", readOnly = true)
+  @PreAuthorize("hasRole('clinica_admin')")
+  public List<AlertaStockBajoResponse> listarStockBajo() {
+    return inventario.listarStockBajo();
+  }
+
+  @Transactional(value = "tenantTransactionManager", readOnly = true)
+  @PreAuthorize("hasRole('clinica_admin')")
+  public List<AlertaCaducidadResponse> listarCaducidades() {
+    return inventario.listarCaducidades();
+  }
+
+  @PreAuthorize("hasRole('clinica_admin')")
+  public void retirarEntradaCaducada(long entradaId, Jwt identidad) {
+    if (entradaId <= 0) {
+      throw error(
+          HttpStatus.UNPROCESSABLE_CONTENT, "La entrada debe tener un identificador válido");
+    }
+    InventarioRepository.ResultadoRetiro resultado =
+        inventario.retirarCaducada(entradaId, autor(identidad));
+    if (resultado == InventarioRepository.ResultadoRetiro.INEXISTENTE) {
+      throw error(HttpStatus.NOT_FOUND, "La entrada no existe");
+    }
+    if (resultado == InventarioRepository.ResultadoRetiro.NO_CADUCADA) {
+      throw error(
+          HttpStatus.UNPROCESSABLE_CONTENT,
+          "Solo se pueden retirar entradas caducadas con existencias");
+    }
   }
 
   @PreAuthorize("hasRole('clinica_admin')")
