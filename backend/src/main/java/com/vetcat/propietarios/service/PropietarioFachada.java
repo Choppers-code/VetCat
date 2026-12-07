@@ -1,7 +1,11 @@
 package com.vetcat.propietarios.service;
 
+import com.vetcat.propietarios.entity.Propietario;
 import com.vetcat.propietarios.repository.PropietarioRepository;
+import java.util.Collection;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -49,6 +53,17 @@ public class PropietarioFachada {
   @Transactional(value = "tenantTransactionManager", propagation = Propagation.MANDATORY)
   public boolean mascotaEsDelCliente(long mascotaId, UUID clienteKeycloakId) {
     return propietarios.mascotaEsDelCliente(mascotaId, clienteKeycloakId);
+  }
+
+  /** Nombres de los propietarios activos de la clínica por id; los inactivos no están. */
+  @Transactional(value = "tenantTransactionManager", readOnly = true)
+  public Map<Long, String> nombresActivos(Collection<Long> ids) {
+    if (ids.isEmpty()) {
+      return Map.of();
+    }
+    return propietarios.findAllById(ids).stream()
+        .filter(Propietario::isActivo)
+        .collect(Collectors.toMap(Propietario::getId, Propietario::getNombre));
   }
 
   /** Candado exclusivo del propietario, para dar de baja algo suyo. */
