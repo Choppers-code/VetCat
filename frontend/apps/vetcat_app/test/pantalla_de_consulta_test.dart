@@ -198,16 +198,47 @@ void main() {
   });
 
   group('cerrar (EXP-005)', () {
+    Future<void> cerrar(WidgetTester tester) async {
+      await tester.tap(find.text('Cerrar consulta'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cerrar consulta').last);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('sin cambios cierra sin crear una versión repetida', (
+      tester,
+    ) async {
+      await abrir(tester);
+      await cerrar(tester);
+
+      expect(expediente.guardadas, isEmpty);
+      expect(expediente.cerradas, [5]);
+      expect(find.text('Consulta cerrada'), findsOneWidget);
+    });
+
+    testWidgets('tras guardar, cerrar sin más cambios no vuelve a guardar', (
+      tester,
+    ) async {
+      await abrir(tester);
+      await escribir(tester, 'Motivo', 'Vómito leve');
+      await guardar(tester);
+      await cerrar(tester);
+
+      expect(expediente.guardadas, hasLength(1));
+      expect(expediente.cerradas, [5]);
+    });
+
     testWidgets('guarda lo escrito, cierra y deja de ofrecer cerrar', (
       tester,
     ) async {
       await abrir(tester);
+      await escribir(tester, 'Motivo', 'Vómito leve');
       await tester.tap(find.text('Cerrar consulta'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Cerrar consulta').last);
       await tester.pumpAndSettle();
 
-      expect(expediente.guardadas, hasLength(1));
+      expect(expediente.guardadas.single.motivo, 'Vómito leve');
       expect(expediente.cerradas, [5]);
       expect(find.text('Consulta cerrada'), findsOneWidget);
       expect(find.textContaining('Cerrada'), findsOneWidget);

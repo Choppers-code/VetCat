@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:vetcat_core/vetcat_core.dart';
@@ -72,9 +74,19 @@ class _Estado extends ConsumerState<_Formulario> {
   late EstadoDeConsulta _estado = widget.consulta.estado;
   bool _ocupado = false;
   bool _conflicto = false;
+
+  /// Lo último que tiene el backend, sin la versión base. Cerrar solo guarda
+  /// si lo escrito es distinto, para no crear versiones repetidas.
+  late String _guardado;
   String? _error;
 
   ConsultaVersionResponse? get _v => widget.consulta.version;
+
+  @override
+  void initState() {
+    super.initState();
+    _guardado = _huella();
+  }
 
   @override
   void dispose() {
@@ -111,6 +123,8 @@ class _Estado extends ConsumerState<_Formulario> {
     medicamentos: _medicamentos,
   );
 
+  String _huella() => jsonEncode(_cuerpo().toJson()..remove('versionBase'));
+
   void _fallo(Object e) {
     if (!mounted) return;
     setState(() {
@@ -137,6 +151,7 @@ class _Estado extends ConsumerState<_Formulario> {
       setState(() {
         _ocupado = false;
         _versionBase = r.numeroVersion ?? _versionBase;
+        _guardado = _huella();
       });
       if (avisar) _aviso('Versión $_versionBase guardada');
       return true;
@@ -167,7 +182,8 @@ class _Estado extends ConsumerState<_Formulario> {
         ],
       ),
     );
-    if (confirmar != true || !await _guardar(avisar: false)) return;
+    if (confirmar != true) return;
+    if (_huella() != _guardado && !await _guardar(avisar: false)) return;
     setState(() => _ocupado = true);
     try {
       final r = await ref
