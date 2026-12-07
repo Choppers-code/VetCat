@@ -214,9 +214,9 @@ class EsquemaVacunasTest {
                         + CLINICA_A
                         + ".vacuna_aplicada"
                         + " (mascota_id, vacuna_id, fecha_aplicacion, proxima_dosis_calculada,"
-                        + " proxima_dosis, veterinario_id)"
-                        + " VALUES (1, 1, DATE '2026-01-01', DATE '2026-01-01',"
-                        + " DATE '2026-01-01', 1)"))
+                        + " proxima_dosis, proxima_dosis_ajustada, veterinario_id)"
+                        + " VALUES (1, 1, DATE '2026-01-01', DATE '2027-01-01',"
+                        + " DATE '2026-01-01', true, 1)"))
         .hasMessageContaining("vacuna_aplicada_proxima_dosis_posterior");
   }
 
