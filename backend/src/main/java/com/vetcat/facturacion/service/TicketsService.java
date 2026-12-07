@@ -18,6 +18,7 @@ import com.vetcat.facturacion.repository.LineaTicketRepository;
 import com.vetcat.facturacion.repository.PagoRepository;
 import com.vetcat.facturacion.repository.TicketRepository;
 import com.vetcat.facturacion.repository.TurnoCajaRepository;
+import com.vetcat.inventario.service.InventarioFachada;
 import com.vetcat.mascotas.service.MascotaFachada;
 import com.vetcat.planes.service.VerificadorDePlan;
 import com.vetcat.propietarios.service.PropietarioFachada;
@@ -53,6 +54,7 @@ public class TicketsService {
   private final CatalogoFachada catalogo;
   private final TurnoCajaRepository turnos;
   private final VerificadorDePlan planes;
+  private final InventarioFachada inventario;
   private final PropietarioFachada propietarios;
   private final MascotaFachada mascotas;
   private final ExpedienteDelClienteFachada expediente;
@@ -66,6 +68,7 @@ public class TicketsService {
       CatalogoFachada catalogo,
       TurnoCajaRepository turnos,
       VerificadorDePlan planes,
+      InventarioFachada inventario,
       PropietarioFachada propietarios,
       MascotaFachada mascotas,
       ExpedienteDelClienteFachada expediente,
@@ -77,6 +80,7 @@ public class TicketsService {
     this.catalogo = catalogo;
     this.turnos = turnos;
     this.planes = planes;
+    this.inventario = inventario;
     this.propietarios = propietarios;
     this.mascotas = mascotas;
     this.expediente = expediente;
@@ -173,7 +177,7 @@ public class TicketsService {
 
   /** Cobra el ticket en efectivo: le da folio, lo marca pagado y guarda el cambio. */
   @Transactional("tenantTransactionManager")
-  public TicketResponse emitir(long id, EmitirTicketRequest datos) {
+  public TicketResponse emitir(long id, EmitirTicketRequest datos, java.util.UUID actor) {
     Ticket ticket = tickets.findForUpdateById(id).orElseThrow(TicketNoEncontradoException::new);
     if (!"BORRADOR".equals(ticket.getEstado())) {
       throw new TicketInvalidoException("El ticket ya está cobrado");
@@ -192,7 +196,17 @@ public class TicketsService {
     long folio = Optional.ofNullable(tickets.ultimoFolio()).orElse(0L) + 1;
     ticket.emitir(folio, reloj.instant());
     // FAC-003 y FAC-004 se componen en la misma transacción: la venta es en efectivo, sin apartado.
+    // Se marca pagado antes del descuento porque una consulta nativa fuerza el vaciado de la
+    // sesión y el ticket no puede persistirse en su estado intermedio EMITIDO.
     ticket.pagar();
+    // El descuento de stock ocurre en la misma transacción que el cobro (INV-003 e INV-004).
+    inventario.descontar(
+        TenantContext.actual().orElseThrow(),
+        "ticket:" + id,
+        suyas.stream()
+            .map(linea -> new InventarioFachada.Linea(linea.getConceptoId(), linea.getCantidad()))
+            .toList(),
+        actor);
     BigDecimal cambio = datos.recibido().subtract(total);
     pagos.saveAndFlush(new Pago(id, datos.recibido(), cambio, turnoId));
     return aRespuesta(ticket, suyas, cambio);
@@ -206,6 +220,7 @@ public class TicketsService {
       throw new TicketInvalidoException("Solo se cancela un ticket cobrado");
     }
     verificarTurnoAbierto(id);
+    inventario.devolver(TenantContext.actual().orElseThrow(), "ticket:" + id, actor);
     ticket.cancelar(actor, motivo.strip(), reloj.instant());
     BigDecimal cambio = pagos.findByTicketId(id).map(Pago::getCambio).orElse(null);
     return aRespuesta(ticket, lineas.findByTicketIdOrderById(id), cambio);
