@@ -448,23 +448,22 @@ void main() {
     }
   });
 
-  testWidgets(
-    'la vista del personal ofrece la agenda y vuelve a propietarios',
-    (tester) async {
-      final e = Entorno()
-        ..extra.addAll([
-          repositorioDeAgendaProvider.overrideWithValue(agenda),
-          ahoraProvider.overrideWithValue(hoy),
-        ]);
-      await e.entrar(tester);
+  testWidgets('la vista del personal ofrece la agenda y vuelve a pacientes', (
+    tester,
+  ) async {
+    final e = Entorno()
+      ..extra.addAll([
+        repositorioDeAgendaProvider.overrideWithValue(agenda),
+        ahoraProvider.overrideWithValue(hoy),
+      ]);
+    await e.entrar(tester);
 
-      await tester.tap(find.text('Agenda'));
-      await tester.pumpAndSettle();
-      expect(find.text('jueves 3 dic 2026'), findsOneWidget);
+    await tester.tap(find.text('Agenda'));
+    await tester.pumpAndSettle();
+    expect(find.text('jueves 3 dic 2026'), findsOneWidget);
 
-      await tester.tap(find.text('Propietarios'));
-      await tester.pumpAndSettle();
-      expect(find.text('jueves 3 dic 2026'), findsNothing);
-    },
-  );
+    await tester.tap(find.text('Pacientes'));
+    await tester.pumpAndSettle();
+    expect(find.text('jueves 3 dic 2026'), findsNothing);
+  });
 }

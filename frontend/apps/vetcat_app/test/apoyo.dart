@@ -173,6 +173,23 @@ class Entorno {
     await tester.tap(find.text('Iniciar sesión'));
     await tester.pumpAndSettle();
   }
+
+  /// Inicia sesión y abre Pacientes desde la barra de la vista profesional.
+  Future<void> entrarAPacientes(WidgetTester tester) async {
+    await entrar(tester);
+    await irAPacientes(tester);
+  }
+}
+
+/// Abre Pacientes desde la barra de la vista profesional.
+Future<void> irAPacientes(WidgetTester tester) async {
+  await tester.tap(
+    find.descendant(
+      of: find.byType(NavigationBar),
+      matching: find.text('Pacientes'),
+    ),
+  );
+  await tester.pumpAndSettle();
 }
 
 final menu = find.byWidgetPredicate((w) => w is PopupMenuButton);
