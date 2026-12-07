@@ -230,6 +230,9 @@ class AgendaFlujosTest {
             + ".horario_consultorio,"
             + esquemaB
             + ".bloqueo_agenda RESTART IDENTITY CASCADE");
+    // bloqueo_cancela_activas_y_retrocede_si_falla deja un trigger que hace fallar todo cambio de
+    // estado de una cita: sin quitarlo, las pruebas que corren después fallan según el orden.
+    ejecuta("DROP TRIGGER IF EXISTS fallo_cancelacion ON " + esquemaA + ".cita");
     ejecuta("DELETE FROM catalogo.usuario_clinica");
     ejecuta("UPDATE catalogo.clinica SET plan_id=NULL");
     veterinarioIdA =
