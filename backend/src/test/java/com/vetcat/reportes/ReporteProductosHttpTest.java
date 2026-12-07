@@ -273,6 +273,31 @@ class ReporteProductosHttpTest {
   }
 
   @Test
+  void una_venta_de_las_23_30_del_ultimo_dia_cuenta_en_su_dia() throws Exception {
+    long producto = concepto(clinica, "Alimento nocturno", "PRODUCTO");
+    ticket(clinica, 1, "2026-12-31T23:30:00-06", "PAGADO", new long[][] {{producto, 1}});
+
+    mockMvc
+        .perform(
+            get(RUTA)
+                .param("desde", "2026-12-31")
+                .param("hasta", "2026-12-31")
+                .header("Authorization", como("clinica_admin", clinica)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.masVendidos.length()").value(1))
+        .andExpect(jsonPath("$.data.masVendidos[0].cantidadVendida").value(1));
+
+    mockMvc
+        .perform(
+            get(RUTA)
+                .param("desde", "2027-01-01")
+                .param("hasta", "2027-01-01")
+                .header("Authorization", como("clinica_admin", clinica)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.masVendidos").isEmpty());
+  }
+
+  @Test
   void stock_bajo_coincide_con_inv007_y_sale_al_superar_el_minimo() throws Exception {
     long producto = concepto(clinica, "Shampoo", "PRODUCTO");
     productoControlado(clinica, producto, 5);
