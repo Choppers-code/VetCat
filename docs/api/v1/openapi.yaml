@@ -2229,8 +2229,9 @@ paths:
     post:
       summary: Cancelar un ticket cobrado.
       description: >-
-        Roles: clinica_admin y recepcionista. Solo un ticket PAGADO se cancela, una
-        vez y con motivo; el folio se conserva y queda el autor (FAC-006).
+        Rol: clinica_admin. La recepcionista no cancela: lo solicita al
+        administrador (FAC-006). Solo un ticket PAGADO se cancela, una vez y con
+        motivo; el folio se conserva y queda el autor.
       operationId: cancelarTicket
       parameters:
         - $ref: '#/components/parameters/Id'
