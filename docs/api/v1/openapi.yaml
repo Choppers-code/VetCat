@@ -2026,8 +2026,10 @@ paths:
     get:
       summary: Catálogo de conceptos de caja.
       description: >-
-        Solo el clinica_admin y solo si el plan incluye `ventas` (FAC-001). Por
-        defecto solo los activos; `incluirInactivos` los trae todos.
+        Roles: clinica_admin y recepcionista, con la función `ventas` (FAC-001 y
+        FAC-002). La recepción solo consulta para armar tickets; el administrador
+        mantiene el catálogo. Por defecto solo los activos; `incluirInactivos`
+        los trae todos.
       operationId: listarConceptos
       parameters:
         - name: incluirInactivos

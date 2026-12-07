@@ -19,7 +19,10 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Catálogo de conceptos de caja (FAC-001). Solo el {@code clinica_admin}. */
+/**
+ * Catálogo de conceptos de caja (FAC-001 y FAC-002). El administrador lo mantiene; recepción lo
+ * consulta para armar tickets.
+ */
 @RestController
 @RequestMapping("/api/v1/conceptos")
 @PreAuthorize("hasRole('clinica_admin')")
@@ -33,6 +36,7 @@ public class ConceptosController {
   }
 
   @GetMapping
+  @PreAuthorize("hasAnyRole('clinica_admin', 'recepcionista')")
   public Sobre<List<ConceptoResponse>> listar(
       @RequestParam(defaultValue = "false") boolean incluirInactivos) {
     return Sobre.ok(conceptos.listar(incluirInactivos));

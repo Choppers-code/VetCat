@@ -235,8 +235,18 @@ class ConceptosHttpTest {
   }
 
   @Test
-  void solo_el_clinica_admin() throws Exception {
-    for (String rol : List.of("veterinario", "recepcionista", "cliente")) {
+  void la_recepcion_consulta_el_catalogo_pero_no_lo_mantiene() throws Exception {
+    mockMvc
+        .perform(get(RUTA).header("Authorization", como("recepcionista", conVentas)))
+        .andExpect(status().isOk());
+    mockMvc
+        .perform(
+            post(RUTA)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(cuerpo("Consulta", "100"))
+                .header("Authorization", como("recepcionista", conVentas)))
+        .andExpect(status().isForbidden());
+    for (String rol : List.of("veterinario", "cliente")) {
       mockMvc
           .perform(get(RUTA).header("Authorization", como(rol, conVentas)))
           .andExpect(status().isForbidden());
