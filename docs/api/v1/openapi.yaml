@@ -2530,6 +2530,37 @@ paths:
         '403':
           $ref: '#/components/responses/Prohibido'
 
+  /reportes/ventas:
+    get:
+      summary: Reporte de ventas pagadas por día.
+      description: >-
+        Solo el clinica_admin, con las funciones reportes y ventas (REP-002).
+        El total no cuenta tickets cancelados y las fechas van en la zona de la
+        clínica.
+      operationId: reporteVentas
+      parameters:
+        - name: desde
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+        - name: hasta
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          $ref: '#/components/responses/ReporteVentas'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+        '422':
+          $ref: '#/components/responses/EntradaInvalida'
+
 components:
   securitySchemes:
     bearerAuth:
@@ -3837,6 +3868,37 @@ components:
             type: string
 
 
+    ReporteVentasResponse:
+      type: object
+      properties:
+        desde:
+          type: string
+          format: date
+        hasta:
+          type: string
+          format: date
+        tickets:
+          type: integer
+          format: int64
+        total:
+          type: number
+        porDia:
+          type: array
+          items:
+            $ref: '#/components/schemas/VentaDiaResponse'
+    VentaDiaResponse:
+      type: object
+      properties:
+        dia:
+          type: string
+          format: date
+        tickets:
+          type: integer
+          format: int64
+        total:
+          type: number
+
+
   responses:
     TurnoFicha:
       description: Turno de caja; null si no hay ninguno abierto.
@@ -4305,6 +4367,17 @@ components:
                 properties:
                   data:
                     $ref: '#/components/schemas/TicketResponse'
+    ReporteVentas:
+      description: Ventas pagadas por día, sin cancelados.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Respuesta'
+              - type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ReporteVentasResponse'
     EntradaInvalida:
       description: La entrada no supera la validación.
       content:

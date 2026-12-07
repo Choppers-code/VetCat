@@ -59,4 +59,22 @@ public interface TicketRepository extends JpaRepository<Ticket, Long> {
       @Param("folio") Long folio,
       @Param("estado") String estado,
       @Param("propietarioId") Long propietarioId);
+
+  /** Ventas pagadas por día en la zona de la clínica (REP-002). */
+  @Query(
+      value =
+          """
+          select (t.emitido_en at time zone :zona)::date as dia,
+                 count(*) as tickets,
+                 coalesce(sum(t.total), 0) as total
+          from ticket t
+          where t.estado = 'PAGADO'
+            and t.emitido_en >= :inicio
+            and t.emitido_en < :fin
+          group by dia
+          order by dia
+          """,
+      nativeQuery = true)
+  List<Object[]> ventasPorDia(
+      @Param("inicio") Instant inicio, @Param("fin") Instant fin, @Param("zona") String zona);
 }
