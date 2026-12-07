@@ -106,8 +106,9 @@ public class InventarioFachada {
    */
   @Transactional("tenantTransactionManager")
   public void devolver(long clinicaId, String referencia, UUID autor) {
-    if (!planes.incluyeFuncion(clinicaId, "inventario")
-        || inventario.devolucionExiste(referencia)) {
+    // La devolución no depende de que la función siga encendida: si el ticket descontó stock,
+    // apagar inventario después no puede dejar el stock perdido (INV-010).
+    if (inventario.devolucionExiste(referencia)) {
       return;
     }
     for (VentaReferencia venta : inventario.ventasPorReferencia(referencia)) {

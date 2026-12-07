@@ -132,7 +132,29 @@ class TicketsHttpTest {
           plan);
       jdbc.update("UPDATE catalogo.clinica SET plan_id = ? WHERE id = ?", plan, clinica.id());
     }
+    Long planActual =
+        jdbc.queryForObject(
+            "SELECT plan_id FROM catalogo.clinica WHERE id = ?", Long.class, clinica.id());
+    for (String funcion : List.of("ventas", "inventario")) {
+      jdbc.update(
+          "INSERT INTO catalogo.plan_funcion (plan_id, funcion) VALUES (?, ?)"
+              + " ON CONFLICT DO NOTHING",
+          planActual,
+          funcion);
+    }
     String e = clinica.esquema();
+    // Los movimientos de inventario son inmutables incluso para TRUNCATE; en pruebas se
+    // desactiva el trigger para que cada caso empiece sin referencias repetidas.
+    jdbc.execute("ALTER TABLE " + e + ".movimiento_inventario DISABLE TRIGGER USER");
+    jdbc.execute(
+        "TRUNCATE "
+            + e
+            + ".movimiento_inventario, "
+            + e
+            + ".entrada_inventario, "
+            + e
+            + ".inventario_producto RESTART IDENTITY CASCADE");
+    jdbc.execute("ALTER TABLE " + e + ".movimiento_inventario ENABLE TRIGGER USER");
     // Reinicia las identidades: las pruebas usan los conceptos 1 y 2.
     jdbc.execute(
         "TRUNCATE "
@@ -619,6 +641,34 @@ class TicketsHttpTest {
         .andExpect(status().is(422));
     assertThat(movimientos(producto))
         .containsExactly("VENTA:-3:7:ticket:" + id, "DEVOLUCION:3:10:ticket:" + id);
+  }
+
+  @Test
+  void devuelve_stock_aunque_el_plan_apague_inventario() throws Exception {
+    long producto = productoControlado(5);
+    long id = creaTicket("{\"conceptoId\":" + producto + ",\"cantidad\":2}");
+    mockMvc
+        .perform(
+            post("/api/v1/tickets/" + id + "/emitir")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"recibido\":500}")
+                .header("Authorization", como("recepcionista")))
+        .andExpect(status().isOk());
+    assertThat(existencia(producto)).isEqualTo(3);
+
+    Long plan =
+        jdbc.queryForObject(
+            "SELECT plan_id FROM catalogo.clinica WHERE id = ?", Long.class, clinica.id());
+    jdbc.update(
+        "DELETE FROM catalogo.plan_funcion WHERE plan_id = ? AND funcion = 'inventario'", plan);
+    mockMvc
+        .perform(
+            post("/api/v1/tickets/" + id + "/cancelar")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"motivo\":\"Error\"}")
+                .header("Authorization", como("clinica_admin")))
+        .andExpect(status().isOk());
+    assertThat(existencia(producto)).isEqualTo(5);
   }
 
   @Test
