@@ -184,6 +184,9 @@ class _Estado extends ConsumerState<_Formulario> {
     );
     if (confirmar != true) return;
     if (_huella() != _guardado && !await _guardar(avisar: false)) return;
+    // La pantalla pudo cerrarse mientras se guardaba: no se cierra la consulta
+    // sin nadie que vea el resultado.
+    if (!mounted) return;
     setState(() => _ocupado = true);
     try {
       final r = await ref

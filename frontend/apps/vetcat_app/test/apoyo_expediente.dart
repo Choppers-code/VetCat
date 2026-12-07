@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:vetcat_app/features/expediente/repositorio_de_expediente.dart';
 import 'package:vetcat_core/vetcat_core.dart';
 
@@ -17,6 +19,9 @@ class ExpedienteFalso implements RepositorioDeExpediente {
   final guardadas = <ConsultaVersionRequest>[];
   final cerradas = <int>[];
   int _numero = 0;
+
+  /// Si está, el guardado no responde hasta que se complete.
+  Completer<void>? esperaAlGuardar;
 
   @override
   Future<Pagina<ConsultaResumenResponse>> historial(
@@ -58,6 +63,7 @@ class ExpedienteFalso implements RepositorioDeExpediente {
     ConsultaVersionRequest cuerpo,
   ) async {
     guardadas.add(cuerpo);
+    await esperaAlGuardar?.future;
     if (errorAlGuardar != null) throw errorAlGuardar!;
     _numero++;
     return ConsultaEscrituraResponse(

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -243,6 +245,54 @@ void main() {
       expect(find.text('Consulta cerrada'), findsOneWidget);
       expect(find.textContaining('Cerrada'), findsOneWidget);
       expect(find.text('Cerrar consulta'), findsNothing);
+    });
+
+    testWidgets('salir de la pantalla mientras guarda no cierra después', (
+      tester,
+    ) async {
+      final espera = Completer<void>();
+      expediente.esperaAlGuardar = espera;
+      tester.view.physicalSize = const Size(800, 3600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            repositorioDeExpedienteProvider.overrideWithValue(expediente),
+            rolesProvider.overrideWithValue(const ['veterinario']),
+            clinicaIdProvider.overrideWithValue(1),
+          ],
+          child: MaterialApp(
+            home: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const PantallaDeConsulta(consultaId: 5),
+                  ),
+                ),
+                child: const Text('Abrir'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Abrir'));
+      await tester.pumpAndSettle();
+      await escribir(tester, 'Motivo', 'Vómito leve');
+      await tester.tap(find.text('Cerrar consulta'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cerrar consulta').last);
+      await tester.pump();
+      expect(expediente.guardadas, hasLength(1));
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      espera.complete();
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(expediente.cerradas, isEmpty);
+      expect(find.text('Abrir'), findsOneWidget);
     });
 
     testWidgets('cancelar el aviso no guarda ni cierra', (tester) async {
