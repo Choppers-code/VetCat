@@ -4,6 +4,7 @@ import 'package:vetcat_core/vetcat_core.dart';
 import 'package:vetcat_ui/vetcat_ui.dart';
 
 import '../expediente/repositorio_de_expediente.dart';
+import 'dialogo_de_motivo.dart';
 import 'formulario_de_cita.dart';
 import 'repositorio_de_agenda.dart';
 import 'repositorio_de_solicitudes.dart';
@@ -70,6 +71,18 @@ class _AccionesDeCitaState extends ConsumerState<AccionesDeCita> {
     if (guardada == true && mounted) widget.alTerminar?.call();
   }
 
+  /// Pide el motivo (obligatorio, lo ve el propietario) y cancela.
+  Future<void> _cancelar() async {
+    final motivo = await pedirMotivo(
+      context,
+      titulo: 'Cancelar la cita',
+      confirmar: 'Cancelar cita',
+      etiqueta: 'Motivo (lo verá el propietario)',
+    );
+    if (motivo == null || !mounted) return;
+    await _cambiar((r) => r.cancelar(widget.cita.id, motivo));
+  }
+
   @override
   Widget build(BuildContext context) {
     final cita = widget.cita;
@@ -82,6 +95,10 @@ class _AccionesDeCitaState extends ConsumerState<AccionesDeCita> {
         (cita.estado == EstadoDeCita.pendiente ||
             cita.estado == EstadoDeCita.confirmada ||
             cita.estado == EstadoDeCita.noAsistio);
+    final cancelable =
+        cita.estado == EstadoDeCita.pendiente ||
+        cita.estado == EstadoDeCita.confirmada ||
+        cita.estado == EstadoDeCita.noAsistio;
     final botones = <Widget>[
       if (cita.estado == EstadoDeCita.pendiente)
         FilledButton.icon(
@@ -104,6 +121,12 @@ class _AccionesDeCitaState extends ConsumerState<AccionesDeCita> {
           onPressed: _trabajando ? null : _reprogramar,
           icon: const Icon(Icons.event_repeat),
           label: const Text('Reprogramar'),
+        ),
+      if (cancelable)
+        OutlinedButton.icon(
+          onPressed: _trabajando ? null : _cancelar,
+          icon: const Icon(Icons.event_busy_outlined),
+          label: const Text('Cancelar cita'),
         ),
     ];
     if (botones.isEmpty) return const SizedBox.shrink();

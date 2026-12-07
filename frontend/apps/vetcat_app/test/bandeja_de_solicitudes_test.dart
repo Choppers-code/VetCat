@@ -26,6 +26,7 @@ class SolicitudesFalsas implements RepositorioDeSolicitudes {
   Object? error;
   final confirmadas = <int>[];
   final sinAsistir = <int>[];
+  final canceladas = <(int, String)>[];
 
   @override
   Future<CitaResponse> confirmar(int id) async {
@@ -37,6 +38,18 @@ class SolicitudesFalsas implements RepositorioDeSolicitudes {
         if (c.id == id) c.copyWith(estado: EstadoDeCita.confirmada) else c,
     ];
     return original.copyWith(estado: EstadoDeCita.confirmada);
+  }
+
+  @override
+  Future<CitaResponse> cancelar(int id, String motivo) async {
+    if (error != null) throw error!;
+    canceladas.add((id, motivo));
+    final original = agenda.citas.firstWhere((c) => c.id == id);
+    agenda.citas = [
+      for (final c in agenda.citas)
+        if (c.id == id) c.copyWith(estado: EstadoDeCita.cancelada) else c,
+    ];
+    return original.copyWith(estado: EstadoDeCita.cancelada);
   }
 
   @override
@@ -427,6 +440,135 @@ void main() {
       await tester.pump(const Duration(milliseconds: 400));
 
       expect(find.text('Reprogramar cita'), findsOneWidget);
+    });
+  });
+
+  group('cancelar desde la ficha (AGE-007)', () {
+    CitaResponse propia({
+      EstadoDeCita estado = EstadoDeCita.confirmada,
+      String? dueno = 'yo',
+    }) => cita(
+      3,
+      DateTime(2026, 12, 4, 9),
+      estado: estado,
+      veterinarioKeycloakId: dueno,
+    );
+
+    Future<void> fichaDe(WidgetTester tester, CitaResponse c) async {
+      agenda.citas = [c];
+      await abrir(
+        tester,
+        home: Scaffold(body: FichaDeCita(cita: c)),
+      );
+    }
+
+    final botonCancelar = find.widgetWithText(OutlinedButton, 'Cancelar cita');
+    final confirmar = find.widgetWithText(FilledButton, 'Cancelar cita');
+
+    for (final estado in [
+      EstadoDeCita.pendiente,
+      EstadoDeCita.confirmada,
+      EstadoDeCita.noAsistio,
+    ]) {
+      testWidgets('la cita ${estado.name} y propia lo ofrece', (tester) async {
+        await fichaDe(tester, propia(estado: estado));
+
+        expect(botonCancelar, findsOneWidget);
+      });
+    }
+
+    for (final estado in [EstadoDeCita.atendida, EstadoDeCita.cancelada]) {
+      testWidgets('la cita ${estado.name} no lo ofrece', (tester) async {
+        await fichaDe(tester, propia(estado: estado));
+
+        expect(botonCancelar, findsNothing);
+      });
+    }
+
+    testWidgets('la cita de otro veterinario no lo ofrece', (tester) async {
+      await fichaDe(tester, propia(dueno: 'otro'));
+
+      expect(botonCancelar, findsNothing);
+    });
+
+    testWidgets('sin motivo no se puede confirmar', (tester) async {
+      await fichaDe(tester, propia());
+
+      await tester.tap(botonCancelar);
+      await tester.pumpAndSettle();
+
+      expect(tester.widget<FilledButton>(confirmar).onPressed, isNull);
+      await tester.enterText(find.byType(TextField), '   ');
+      await tester.pump();
+      expect(tester.widget<FilledButton>(confirmar).onPressed, isNull);
+    });
+
+    testWidgets('con motivo cancela y manda el texto recortado', (
+      tester,
+    ) async {
+      await fichaDe(tester, propia());
+
+      await tester.tap(botonCancelar);
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byType(TextField),
+        '  El veterinario enfermó ',
+      );
+      await tester.pump();
+      await tester.tap(confirmar);
+      await tester.pumpAndSettle();
+
+      expect(solicitudes.canceladas, [(3, 'El veterinario enfermó')]);
+    });
+
+    testWidgets('volver no cancela nada', (tester) async {
+      await fichaDe(tester, propia());
+
+      await tester.tap(botonCancelar);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Volver'));
+      await tester.pumpAndSettle();
+
+      expect(solicitudes.canceladas, isEmpty);
+    });
+
+    testWidgets('un 409 muestra el mensaje del backend', (tester) async {
+      solicitudes.error = errorDeApi(409, 'La cita ya fue cancelada.');
+      await fichaDe(tester, propia());
+
+      await tester.tap(botonCancelar);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'Motivo');
+      await tester.pump();
+      await tester.tap(confirmar);
+      await tester.pumpAndSettle();
+
+      expect(find.text('La cita ya fue cancelada.'), findsOneWidget);
+    });
+
+    testWidgets('desde la bandeja rechaza una solicitud de cita', (
+      tester,
+    ) async {
+      agenda.citas = [
+        cita(
+          1,
+          DateTime(2026, 12, 4, 9),
+          estado: EstadoDeCita.pendiente,
+          mascotaNombre: 'Luna',
+          veterinarioKeycloakId: 'yo',
+        ),
+      ];
+      await abrir(tester);
+
+      await tester.tap(botonCancelar);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'Sin cupo ese día');
+      await tester.pump();
+      await tester.tap(confirmar);
+      await tester.pumpAndSettle();
+
+      expect(solicitudes.canceladas, [(1, 'Sin cupo ese día')]);
+      expect(find.text('Luna'), findsNothing);
     });
   });
 }
