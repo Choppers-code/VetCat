@@ -1,7 +1,9 @@
 package com.vetcat.facturacion;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -10,6 +12,7 @@ import com.vetcat.plataforma.dto.ClinicaResponse;
 import com.vetcat.plataforma.service.AprovisionamientoClinicaService;
 import com.vetcat.plataforma.service.RegistroAdministrador;
 import com.vetcat.security.TokenTenantService;
+import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
@@ -30,6 +33,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -233,5 +237,39 @@ class TicketsHttpTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(borrador("{\"conceptoId\":1,\"cantidad\":1}")))
         .andExpect(status().isUnauthorized());
+  }
+
+  @Test
+  void el_comprobante_sale_en_pdf_solo_de_un_ticket_cobrado() throws Exception {
+    long id = creaTicket("{\"conceptoId\":1,\"cantidad\":1}");
+
+    mockMvc
+        .perform(
+            get("/api/v1/tickets/" + id + "/comprobante.pdf")
+                .header("Authorization", como("recepcionista")))
+        .andExpect(status().is(422))
+        .andExpect(jsonPath("$.success").value(false));
+
+    mockMvc
+        .perform(
+            post("/api/v1/tickets/" + id + "/emitir")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"recibido\":300}")
+                .header("Authorization", como("recepcionista")))
+        .andExpect(status().isOk());
+
+    MvcResult respuesta =
+        mockMvc
+            .perform(
+                get("/api/v1/tickets/" + id + "/comprobante.pdf")
+                    .header("Authorization", como("recepcionista")))
+            .andExpect(status().isOk())
+            .andExpect(header().string("Content-Type", "application/pdf"))
+            .andExpect(header().string("Cache-Control", "no-store"))
+            .andReturn();
+
+    byte[] pdf = respuesta.getResponse().getContentAsByteArray();
+    assertThat(pdf.length).isGreaterThan(500);
+    assertThat(new String(pdf, 0, 4, StandardCharsets.US_ASCII)).isEqualTo("%PDF");
   }
 }

@@ -2164,6 +2164,32 @@ paths:
         '404':
           $ref: '#/components/responses/NoEncontrado'
 
+  /tickets/{id}/comprobante.pdf:
+    get:
+      summary: Comprobante de venta en PDF.
+      description: >-
+        Roles: clinica_admin y recepcionista, con la función ventas (FAC-008).
+        Solo de un ticket cobrado; se genera al momento y no se guarda.
+      operationId: descargarComprobante
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Comprobante en PDF.
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+        '404':
+          $ref: '#/components/responses/NoEncontrado'
+        '422':
+          $ref: '#/components/responses/EntradaInvalida'
+
 components:
   securitySchemes:
     bearerAuth:

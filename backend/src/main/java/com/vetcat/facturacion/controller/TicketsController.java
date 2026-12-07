@@ -7,7 +7,12 @@ import com.vetcat.facturacion.service.TicketsService;
 import com.vetcat.planes.web.RequiereFuncion;
 import com.vetcat.shared.Sobre;
 import jakarta.validation.Valid;
+import org.springframework.http.CacheControl;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -45,5 +50,20 @@ public class TicketsController {
   @GetMapping("/{id}")
   public Sobre<TicketResponse> consultar(@PathVariable long id) {
     return Sobre.ok(tickets.consultar(id));
+  }
+
+  /** Comprobante en PDF de un ticket cobrado (FAC-008): al vuelo y sin caché. */
+  @GetMapping("/{id}/comprobante.pdf")
+  public ResponseEntity<byte[]> comprobante(@PathVariable long id) {
+    return ResponseEntity.ok()
+        .contentType(MediaType.APPLICATION_PDF)
+        .cacheControl(CacheControl.noStore())
+        .header(
+            HttpHeaders.CONTENT_DISPOSITION,
+            ContentDisposition.attachment()
+                .filename("comprobante-" + id + ".pdf")
+                .build()
+                .toString())
+        .body(tickets.comprobante(id));
   }
 }
