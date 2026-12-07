@@ -22,6 +22,14 @@ class RepositorioDeSolicitudes {
   /// Marca como no asistida una cita confirmada que ya empezó.
   Future<CitaResponse> marcarNoAsistio(int id) => _transicion(id, 'no-asistio');
 
+  /// Cancela la cita con motivo (AGE-007). También sirve para rechazar una
+  /// que pidió el cliente. El motivo lo ve el propietario.
+  Future<CitaResponse> cancelar(int id, String motivo) => _api.enviar(
+    '/citas/$id/cancelar',
+    cuerpo: {'motivo': motivo},
+    convertir: (d) => CitaResponse.fromJson(d! as Map<String, Object?>),
+  );
+
   Future<CitaResponse> _transicion(int id, String accion) => _api.enviar(
     '/citas/$id/$accion',
     convertir: (d) => CitaResponse.fromJson(d! as Map<String, Object?>),

@@ -9,6 +9,7 @@ abstract final class Rutas {
   static const agenda = '$veterinario/agenda';
   static const nuevaCita = '$agenda/nueva';
   static const solicitudes = '$veterinario/solicitudes';
+  static const cancelaciones = '$veterinario/cancelaciones';
 
   static String clienteMascota(int id) => '$clienteMascotas/$id';
 

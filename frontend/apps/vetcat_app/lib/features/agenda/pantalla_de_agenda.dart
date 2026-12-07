@@ -178,6 +178,11 @@ class _PantallaDeAgendaState extends ConsumerState<PantallaDeAgenda> {
                     icon: const Icon(Icons.inbox_outlined),
                     label: const Text('Solicitudes'),
                   ),
+                  OutlinedButton.icon(
+                    onPressed: () => context.push(Rutas.cancelaciones),
+                    icon: const Icon(Icons.event_busy_outlined),
+                    label: const Text('Cancelaciones'),
+                  ),
                 ],
               ),
             ],
