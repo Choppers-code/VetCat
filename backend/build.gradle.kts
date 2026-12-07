@@ -52,4 +52,9 @@ spotless {
 
 tasks.withType<Test> {
     useJUnitPlatform()
+    // En el CI no hay reporte HTML que abrir: la causa completa de cada fallo va a la consola.
+    testLogging {
+        events("failed")
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+    }
 }

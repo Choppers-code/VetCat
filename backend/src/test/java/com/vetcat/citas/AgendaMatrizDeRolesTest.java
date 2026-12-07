@@ -151,6 +151,18 @@ class AgendaMatrizDeRolesTest {
               "{\"motivo\":\"No corresponde\"}",
               VET),
           new Operacion(
+              "POST /api/v1/citas/{id}/cancelar",
+              "POST",
+              "/api/v1/citas/1/cancelar",
+              "{\"motivo\":\"La clínica cierra\"}",
+              PERSONAL),
+          new Operacion(
+              "GET /api/v1/citas/solicitudes-cancelacion",
+              "GET",
+              "/api/v1/citas/solicitudes-cancelacion",
+              null,
+              VET),
+          new Operacion(
               "POST /api/v1/citas/{id}/confirmar", "POST", "/api/v1/citas/1/confirmar", null, VET),
           new Operacion(
               "POST /api/v1/citas/{id}/atender", "POST", "/api/v1/citas/1/atender", null, VET),

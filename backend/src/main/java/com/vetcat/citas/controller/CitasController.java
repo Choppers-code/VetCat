@@ -3,6 +3,7 @@ package com.vetcat.citas.controller;
 import com.vetcat.citas.dto.CitaAgendaResponse;
 import com.vetcat.citas.dto.CitaRequest;
 import com.vetcat.citas.dto.CitaResponse;
+import com.vetcat.citas.dto.SolicitudCancelacionPendienteResponse;
 import com.vetcat.citas.dto.SolicitudCancelacionRequest;
 import com.vetcat.citas.dto.SolicitudCancelacionResponse;
 import com.vetcat.citas.dto.VeterinarioResponse;
@@ -80,6 +81,20 @@ public class CitasController {
       @Valid @RequestBody(required = false) SolicitudCancelacionRequest request,
       @AuthenticationPrincipal Jwt identidad) {
     return Sobre.ok(citas.rechazarCancelacion(id, request, identidad));
+  }
+
+  @PostMapping("/citas/{id}/cancelar")
+  public Sobre<CitaResponse> cancelar(
+      @PathVariable long id,
+      @Valid @RequestBody SolicitudCancelacionRequest request,
+      @AuthenticationPrincipal Jwt identidad) {
+    return Sobre.ok(citas.cancelar(id, request, identidad));
+  }
+
+  @GetMapping("/citas/solicitudes-cancelacion")
+  public Sobre<List<SolicitudCancelacionPendienteResponse>> solicitudesDeCancelacion(
+      @AuthenticationPrincipal Jwt identidad) {
+    return Sobre.ok(citas.solicitudesDeCancelacionPendientes(identidad));
   }
 
   @PostMapping("/citas/{id}/confirmar")

@@ -4,6 +4,7 @@ import com.vetcat.catalogo.service.CatalogoFachada;
 import com.vetcat.citas.dto.CitaAgendaResponse;
 import com.vetcat.citas.dto.CitaRequest;
 import com.vetcat.citas.dto.CitaResponse;
+import com.vetcat.citas.dto.SolicitudCancelacionPendienteResponse;
 import com.vetcat.citas.dto.SolicitudCancelacionRequest;
 import com.vetcat.citas.dto.SolicitudCancelacionResponse;
 import com.vetcat.citas.dto.VeterinarioResponse;
@@ -35,7 +36,9 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.temporal.TemporalAdjusters;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -53,6 +56,9 @@ public class CitasService {
 
   private static final Set<String> ESTADOS_REPROGRAMABLES =
       Set.of("PENDIENTE", "CONFIRMADA", "NO_ASISTIO");
+
+  /** AGE-007: el personal cancela desde los mismos estados desde los que reprograma. */
+  private static final Set<String> ESTADOS_CANCELABLES = ESTADOS_REPROGRAMABLES;
 
   private final CitaRepository citas;
   private final ConsultorioRepository consultorios;
@@ -375,6 +381,69 @@ public class CitasService {
     return respuestaSolicitud(solicitud);
   }
 
+  /**
+   * El personal cancela una cita con motivo (AGE-007); también sirve para rechazar una cita que
+   * pidió el cliente. Un veterinario solo cancela las de su agenda. Si había una solicitud de
+   * cancelación pendiente, se cierra como aprobada (AGE-009).
+   */
+  @PreAuthorize("hasAnyRole('clinica_admin', 'recepcionista', 'veterinario')")
+  public CitaResponse cancelar(long id, SolicitudCancelacionRequest request, Jwt identidad) {
+    Cita cita = obtenerParaActualizar(id);
+    validarAgendaPropia(cita.getVeterinarioId(), identidad);
+    if (!ESTADOS_CANCELABLES.contains(cita.getEstado())) {
+      throw error(HttpStatus.CONFLICT, "La cita no se puede cancelar desde su estado actual");
+    }
+    UUID actor = uuidIdentidad(identidad.getSubject());
+    long clinicaId = TenantContext.actual().orElseThrow();
+    long miembroId =
+        catalogo
+            .miembroActivoId(clinicaId, actor, identidad.getClaimAsStringList("roles"))
+            .orElseThrow(
+                () -> error(HttpStatus.FORBIDDEN, "El usuario no pertenece a la clínica activa"));
+    cita.cancelar(miembroId, request.motivo().strip());
+    citas.save(cita);
+    citas.registrarCambio(id, "CITA_CANCELADA", actor);
+    solicitudesCancelacion
+        .findByCitaIdAndEstado(id, "PENDIENTE")
+        .ifPresent(
+            solicitud -> {
+              solicitud.resolver(
+                  "APROBADA", miembroId, "La clínica canceló la cita", reloj.instant());
+              solicitudesCancelacion.save(solicitud);
+            });
+    return respuesta(cita);
+  }
+
+  /** Solicitudes de cancelación pendientes de la agenda del veterinario (AGE-009). */
+  @Transactional(value = "tenantTransactionManager", readOnly = true)
+  @PreAuthorize("hasRole('veterinario')")
+  public List<SolicitudCancelacionPendienteResponse> solicitudesDeCancelacionPendientes(
+      Jwt identidad) {
+    long clinicaId = TenantContext.actual().orElseThrow();
+    Long veterinarioId =
+        catalogo
+            .veterinarioIdActivo(clinicaId, uuidIdentidad(identidad.getSubject()))
+            .orElseThrow(() -> error(HttpStatus.FORBIDDEN, "No se encontró al veterinario"));
+    List<SolicitudCancelacionCita> pendientes =
+        solicitudesCancelacion.pendientesDelVeterinario(veterinarioId);
+    Map<Long, Cita> porId = new HashMap<>();
+    citas
+        .findAllById(pendientes.stream().map(SolicitudCancelacionCita::getCitaId).toList())
+        .forEach(cita -> porId.put(cita.getId(), cita));
+    ZoneId zona = zonaDeLaClinica();
+    return pendientes.stream()
+        .map(
+            solicitud ->
+                new SolicitudCancelacionPendienteResponse(
+                    solicitud.getId(),
+                    solicitud.getMotivo(),
+                    solicitud.getCreadaEn() == null
+                        ? null
+                        : solicitud.getCreadaEn().atZone(zona).toOffsetDateTime(),
+                    respuesta(porId.get(solicitud.getCitaId()))))
+        .toList();
+  }
+
   @PreAuthorize("hasRole('veterinario')")
   public SolicitudCancelacionResponse aprobarCancelacion(long citaId, Jwt identidad) {
     return resolverCancelacion(citaId, true, identidad);
@@ -395,7 +464,7 @@ public class CitasService {
       long citaId, boolean aprobar, Jwt identidad, SolicitudCancelacionRequest request) {
     SolicitudCancelacionCita solicitud =
         solicitudesCancelacion
-            .findByCitaId(citaId)
+            .findFirstByCitaIdOrderByIdDesc(citaId)
             .orElseThrow(() -> error(HttpStatus.NOT_FOUND, "No se encontró la solicitud"));
     Cita cita =
         citas

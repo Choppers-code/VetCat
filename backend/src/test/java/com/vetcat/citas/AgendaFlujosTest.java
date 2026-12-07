@@ -3,6 +3,7 @@ package com.vetcat.citas;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.containsString;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -229,6 +230,9 @@ class AgendaFlujosTest {
             + ".horario_consultorio,"
             + esquemaB
             + ".bloqueo_agenda RESTART IDENTITY CASCADE");
+    // bloqueo_cancela_activas_y_retrocede_si_falla deja un trigger que hace fallar todo cambio de
+    // estado de una cita: sin quitarlo, las pruebas que corren después fallan según el orden.
+    ejecuta("DROP TRIGGER IF EXISTS fallo_cancelacion ON " + esquemaA + ".cita");
     ejecuta("DELETE FROM catalogo.usuario_clinica");
     ejecuta("UPDATE catalogo.clinica SET plan_id=NULL");
     veterinarioIdA =
@@ -471,6 +475,136 @@ class AgendaFlujosTest {
             post("/api/v1/citas/1/cancelacion/aprobar")
                 .header("Authorization", token(VETERINARIO, clinicaA, "veterinario")))
         .andExpect(status().isOk());
+    assertThat(texto("SELECT estado FROM " + esquemaA + ".cita WHERE id=1")).isEqualTo("CANCELADA");
+  }
+
+  /** Cita confirmada del cliente A en la agenda del veterinario A, con su mascota y consultorio. */
+  private void citaConfirmadaDelClienteA() throws SQLException {
+    plan(clinicaA, true, false);
+    mascota(clinicaA, esquemaA, CLIENTE_A, "Luna");
+    ejecuta("INSERT INTO " + esquemaA + ".consultorio(nombre) VALUES ('Central')");
+    ejecuta(
+        "INSERT INTO "
+            + esquemaA
+            + ".cita(mascota_id,veterinario_id,tipo,consultorio_id,inicio,fin,estado,"
+            + "origen,cliente_keycloak_id) VALUES "
+            + "(1,"
+            + veterinarioIdA
+            + ",'CONSULTORIO',1,'2027-01-04T10:00:00Z','2027-01-04T10:30:00Z',"
+            + "'CONFIRMADA','CLIENTE','"
+            + CLIENTE_A
+            + "')");
+  }
+
+  private void pideCancelar(UUID cliente) throws Exception {
+    mockMvc
+        .perform(
+            post("/api/v1/citas/1/solicitud-cancelacion")
+                .header("Authorization", token(cliente, clinicaA, "cliente"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"motivo\":\"No puedo asistir\"}"))
+        .andExpect(status().isOk());
+  }
+
+  /**
+   * El veterinario ve sus solicitudes pendientes; el personal cancela con motivo obligatorio y la
+   * solicitud se cierra como aprobada (AGE-007, AGE-009).
+   */
+  @Test
+  void el_personal_cancela_con_motivo_y_cierra_la_solicitud_pendiente() throws Exception {
+    citaConfirmadaDelClienteA();
+    pideCancelar(CLIENTE_A);
+    UUID otroVeterinario = UUID.fromString("20000000-0000-0000-0000-000000000002");
+    ejecuta(
+        "INSERT INTO catalogo.usuario_clinica (keycloak_id,clinica_id,rol) VALUES ('"
+            + otroVeterinario
+            + "',"
+            + clinicaA
+            + ",'veterinario')");
+
+    mockMvc
+        .perform(
+            get("/api/v1/citas/solicitudes-cancelacion")
+                .header("Authorization", token(VETERINARIO, clinicaA, "veterinario")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.length()").value(1))
+        .andExpect(jsonPath("$.data[0].motivo").value("No puedo asistir"))
+        .andExpect(jsonPath("$.data[0].cita.id").value(1))
+        .andExpect(jsonPath("$.data[0].cita.estado").value("CONFIRMADA"));
+    mockMvc
+        .perform(
+            get("/api/v1/citas/solicitudes-cancelacion")
+                .header("Authorization", token(otroVeterinario, clinicaA, "veterinario")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.length()").value(0));
+
+    mockMvc
+        .perform(
+            post("/api/v1/citas/1/cancelar")
+                .header("Authorization", token(VETERINARIO, clinicaA, "veterinario"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"motivo\":\" \"}"))
+        .andExpect(status().isUnprocessableEntity());
+    mockMvc
+        .perform(
+            post("/api/v1/citas/1/cancelar")
+                .header("Authorization", token(otroVeterinario, clinicaA, "veterinario"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"motivo\":\"No es mía\"}"))
+        .andExpect(status().isForbidden());
+    assertThat(texto("SELECT estado FROM " + esquemaA + ".cita WHERE id=1"))
+        .isEqualTo("CONFIRMADA");
+
+    mockMvc
+        .perform(
+            post("/api/v1/citas/1/cancelar")
+                .header("Authorization", token(VETERINARIO, clinicaA, "veterinario"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"motivo\":\"Emergencia en quirófano\"}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.estado").value("CANCELADA"));
+    assertThat(texto("SELECT motivo_cancelacion FROM " + esquemaA + ".cita WHERE id=1"))
+        .isEqualTo("Emergencia en quirófano");
+    assertThat(texto("SELECT estado FROM " + esquemaA + ".solicitud_cancelacion_cita"))
+        .isEqualTo("APROBADA");
+    mockMvc
+        .perform(
+            get("/api/v1/citas/solicitudes-cancelacion")
+                .header("Authorization", token(VETERINARIO, clinicaA, "veterinario")))
+        .andExpect(jsonPath("$.data.length()").value(0));
+
+    mockMvc
+        .perform(
+            post("/api/v1/citas/1/cancelar")
+                .header("Authorization", token(VETERINARIO, clinicaA, "veterinario"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"motivo\":\"Otra vez\"}"))
+        .andExpect(status().isConflict());
+  }
+
+  /**
+   * Tras un rechazo el cliente puede volver a pedir, y la nueva solicitud se resuelve sin error.
+   */
+  @Test
+  void la_solicitud_nueva_tras_un_rechazo_se_puede_aprobar() throws Exception {
+    citaConfirmadaDelClienteA();
+    pideCancelar(CLIENTE_A);
+    mockMvc
+        .perform(
+            post("/api/v1/citas/1/cancelacion/rechazar")
+                .header("Authorization", token(VETERINARIO, clinicaA, "veterinario"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"motivo\":\"Ya está pagada\"}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.estado").value("RECHAZADA"));
+    pideCancelar(CLIENTE_A);
+
+    mockMvc
+        .perform(
+            post("/api/v1/citas/1/cancelacion/aprobar")
+                .header("Authorization", token(VETERINARIO, clinicaA, "veterinario")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.estado").value("APROBADA"));
     assertThat(texto("SELECT estado FROM " + esquemaA + ".cita WHERE id=1")).isEqualTo("CANCELADA");
   }
 
