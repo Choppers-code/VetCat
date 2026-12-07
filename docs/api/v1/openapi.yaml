@@ -2619,6 +2619,37 @@ paths:
         '422':
           $ref: '#/components/responses/EntradaInvalida'
 
+  /reportes/vacunas:
+    get:
+      summary: Dosis aplicadas por vacuna en un rango.
+      description: >-
+        Solo el clinica_admin y solo si el plan incluye la función reportes
+        (REP-003). Las fechas son locales de la clínica y el rango admite como
+        máximo 366 días; solo aparecen las vacunas con dosis en el rango.
+      operationId: reporteVacunas
+      parameters:
+        - name: desde
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+        - name: hasta
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          $ref: '#/components/responses/ReporteVacunas'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+        '422':
+          $ref: '#/components/responses/EntradaInvalida'
+
 components:
   securitySchemes:
     bearerAuth:
@@ -4003,6 +4034,30 @@ components:
         stockMinimo:
           type: integer
 
+    ReporteVacunasResponse:
+      type: object
+      properties:
+        desde:
+          type: string
+          format: date
+        hasta:
+          type: string
+          format: date
+        porVacuna:
+          type: array
+          items:
+            $ref: '#/components/schemas/DosisPorVacunaResponse'
+    DosisPorVacunaResponse:
+      type: object
+      properties:
+        vacunaId:
+          type: integer
+          format: int64
+        nombre:
+          type: string
+        dosis:
+          type: integer
+          format: int64
 
   responses:
     TurnoFicha:
@@ -4494,6 +4549,17 @@ components:
                 properties:
                   data:
                     $ref: '#/components/schemas/ReporteProductosResponse'
+    ReporteVacunas:
+      description: Dosis aplicadas por vacuna en el rango.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Respuesta'
+              - type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ReporteVacunasResponse'
     EntradaInvalida:
       description: La entrada no supera la validación.
       content:
