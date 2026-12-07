@@ -406,6 +406,37 @@ class TicketsHttpTest {
         .andExpect(status().isCreated())
         .andExpect(jsonPath("$.data.propietarioId").value(propietario))
         .andExpect(jsonPath("$.data.consultaId").value(consulta));
+
+    long inactiva =
+        jdbc.queryForObject(
+            "INSERT INTO "
+                + e
+                + ".mascota (propietario_id, nombre, especie, activo)"
+                + " VALUES (?, 'Kira', 'GATO', false) RETURNING id",
+            Long.class,
+            propietario);
+    long consultaInactiva =
+        jdbc.queryForObject(
+            "INSERT INTO "
+                + e
+                + ".consulta (mascota_id, veterinario_keycloak_id, estado, cerrada_en)"
+                + " VALUES (?, ?, 'CERRADA', now()) RETURNING id",
+            Long.class,
+            inactiva,
+            UUID.randomUUID());
+    mockMvc
+        .perform(
+            post("/api/v1/tickets")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    "{\"lineas\":[{\"conceptoId\":1,\"cantidad\":1}],"
+                        + "\"consultaId\":"
+                        + consultaInactiva
+                        + "}")
+                .header("Authorization", como("recepcionista")))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.data.propietarioId").value(propietario))
+        .andExpect(jsonPath("$.data.consultaId").value(consultaInactiva));
   }
 
   @Test
@@ -413,6 +444,7 @@ class TicketsHttpTest {
     long uno = creaTicket("{\"conceptoId\":1,\"cantidad\":1}");
     long dos = creaTicket("{\"conceptoId\":2,\"cantidad\":1}");
     long tres = creaTicket("{\"conceptoId\":1,\"cantidad\":1}");
+    creaTicket("{\"conceptoId\":2,\"cantidad\":1}");
     for (long id : new long[] {uno, dos, tres}) {
       mockMvc
           .perform(
@@ -433,7 +465,7 @@ class TicketsHttpTest {
     mockMvc
         .perform(get("/api/v1/tickets").header("Authorization", como("recepcionista")))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.data.tickets.length()").value(3))
+        .andExpect(jsonPath("$.data.tickets.length()").value(4))
         .andExpect(jsonPath("$.data.total").value(400.0));
 
     mockMvc

@@ -2179,7 +2179,7 @@ paths:
       summary: Listar tickets por fecha, folio, estado o propietario.
       description: >-
         Roles: clinica_admin y recepcionista, con la función ventas (FAC-008).
-        El total del periodo no cuenta los tickets cancelados.
+        El total del periodo no cuenta los tickets cancelados ni los borradores.
       operationId: listarTickets
       parameters:
         - name: desde
@@ -2240,6 +2240,8 @@ paths:
           $ref: '#/components/responses/NoAutenticado'
         '403':
           $ref: '#/components/responses/Prohibido'
+        '404':
+          $ref: '#/components/responses/NoEncontrado'
         '422':
           $ref: '#/components/responses/EntradaInvalida'
 
@@ -4190,7 +4192,7 @@ components:
                     items:
                       $ref: '#/components/schemas/ConceptoResponse'
     TicketListado:
-      description: Tickets filtrados y total del periodo, sin cancelados.
+      description: Tickets filtrados y total del periodo, sin cancelados ni borradores.
       content:
         application/json:
           schema:

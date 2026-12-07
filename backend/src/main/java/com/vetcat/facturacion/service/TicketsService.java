@@ -134,7 +134,7 @@ public class TicketsService {
               .mascotaDeConsultaCerrada(consultaId)
               .orElseThrow(
                   () -> new TicketInvalidoException("La consulta no existe o no está cerrada"));
-      long duenio = mascotas.activa(mascotaId).propietarioId();
+      long duenio = mascotas.propietarioDe(mascotaId);
       if (propietarioId != null && propietarioId.longValue() != duenio) {
         throw new TicketInvalidoException("La consulta no pertenece al propietario");
       }

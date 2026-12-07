@@ -80,6 +80,14 @@ public class MascotaFachada {
     return mascotas.existsById(id);
   }
 
+  /** Propietario de una mascota activa o dada de baja, para cobros históricos (FAC-002). */
+  public long propietarioDe(long id) {
+    return mascotas
+        .findById(id)
+        .map(Mascota::getPropietarioId)
+        .orElseThrow(MascotaNoEncontradaException::new);
+  }
+
   /** La ficha muestra el peso de la consulta cerrada más reciente (PRO-006). */
   @Transactional(value = "tenantTransactionManager", propagation = Propagation.MANDATORY)
   public void actualizarPeso(long id, BigDecimal pesoKg) {

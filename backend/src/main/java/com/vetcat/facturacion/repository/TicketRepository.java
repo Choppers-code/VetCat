@@ -51,7 +51,7 @@ public interface TicketRepository extends JpaRepository<Ticket, Long> {
         and (:folio = -1 or t.folio = :folio)
         and (:estado = '' or t.estado = :estado)
         and (:propietarioId = -1 or t.propietarioId = :propietarioId)
-        and t.estado <> 'CANCELADO'
+        and t.estado in ('EMITIDO', 'PAGADO')
       """)
   BigDecimal total(
       @Param("desde") Instant desde,
