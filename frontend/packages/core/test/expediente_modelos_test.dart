@@ -85,6 +85,26 @@ void main() {
     expect(c.cerradaEn, isNull);
   });
 
+  test('el resumen de versión lee número, fecha y campos cambiados', () {
+    final v = ConsultaVersionResumenResponse.fromJson({
+      'numero': 3,
+      'autorKeycloakId': 'cedfdb1a-ad66-48ca-a5a4-26a8f784a1d8',
+      'creadaEn': '2026-12-03T17:00:00Z',
+      'camposCambiados': ['motivo', 'medicamentos'],
+    });
+
+    expect(v.numero, 3);
+    expect(v.creadaEn!.isUtc, isTrue);
+    expect(v.camposCambiados, ['motivo', 'medicamentos']);
+  });
+
+  test('una versión sin campos cambiados se lee con la lista vacía', () {
+    final v = ConsultaVersionResumenResponse.fromJson({'numero': 1});
+
+    expect(v.camposCambiados, isEmpty);
+    expect(v.creadaEn, isNull);
+  });
+
   test('guardar una versión manda la base y las listas del contrato', () {
     const cuerpo = ConsultaVersionRequest(
       versionBase: 2,

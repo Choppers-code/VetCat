@@ -5,9 +5,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:vetcat_core/vetcat_core.dart';
 import 'package:vetcat_ui/vetcat_ui.dart';
 
+import 'compartidor_de_pdf.dart';
 import 'historial_clinico.dart';
 import 'repositorio_de_expediente.dart';
 import 'textos.dart';
+import 'versiones_de_consulta.dart';
 
 /// Consulta clínica: se escribe, se guarda una versión nueva cada vez y se
 /// cierra (EXP-002, EXP-005, EXP-006, EXP-008). Solo el veterinario escribe; la
@@ -20,8 +22,24 @@ class PantallaDeConsulta extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final consulta = ref.watch(consultaProvider(consultaId));
+    final puedeLeer = ref
+        .watch(rolesProvider)
+        .any(rolesQueLeenElHistorial.contains);
     return Scaffold(
-      appBar: AppBar(title: const Text('Consulta')),
+      appBar: AppBar(
+        title: const Text('Consulta'),
+        actions: [
+          if (puedeLeer)
+            TextButton(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => PantallaDeVersiones(consultaId: consultaId),
+                ),
+              ),
+              child: const Text('Versiones'),
+            ),
+        ],
+      ),
       body: consulta.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => VetcatMensaje(
@@ -204,6 +222,31 @@ class _Estado extends ConsumerState<_Formulario> {
     }
   }
 
+  /// Descarga la receta de la última versión y la comparte. El PDF lo genera
+  /// la API al momento: no se guarda en el dispositivo (EXP-009).
+  Future<void> _compartirReceta() async {
+    setState(() {
+      _ocupado = true;
+      _error = null;
+    });
+    try {
+      final pdf = await ref
+          .read(repositorioDeExpedienteProvider)
+          .recetaPdf(widget.consulta.id);
+      await ref
+          .read(compartidorDePdfProvider)
+          .compartir(pdf, 'receta-${widget.consulta.id}.pdf');
+      if (!mounted) return;
+      setState(() => _ocupado = false);
+    } on Object catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _ocupado = false;
+        _error = textoDeErrorClinico(e);
+      });
+    }
+  }
+
   void _aviso(String texto) =>
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(texto)));
@@ -313,6 +356,12 @@ class _Estado extends ConsumerState<_Formulario> {
               OutlinedButton(
                 onPressed: _ocupado ? null : _cerrar,
                 child: const Text('Cerrar consulta'),
+              ),
+            if (_estado == EstadoDeConsulta.cerrada && _medicamentos.isNotEmpty)
+              OutlinedButton.icon(
+                onPressed: _ocupado ? null : _compartirReceta,
+                icon: const Icon(Icons.picture_as_pdf),
+                label: const Text('Receta PDF'),
               ),
             if (_conflicto)
               TextButton(

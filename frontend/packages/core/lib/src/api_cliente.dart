@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:dio/dio.dart';
 
 import 'error_de_api.dart';
@@ -73,6 +76,38 @@ class ApiCliente {
     required T Function(Object? datos) convertir,
   }) => solicitar('PUT', ruta, cuerpo: cuerpo, convertir: convertir);
 
+  /// GET de un archivo binario (por ejemplo la receta en PDF, EXP-009).
+  /// Devuelve los bytes tal cual llegan; en 4xx/5xx lanza [ErrorDeApi] con el
+  /// mensaje del sobre, que el backend manda como JSON aunque el éxito sea
+  /// binario. Usa el mismo interceptor de sesión que el resto.
+  Future<Uint8List> descargar(
+    String ruta, {
+    Map<String, Object?>? parametros,
+  }) async {
+    final Response<Object?> respuesta;
+    try {
+      respuesta = await _dio.request<Object?>(
+        ruta,
+        queryParameters: parametros,
+        options: Options(
+          method: 'GET',
+          responseType: ResponseType.bytes,
+          headers: {Headers.acceptHeader: 'application/pdf'},
+        ),
+      );
+    } on DioException catch (e) {
+      throw _traducirError(e);
+    }
+    final datos = respuesta.data;
+    if (datos is! List<int>) {
+      throw const ErrorDeApi(
+        tipo: TipoDeError.desconocido,
+        mensaje: 'No se pudo leer la respuesta del servidor.',
+      );
+    }
+    return datos is Uint8List ? datos : Uint8List.fromList(datos);
+  }
+
   Future<T> solicitar<T>(
     String metodo,
     String ruta, {
@@ -137,13 +172,26 @@ class ApiCliente {
   /// Error a partir del código HTTP y, si lo hay, el mensaje del sobre.
   ErrorDeApi _errorDeSobre(int? estado, Object? cuerpo) {
     final tipo = ErrorDeApi.tipoPorEstado(estado);
-    final mensaje = cuerpo is Map<String, Object?> ? cuerpo['message'] : null;
     return ErrorDeApi(
       tipo: tipo,
       codigoHttp: estado,
-      mensaje: mensaje is String && mensaje.isNotEmpty
-          ? mensaje
-          : ErrorDeApi.mensajePorTipo(tipo),
+      mensaje: _mensajeDelSobre(cuerpo) ?? ErrorDeApi.mensajePorTipo(tipo),
     );
+  }
+
+  /// El sobre llega como mapa en las respuestas JSON y como bytes cuando la
+  /// petición pidió un archivo (`ResponseType.bytes`).
+  String? _mensajeDelSobre(Object? cuerpo) {
+    final sobre = cuerpo is List<int> ? _jsonDeBytes(cuerpo) : cuerpo;
+    final mensaje = sobre is Map<String, Object?> ? sobre['message'] : null;
+    return mensaje is String && mensaje.isNotEmpty ? mensaje : null;
+  }
+
+  Object? _jsonDeBytes(List<int> bytes) {
+    try {
+      return jsonDecode(utf8.decode(bytes));
+    } on FormatException {
+      return null;
+    }
   }
 }

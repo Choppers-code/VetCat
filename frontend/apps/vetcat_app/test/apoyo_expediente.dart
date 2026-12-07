@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:typed_data';
 
+import 'package:vetcat_app/features/expediente/compartidor_de_pdf.dart';
 import 'package:vetcat_app/features/expediente/repositorio_de_expediente.dart';
 import 'package:vetcat_core/vetcat_core.dart';
 
@@ -22,6 +24,17 @@ class ExpedienteFalso implements RepositorioDeExpediente {
 
   /// Si está, el guardado no responde hasta que se complete.
   Completer<void>? esperaAlGuardar;
+
+  // Versiones y receta.
+  List<ConsultaVersionResumenResponse> versionesLista = [];
+  Object? errorAlLeerVersiones;
+  ConsultaVersionResponse? versionContenido;
+  Object? errorAlLeerVersion;
+  Uint8List receta = Uint8List.fromList([37, 80, 68, 70]);
+  Object? errorAlReceta;
+  final versionesLeidas = <int>[];
+  final versionesDetalleLeidas = <({int consultaId, int numero})>[];
+  int recetasPedidas = 0;
 
   @override
   Future<Pagina<ConsultaResumenResponse>> historial(
@@ -74,6 +87,27 @@ class ExpedienteFalso implements RepositorioDeExpediente {
   }
 
   @override
+  Future<List<ConsultaVersionResumenResponse>> versiones(int id) async {
+    versionesLeidas.add(id);
+    if (errorAlLeerVersiones != null) throw errorAlLeerVersiones!;
+    return versionesLista;
+  }
+
+  @override
+  Future<ConsultaVersionResponse> version(int id, int numero) async {
+    versionesDetalleLeidas.add((consultaId: id, numero: numero));
+    if (errorAlLeerVersion != null) throw errorAlLeerVersion!;
+    return versionContenido!;
+  }
+
+  @override
+  Future<Uint8List> recetaPdf(int id) async {
+    recetasPedidas++;
+    if (errorAlReceta != null) throw errorAlReceta!;
+    return receta;
+  }
+
+  @override
   Future<ConsultaEscrituraResponse> cerrar(int id) async {
     cerradas.add(id);
     if (errorAlCerrar != null) throw errorAlCerrar!;
@@ -82,5 +116,17 @@ class ExpedienteFalso implements RepositorioDeExpediente {
       estado: EstadoDeConsulta.cerrada,
       numeroVersion: _numero,
     );
+  }
+}
+
+/// Compartidor de PDF falso: apunta lo que se le entrega, sin plugin.
+class CompartidorFalso implements CompartidorDePdf {
+  final compartidos = <({Uint8List bytes, String nombre})>[];
+  Object? errorAlCompartir;
+
+  @override
+  Future<void> compartir(Uint8List bytes, String nombre) async {
+    if (errorAlCompartir != null) throw errorAlCompartir!;
+    compartidos.add((bytes: bytes, nombre: nombre));
   }
 }
