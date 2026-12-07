@@ -54,6 +54,9 @@ spotless {
 
 tasks.withType<Test> {
     useJUnitPlatform()
+    // Varias clases @SpringBootTest con Testcontainers acumulan contextos; el heap
+    // por defecto del proceso de pruebas se agota (issue #429).
+    maxHeapSize = "2g"
     // En el CI no hay reporte HTML que abrir: la causa completa de cada fallo va a la consola.
     testLogging {
         events("failed")
