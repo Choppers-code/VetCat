@@ -31,13 +31,21 @@ void main() {
       expect(find.text(mensajeSinPortal), findsNothing);
     });
 
-    testWidgets('sin la función, la vista no se abre y pide un código', (
+    testWidgets('sin la función, la vista no se abre y dice por qué', (
       tester,
     ) async {
       conSesion(['cliente'], []);
       await e.entrar(tester);
 
-      expect(find.text(mensajeSinPortal), findsOneWidget);
+      // #439: ya está vinculado; un código no le serviría.
+      expect(
+        find.text(
+          'Tu clínica todavía no tiene el portal del cliente. '
+          'Pregúntales por él.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('código'), findsNothing);
       expect(find.text('Próximas citas'), findsNothing);
     });
 
