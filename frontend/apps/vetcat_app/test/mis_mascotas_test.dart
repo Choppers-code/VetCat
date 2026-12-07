@@ -198,4 +198,65 @@ void main() {
       expect(find.text('Todavía no hay consultas cerradas.'), findsOneWidget);
     });
   });
+
+  group('carnet de mi mascota (POR-003)', () {
+    Future<void> abrirLuna(WidgetTester tester) async {
+      tester.view.physicalSize = const Size(800, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await irAMascotas(tester);
+      await tester.tap(find.text('Luna'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('muestra cada dosis y marca la vencida', (tester) async {
+      portal.carnetDe = [
+        CarnetVacunaResponse(
+          vacunaId: 1,
+          vacunaNombre: 'Rabia',
+          fechaAplicacion: DateTime(2026, 1, 10),
+          proximaDosis: DateTime(2026, 12, 1),
+          vencida: true,
+        ),
+        CarnetVacunaResponse(
+          vacunaId: 2,
+          vacunaNombre: 'Moquillo',
+          fechaAplicacion: DateTime(2026, 3, 5),
+          proximaDosis: DateTime(2027, 3, 5),
+          vencida: false,
+        ),
+      ];
+      await abrirLuna(tester);
+
+      expect(find.text('Carnet de vacunación'), findsOneWidget);
+      expect(portal.carnetsPedidos, [9]);
+      expect(find.text('Rabia'), findsOneWidget);
+      expect(find.text('Aplicada: 10/01/2026'), findsOneWidget);
+      expect(find.text('Próxima dosis: 01/12/2026'), findsOneWidget);
+      expect(find.text('Vencida'), findsOneWidget);
+      expect(find.text('Moquillo'), findsOneWidget);
+      expect(find.text('Próxima dosis: 05/03/2027'), findsOneWidget);
+      expect(find.text('Próxima'), findsOneWidget);
+    });
+
+    testWidgets('sin vacunas lo dice', (tester) async {
+      await abrirLuna(tester);
+
+      expect(find.text('Aún no hay vacunas registradas'), findsOneWidget);
+    });
+
+    testWidgets('un error no tumba la ficha y deja reintentar', (tester) async {
+      portal.errorDelCarnet = errorDeApi(500, 'NullPointerException en x');
+      await abrirLuna(tester);
+
+      expect(find.text('Raza: Siamés'), findsOneWidget);
+      expect(find.textContaining('NullPointer'), findsNothing);
+      expect(find.text('Reintentar'), findsOneWidget);
+
+      portal.errorDelCarnet = null;
+      await tester.tap(find.text('Reintentar'));
+      await tester.pumpAndSettle();
+      expect(find.text('Aún no hay vacunas registradas'), findsOneWidget);
+    });
+  });
 }

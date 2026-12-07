@@ -14,6 +14,7 @@ export 'src/expediente/consulta_version_request.dart';
 export 'src/pagina.dart';
 export 'src/propietarios/mascota_response.dart';
 export 'src/propietarios/propietario.dart';
+export 'src/portal/carnet_vacuna_response.dart';
 export 'src/portal/cita_portal_response.dart';
 export 'src/portal/consulta_portal_response.dart';
 export 'src/portal/mascota_portal_response.dart';

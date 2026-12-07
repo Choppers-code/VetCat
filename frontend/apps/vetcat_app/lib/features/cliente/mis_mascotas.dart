@@ -5,6 +5,7 @@ import 'package:vetcat_core/vetcat_core.dart';
 import 'package:vetcat_ui/vetcat_ui.dart';
 
 import '../../navegacion/destinos.dart';
+import 'carnet_de_mi_mascota.dart';
 import 'consultas_de_mi_mascota.dart';
 import 'repositorio_del_portal.dart';
 import 'textos_del_portal.dart';
@@ -100,6 +101,8 @@ class FichaDeMiMascota extends ConsumerWidget {
             if (m.fechaNacimiento != null)
               Text('Nacimiento: ${_fecha(m.fechaNacimiento!)}'),
             if (m.pesoKg != null) Text('Peso: ${m.pesoKg} kg'),
+            const SizedBox(height: VetcatEspaciado.l),
+            CarnetDeMiMascota(mascotaId: m.id),
             const SizedBox(height: VetcatEspaciado.l),
             ConsultasDeMiMascota(mascotaId: m.id),
           ],

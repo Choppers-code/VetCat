@@ -34,6 +34,17 @@ class PortalFalso implements RepositorioDelPortal {
     return consultasDe;
   }
 
+  List<CarnetVacunaResponse> carnetDe = [];
+  Object? errorDelCarnet;
+  final carnetsPedidos = <int>[];
+
+  @override
+  Future<List<CarnetVacunaResponse>> carnet(int mascotaId) async {
+    carnetsPedidos.add(mascotaId);
+    if (errorDelCarnet != null) throw errorDelCarnet!;
+    return carnetDe;
+  }
+
   @override
   Future<List<MascotaPortalResponse>> mascotas() async {
     if (error != null) throw error!;
