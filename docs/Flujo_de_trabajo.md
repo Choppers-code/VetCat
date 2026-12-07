@@ -71,6 +71,8 @@ El pie `Refs #23` enlaza el commit con el issue. `Closes #23`, que va en el PR, 
 - **Se rebasa antes de pedir revisión, no después.** Una rama desactualizada obliga a revisar dos veces el mismo diff.
 - **La migración se numera al abrir el PR, con el siguiente libre.** El número es el siguiente por encima del mayor ya fusionado en esa carpeta (`git ls-tree origin/develop database/migrations/tenant`). Nunca por debajo ni reutilizado: Flyway no aplica migraciones fuera de orden y una base ya migrada se queda atrás. Los bloques por módulo se descartaron: en cuanto uno se adelanta —#352 tomó `tenant/V19`— invalidan a los demás.
 - **Nada de refactores de paso.** Si un archivo no aparece en el issue, no va en el PR. Un diff que toca cosas que nadie pidió se devuelve.
+- **Cada módulo maneja sus errores.** Las excepciones de un módulo se traducen en su propio `@RestControllerAdvice` (`planes`, `citas`, `configuracion`…). El consejo compartido (`shared/ApiExceptionHandler`) se queda solo con lo transversal: validación, cuerpo ilegible, parámetros y `AgendaException`. Así añadir un error no toca el archivo de otro.
+- **En `openapi.yaml` se añade al final y no se reordena.** Los paths nuevos van al final de `paths:` y los esquemas al final de `schemas:`. Reordenar el archivo garantiza un conflicto con cualquier PR abierta.
 
 ### Cuando no cabe en un PR: PR apilados
 
