@@ -94,6 +94,16 @@ public class MascotaFachada {
     mascotas.cambiarPeso(id, pesoKg, reloj.instant());
   }
 
+  /** Mascotas activas de la clínica por id; las inactivas no están en el mapa. */
+  public Map<Long, MascotaResponse> activasPorIds(Collection<Long> ids) {
+    if (ids.isEmpty()) {
+      return Map.of();
+    }
+    return mascotas.findAllById(ids).stream()
+        .filter(Mascota::isActivo)
+        .collect(Collectors.toMap(Mascota::getId, MascotaFachada::aRespuesta));
+  }
+
   /** Mascotas activas de varios propietarios, agrupadas por propietario. */
   public Map<Long, List<MascotaResponse>> activasDe(Collection<Long> propietarioIds) {
     if (propietarioIds.isEmpty()) {

@@ -36,6 +36,58 @@ public interface VacunaAplicadaRepository extends JpaRepository<VacunaAplicada, 
   List<ConteoDosisPorVacuna> contarDosisPorVacuna(
       @Param("desde") LocalDate desde, @Param("hasta") LocalDate hasta);
 
+  /**
+   * Cartilla de la mascota desde la foto vigente de cada cabecera, sin versiones: una aplicación
+   * corregida aparece una vez. Los grupos van por su aplicación más reciente y, dentro del grupo,
+   * fecha e id descendentes (VAC-005).
+   */
+  @Query(
+      value =
+          """
+          SELECT a.*
+          FROM vacuna_aplicada a
+          WHERE a.mascota_id = :mascotaId
+          ORDER BY max(a.fecha_aplicacion) OVER (PARTITION BY a.vacuna_id) DESC,
+                   a.vacuna_id, a.fecha_aplicacion DESC, a.id DESC
+          """,
+      nativeQuery = true)
+  List<VacunaAplicada> cartillaDe(@Param("mascotaId") long mascotaId);
+
+  /**
+   * Dosis vigente de cada mascota y vacuna cuya fecha efectiva cae hasta el límite: la aplicación
+   * más reciente reemplaza a las anteriores (VAC-007). No mira mascotas ni propietarios; su
+   * actividad la comprueba el servicio por sus fachadas.
+   */
+  @Query(
+      value =
+          """
+          SELECT d.mascota_id AS mascotaId, d.vacuna_id AS vacunaId,
+                 v.nombre AS vacunaNombre, d.proxima_dosis AS proximaDosis
+          FROM (
+              SELECT DISTINCT ON (a.mascota_id, a.vacuna_id)
+                     a.mascota_id, a.vacuna_id, a.proxima_dosis
+              FROM vacuna_aplicada a
+              ORDER BY a.mascota_id, a.vacuna_id, a.fecha_aplicacion DESC, a.id DESC
+          ) d
+          JOIN vacuna_catalogo v ON v.id = d.vacuna_id
+          WHERE d.proxima_dosis <= :limite
+          ORDER BY d.proxima_dosis, d.mascota_id, d.vacuna_id
+          """,
+      nativeQuery = true)
+  List<FilaAlerta> dosisPorVencer(@Param("limite") LocalDate limite);
+
+  /** Una fila de alerta: la dosis vigente y el nombre de su vacuna. */
+  interface FilaAlerta {
+
+    Long getMascotaId();
+
+    Long getVacunaId();
+
+    String getVacunaNombre();
+
+    LocalDate getProximaDosis();
+  }
+
   /** Dosis aplicadas de una vacuna en el rango, para el reporte (REP-003). */
   interface ConteoDosisPorVacuna {
 
