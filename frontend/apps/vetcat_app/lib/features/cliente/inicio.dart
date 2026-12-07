@@ -66,15 +66,6 @@ class MarcoDeCliente extends StatelessWidget {
   }
 }
 
-/// Relleno hasta que exista el portal del cliente.
-class InicioDeCliente extends StatelessWidget {
-  const InicioDeCliente({super.key});
-
-  @override
-  Widget build(BuildContext context) =>
-      const Center(child: Text('Vista de cliente'));
-}
-
 /// Sección que aún no tiene backend: nunca muestra datos inventados.
 class SeccionProximamente extends StatelessWidget {
   const SeccionProximamente({required this.titulo, super.key});

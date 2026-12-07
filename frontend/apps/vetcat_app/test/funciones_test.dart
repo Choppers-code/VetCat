@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:vetcat_app/features/cliente/inicio_del_cliente.dart';
 import 'package:vetcat_app/features/propietarios/repositorio_de_propietarios.dart';
 import 'package:vetcat_app/features/sesion/funciones.dart';
 import 'package:vetcat_app/navegacion/permisos.dart';
@@ -27,7 +28,7 @@ void main() {
       conSesion(['cliente'], ['portal_cliente']);
       await e.entrar(tester);
 
-      expect(find.text('Vista de cliente'), findsOneWidget);
+      expect(find.byType(InicioDeCliente), findsOneWidget);
       expect(find.text(mensajeSinPortal), findsNothing);
     });
 
@@ -38,7 +39,7 @@ void main() {
       await e.entrar(tester);
 
       expect(find.text(mensajeSinPortal), findsOneWidget);
-      expect(find.text('Vista de cliente'), findsNothing);
+      expect(find.byType(InicioDeCliente), findsNothing);
     });
 
     testWidgets('sin la función, otras funciones del plan no la sustituyen', (

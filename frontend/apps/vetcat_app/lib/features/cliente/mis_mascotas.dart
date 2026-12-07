@@ -22,8 +22,8 @@ String _fecha(DateTime f) =>
 
 /// Dibujo de la especie: perro y gato tienen ilustración propia; el resto usa
 /// un icono genérico.
-class _Retrato extends StatelessWidget {
-  const _Retrato(this.especie, {required this.tamano});
+class RetratoDeMascota extends StatelessWidget {
+  const RetratoDeMascota(this.especie, {required this.tamano, super.key});
 
   final Especie especie;
   final double tamano;
@@ -65,7 +65,7 @@ class PantallaMisMascotas extends ConsumerWidget {
                   for (final m in mascotas)
                     Card(
                       child: ListTile(
-                        leading: _Retrato(m.especie, tamano: 48),
+                        leading: RetratoDeMascota(m.especie, tamano: 48),
                         title: Text(m.nombre),
                         subtitle: Text(
                           [m.especie.etiqueta, ?m.raza].join(' · '),
@@ -98,7 +98,7 @@ class FichaDeMiMascota extends ConsumerWidget {
           padding: const EdgeInsets.all(VetcatEspaciado.m),
           children: [
             const Align(alignment: Alignment.centerLeft, child: BackButton()),
-            Center(child: _Retrato(m.especie, tamano: 120)),
+            Center(child: RetratoDeMascota(m.especie, tamano: 120)),
             const SizedBox(height: VetcatEspaciado.m),
             Text(m.nombre, style: Theme.of(context).textTheme.headlineSmall),
             const SizedBox(height: VetcatEspaciado.s),

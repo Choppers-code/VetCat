@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:vetcat_app/features/cliente/inicio_del_cliente.dart';
 import 'package:vetcat_app/features/sesion/controlador_de_clinica.dart';
 import 'package:vetcat_app/navegacion/destinos.dart';
 import 'package:vetcat_app/navegacion/permisos.dart';
@@ -56,7 +57,7 @@ void main() {
     await irA(tester, Rutas.cliente);
 
     expect(sinPermiso, findsOneWidget);
-    expect(find.text('Vista de cliente'), findsNothing);
+    expect(find.byType(InicioDeCliente), findsNothing);
   });
 
   testWidgets('«Ir al inicio» devuelve a la vista propia', (tester) async {
@@ -67,7 +68,7 @@ void main() {
     await tester.tap(find.text('Ir al inicio'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Vista de cliente'), findsOneWidget);
+    expect(find.byType(InicioDeCliente), findsOneWidget);
     expect(sinPermiso, findsNothing);
   });
 
@@ -131,6 +132,6 @@ void main() {
     await atras(tester);
     await tester.tap(find.text('Ir al inicio'));
     await tester.pumpAndSettle();
-    expect(find.text('Vista de cliente'), findsOneWidget);
+    expect(find.byType(InicioDeCliente), findsOneWidget);
   });
 }

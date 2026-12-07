@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:vetcat_app/features/cliente/inicio_del_cliente.dart';
 import 'package:vetcat_app/features/cliente/repositorio_del_portal.dart';
 import 'package:vetcat_app/navegacion/destinos.dart';
 
@@ -39,7 +40,7 @@ void main() {
         reason: etiqueta,
       );
     }
-    expect(find.text('Vista de cliente'), findsOneWidget);
+    expect(find.byType(InicioDeCliente), findsOneWidget);
   });
 
   testWidgets('las secciones sin backend dicen «Próximamente»', (tester) async {
@@ -68,7 +69,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(ubicacion(tester), Rutas.cliente);
-    expect(find.text('Vista de cliente'), findsOneWidget);
+    expect(find.byType(InicioDeCliente), findsOneWidget);
   });
 
   testWidgets('«atrás» fuera de Inicio lleva a Inicio sin salir', (
@@ -96,7 +97,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(ubicacion(tester), Rutas.cliente);
-    expect(find.text('Vista de cliente'), findsOneWidget);
+    expect(find.byType(InicioDeCliente), findsOneWidget);
     expect(salidas, 0);
 
     await tester.binding.handlePopRoute();

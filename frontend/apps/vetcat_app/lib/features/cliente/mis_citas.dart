@@ -29,12 +29,14 @@ const _meses = [
   'dic',
 ];
 
-String _cuando(DateTime d) =>
+/// Día y hora de una cita, en la hora de la clínica: «vie 4 dic · 09:30».
+String cuandoDeCita(DateTime d) =>
     '${_dias[d.weekday - 1]} ${d.day} ${_meses[d.month - 1]} · '
     '${d.hour.toString().padLeft(2, '0')}:'
     '${d.minute.toString().padLeft(2, '0')}';
 
-String _estado(EstadoDeCita e) => switch (e) {
+/// Estado de una cita contado al cliente.
+String textoDeEstado(EstadoDeCita e) => switch (e) {
   EstadoDeCita.pendiente => 'Pendiente de confirmar',
   EstadoDeCita.confirmada => 'Confirmada',
   EstadoDeCita.atendida => 'Atendida',
@@ -42,7 +44,8 @@ String _estado(EstadoDeCita e) => switch (e) {
   EstadoDeCita.cancelada => 'Cancelada',
 };
 
-Color _colorDelEstado(EstadoDeCita e) => switch (e) {
+/// Color que refuerza el estado; nunca va sin [textoDeEstado].
+Color colorDeEstado(EstadoDeCita e) => switch (e) {
   EstadoDeCita.pendiente => VetcatColores.aviso,
   EstadoDeCita.confirmada => VetcatColores.principal,
   EstadoDeCita.atendida => VetcatColores.exito,
@@ -151,7 +154,7 @@ class _Tarjeta extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              _cuando(cita.inicio),
+              cuandoDeCita(cita.inicio),
               style: textos.titleMedium?.copyWith(
                 decoration: cancelada ? TextDecoration.lineThrough : null,
               ),
@@ -163,9 +166,9 @@ class _Tarjeta extends StatelessWidget {
             const SizedBox(height: VetcatEspaciado.xs),
             // El estado va siempre con texto: el color solo refuerza.
             Text(
-              _estado(cita.estado),
+              textoDeEstado(cita.estado),
               style: textos.labelLarge?.copyWith(
-                color: _colorDelEstado(cita.estado),
+                color: colorDeEstado(cita.estado),
               ),
             ),
             if (cita.estado == EstadoDeCita.pendiente ||

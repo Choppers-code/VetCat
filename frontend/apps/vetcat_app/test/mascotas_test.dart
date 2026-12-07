@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:vetcat_app/features/cliente/inicio_del_cliente.dart';
 import 'package:vetcat_app/features/expediente/repositorio_de_expediente.dart';
 import 'package:vetcat_app/features/mascotas/repositorio_de_mascotas.dart';
 import 'package:vetcat_app/features/propietarios/repositorio_de_propietarios.dart';
@@ -147,7 +148,7 @@ void main() {
       ..alAbrir[1] = sesionDe(1, roles: const ['cliente']);
     await e.entrar(tester);
 
-    GoRouter.of(tester.element(find.text('Vista de cliente')))
+    GoRouter.of(tester.element(find.byType(InicioDeCliente)))
         .go(Rutas.mascota(9));
     await tester.pumpAndSettle();
 

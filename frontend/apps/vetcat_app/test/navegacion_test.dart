@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:vetcat_app/features/cliente/inicio_del_cliente.dart';
 import 'package:vetcat_app/navegacion/destinos.dart';
 import 'package:vetcat_app/navegacion/router.dart';
 import 'package:vetcat_ui/vetcat_ui.dart';
@@ -44,7 +45,7 @@ void main() {
     testWidgets('el árbol de cliente abre su inicio', (tester) async {
       await abrirRouter(tester, crearRouter(rutaInicial: Rutas.cliente));
 
-      expect(find.text('Vista de cliente'), findsOneWidget);
+      expect(find.byType(InicioDeCliente), findsOneWidget);
       expect(find.text('Vista profesional'), findsNothing);
     });
 
@@ -56,7 +57,7 @@ void main() {
       router.go(Rutas.cliente);
       await tester.pumpAndSettle();
 
-      expect(find.text('Vista de cliente'), findsOneWidget);
+      expect(find.byType(InicioDeCliente), findsOneWidget);
       expect(router.canPop(), isFalse);
 
       router.go(Rutas.veterinario);
@@ -67,7 +68,7 @@ void main() {
     testWidgets('respeta la redirección que se le pase', (tester) async {
       await abrirRouter(tester, crearRouter(redirect: (_, _) => Rutas.cliente));
 
-      expect(find.text('Vista de cliente'), findsOneWidget);
+      expect(find.byType(InicioDeCliente), findsOneWidget);
     });
   });
 
@@ -87,7 +88,7 @@ void main() {
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
 
-      expect(find.text('Vista de cliente'), findsOneWidget);
+      expect(find.byType(InicioDeCliente), findsOneWidget);
       expect(find.text('Vista profesional'), findsNothing);
     });
 
@@ -101,7 +102,7 @@ void main() {
           .go(Rutas.cliente);
       await tester.pumpAndSettle();
 
-      expect(find.text('Vista de cliente'), findsNothing);
+      expect(find.byType(InicioDeCliente), findsNothing);
       expect(ubicacion(tester), Rutas.veterinario);
     });
 

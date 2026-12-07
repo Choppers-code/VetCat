@@ -2,6 +2,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../navegacion/destinos.dart';
 import 'inicio.dart';
+import 'inicio_del_cliente.dart';
 import 'mis_citas.dart';
 import 'mis_mascotas.dart';
 

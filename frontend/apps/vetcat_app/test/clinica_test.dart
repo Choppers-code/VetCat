@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:vetcat_app/features/cliente/inicio_del_cliente.dart';
 import 'package:vetcat_app/features/sesion/controlador_de_clinica.dart';
 
 import 'apoyo.dart';
@@ -223,7 +224,7 @@ void main() {
 
       await tocarMenu(tester, 'Cambiar de vista');
 
-      expect(find.text('Vista de cliente'), findsOneWidget);
+      expect(find.byType(InicioDeCliente), findsOneWidget);
       expect(e.repositorio.aperturas, [1]);
     });
 
@@ -238,7 +239,7 @@ void main() {
 
       await e.entrar(tester);
 
-      expect(find.text('Vista de cliente'), findsOneWidget);
+      expect(find.byType(InicioDeCliente), findsOneWidget);
     });
   });
 }
