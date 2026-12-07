@@ -8,6 +8,7 @@ import '../propietarios/repositorio_de_propietarios.dart';
 import 'estilo_de_cita.dart';
 import 'repositorio_de_agenda.dart';
 import 'repositorio_de_nueva_cita.dart';
+import 'repositorio_de_solicitudes.dart';
 
 /// Duraciones que ofrece el formulario, en minutos (el contrato admite 1 a 1440).
 const duracionesDeCita = [15, 30, 45, 60];
@@ -34,8 +35,13 @@ String _hora(DateTime h) =>
 /// duración, consultorio y veterinario, y la app muestra solo las franjas que
 /// el backend dice libres. El backend vuelve a validar al crear: si otra
 /// persona tomó la franja responde 409 y se piden las franjas de nuevo.
+///
+/// Con [original] reprograma esa cita (AGE-006): la mascota queda fija, el
+/// resto parte de lo que ya tenía y al guardar nace una cita nueva.
 class FormularioDeCita extends ConsumerStatefulWidget {
-  const FormularioDeCita({super.key});
+  const FormularioDeCita({this.original, super.key});
+
+  final CitaResponse? original;
 
   @override
   ConsumerState<FormularioDeCita> createState() => _Estado();
@@ -47,10 +53,10 @@ class _Estado extends ConsumerState<FormularioDeCita> {
 
   MascotaResponse? _mascota;
   List<MascotaResponse>? _resultados;
-  late DateTime _fecha = _soloFecha(ref.read(ahoraProvider));
-  int _duracion = 30;
-  int? _consultorioId;
-  int? _veterinarioId;
+  late DateTime _fecha = _fechaInicial();
+  late int _duracion = _duracionInicial();
+  late int? _consultorioId = widget.original?.consultorioId;
+  late int? _veterinarioId = widget.original?.veterinarioId;
 
   List<FranjaDisponible>? _franjas;
   FranjaDisponible? _franja;
@@ -63,6 +69,35 @@ class _Estado extends ConsumerState<FormularioDeCita> {
   int _consulta = 0;
 
   static DateTime _soloFecha(DateTime f) => DateTime(f.year, f.month, f.day);
+
+  bool get _reprograma => widget.original != null;
+
+  /// El día de la cita original, o hoy si ya pasó.
+  DateTime _fechaInicial() {
+    final hoy = _soloFecha(ref.read(ahoraProvider));
+    final original = widget.original;
+    if (original == null) return hoy;
+    final dia = _soloFecha(original.inicio);
+    return dia.isBefore(hoy) ? hoy : dia;
+  }
+
+  int _duracionInicial() {
+    final original = widget.original;
+    if (original == null) return 30;
+    return original.fin.difference(original.inicio).inMinutes;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _motivo.text = widget.original?.motivo ?? '';
+    // Con consultorio y veterinario de partida ya se pueden pedir las franjas.
+    if (_reprograma) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _cargarFranjas();
+      });
+    }
+  }
 
   @override
   void dispose() {
@@ -145,29 +180,35 @@ class _Estado extends ConsumerState<FormularioDeCita> {
   }
 
   Future<void> _crear() async {
-    final mascota = _mascota;
+    final mascotaId = widget.original?.mascotaId ?? _mascota?.id;
     final franja = _franja;
     final veterinario = _veterinarioId;
-    if (mascota == null || franja == null || veterinario == null) return;
+    if (mascotaId == null || franja == null || veterinario == null) return;
     setState(() {
       _guardando = true;
       _error = null;
     });
     final motivo = _motivo.text.trim();
     try {
-      await ref
-          .read(repositorioDeNuevaCitaProvider)
-          .crear(
-            CitaRequest(
-              mascotaId: mascota.id,
-              veterinarioId: veterinario,
-              consultorioId: _consultorioId,
-              inicio: franja.inicioTexto,
-              duracionMinutos: _duracion,
-              motivo: motivo.isEmpty ? null : motivo,
-            ),
-          );
-      ref.invalidate(agendaProvider);
+      final datos = CitaRequest(
+        mascotaId: mascotaId,
+        veterinarioId: veterinario,
+        consultorioId: _consultorioId,
+        inicio: franja.inicioTexto,
+        duracionMinutos: _duracion,
+        motivo: motivo.isEmpty ? null : motivo,
+      );
+      final repositorio = ref.read(repositorioDeNuevaCitaProvider);
+      final original = widget.original;
+      if (original == null) {
+        await repositorio.crear(datos);
+      } else {
+        await repositorio.reprogramar(original.id, datos);
+      }
+      // La reprogramada nace pendiente: también cambia la bandeja.
+      ref
+        ..invalidate(agendaProvider)
+        ..invalidate(solicitudesPendientesProvider);
       if (!mounted) return;
       Navigator.of(context).pop(true);
     } on Object catch (e) {
@@ -188,7 +229,9 @@ class _Estado extends ConsumerState<FormularioDeCita> {
     final consultorios = ref.watch(consultoriosProvider);
     final veterinarios = ref.watch(veterinariosProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('Nueva cita')),
+      appBar: AppBar(
+        title: Text(_reprograma ? 'Reprogramar cita' : 'Nueva cita'),
+      ),
       body: ListView(
         padding: const EdgeInsets.all(VetcatEspaciado.m),
         children: [
@@ -205,7 +248,12 @@ class _Estado extends ConsumerState<FormularioDeCita> {
           Wrap(
             spacing: VetcatEspaciado.s,
             children: [
-              for (final minutos in duracionesDeCita)
+              // La duración de la cita original se conserva aunque no sea de
+              // las habituales.
+              for (final minutos in {
+                ...duracionesDeCita,
+                _duracion,
+              }.toList()..sort())
                 ChoiceChip(
                   label: Text('$minutos min'),
                   selected: _duracion == minutos,
@@ -258,10 +306,19 @@ class _Estado extends ConsumerState<FormularioDeCita> {
             ),
           const SizedBox(height: VetcatEspaciado.m),
           FilledButton(
-            onPressed: _mascota == null || _franja == null || _guardando
+            onPressed:
+                (!_reprograma && _mascota == null) ||
+                    _franja == null ||
+                    _guardando
                 ? null
                 : _crear,
-            child: Text(_guardando ? 'Guardando…' : 'Crear cita'),
+            child: Text(
+              _guardando
+                  ? 'Guardando…'
+                  : _reprograma
+                  ? 'Reprogramar'
+                  : 'Crear cita',
+            ),
           ),
         ],
       ),
@@ -269,6 +326,16 @@ class _Estado extends ConsumerState<FormularioDeCita> {
   }
 
   Widget _seccionMascota(BuildContext context) {
+    final original = widget.original;
+    if (original != null) {
+      return ListTile(
+        contentPadding: EdgeInsets.zero,
+        title: Text(original.mascotaEtiqueta),
+        subtitle: original.propietarioNombre == null
+            ? null
+            : Text(original.propietarioNombre!),
+      );
+    }
     final mascota = _mascota;
     if (mascota != null) {
       return ListTile(
@@ -326,15 +393,25 @@ class _Estado extends ConsumerState<FormularioDeCita> {
   }) => datos.when(
     loading: () => const LinearProgressIndicator(),
     error: (e, _) => Text('$etiqueta: ${_texto(e)}'),
-    data: (lista) => DropdownButtonFormField<int>(
-      initialValue: valor,
-      decoration: InputDecoration(labelText: etiqueta),
-      items: [
-        for (final e in lista)
-          DropdownMenuItem(value: id(e), child: Text(nombre(e))),
-      ],
-      onChanged: alElegir,
-    ),
+    data: (lista) {
+      // Si lo que traía la cita ya no está disponible (consultorio dado de
+      // baja, veterinario ausente) se pide elegir otro.
+      final existe = lista.any((e) => id(e) == valor);
+      if (valor != null && !existe) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) alElegir(null);
+        });
+      }
+      return DropdownButtonFormField<int>(
+        initialValue: existe ? valor : null,
+        decoration: InputDecoration(labelText: etiqueta),
+        items: [
+          for (final e in lista)
+            DropdownMenuItem(value: id(e), child: Text(nombre(e))),
+        ],
+        onChanged: alElegir,
+      );
+    },
   );
 
   Widget _seccionFranjas(BuildContext context) {

@@ -337,4 +337,96 @@ void main() {
       expect(find.byType(SnackBar), findsNothing);
     },
   );
+
+  group('reprogramar desde la ficha', () {
+    Future<void> fichaDe(WidgetTester tester, CitaResponse c) async {
+      agenda.citas = [c];
+      await abrir(
+        tester,
+        home: Scaffold(body: FichaDeCita(cita: c)),
+      );
+    }
+
+    for (final estado in [
+      EstadoDeCita.pendiente,
+      EstadoDeCita.confirmada,
+      EstadoDeCita.noAsistio,
+    ]) {
+      testWidgets('la cita ${estado.name} y propia lo ofrece', (tester) async {
+        await fichaDe(
+          tester,
+          cita(
+            3,
+            DateTime(2026, 12, 4, 9),
+            estado: estado,
+            veterinarioKeycloakId: 'yo',
+          ),
+        );
+
+        expect(find.text('Reprogramar'), findsOneWidget);
+      });
+    }
+
+    for (final estado in [EstadoDeCita.atendida, EstadoDeCita.cancelada]) {
+      testWidgets('la cita ${estado.name} no lo ofrece', (tester) async {
+        await fichaDe(
+          tester,
+          cita(
+            3,
+            DateTime(2026, 12, 4, 9),
+            estado: estado,
+            veterinarioKeycloakId: 'yo',
+          ),
+        );
+
+        expect(find.text('Reprogramar'), findsNothing);
+      });
+    }
+
+    testWidgets('la cita de otro veterinario no lo ofrece', (tester) async {
+      await fichaDe(
+        tester,
+        cita(
+          3,
+          DateTime(2026, 12, 4, 9),
+          estado: EstadoDeCita.pendiente,
+          veterinarioKeycloakId: 'otro',
+        ),
+      );
+
+      expect(find.text('Reprogramar'), findsNothing);
+    });
+
+    testWidgets('una cita a domicilio no lo ofrece', (tester) async {
+      await fichaDe(
+        tester,
+        cita(
+          3,
+          DateTime(2026, 12, 4, 9),
+          estado: EstadoDeCita.pendiente,
+          veterinarioKeycloakId: 'yo',
+        ).copyWith(tipo: TipoDeCita.domicilio, consultorioId: null),
+      );
+
+      expect(find.text('Reprogramar'), findsNothing);
+    });
+
+    testWidgets('abre el formulario con la cita', (tester) async {
+      await fichaDe(
+        tester,
+        cita(
+          3,
+          DateTime(2026, 12, 4, 9),
+          estado: EstadoDeCita.pendiente,
+          veterinarioKeycloakId: 'yo',
+        ),
+      );
+
+      await tester.tap(find.text('Reprogramar'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+
+      expect(find.text('Reprogramar cita'), findsOneWidget);
+    });
+  });
 }

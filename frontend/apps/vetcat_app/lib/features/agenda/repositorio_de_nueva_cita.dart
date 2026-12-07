@@ -49,6 +49,14 @@ class RepositorioDeNuevaCita {
     cuerpo: datos.toJson(),
     convertir: (d) => CitaResponse.fromJson(d! as Map<String, Object?>),
   );
+
+  /// Reprograma la cita (AGE-006): la original se cancela y nace una nueva
+  /// `PENDIENTE`. Mismas validaciones que [crear]; 409 si la franja se ocupó.
+  Future<CitaResponse> reprogramar(int id, CitaRequest datos) => _api.enviar(
+    '/citas/$id/reprogramar',
+    cuerpo: datos.toJson(),
+    convertir: (d) => CitaResponse.fromJson(d! as Map<String, Object?>),
+  );
 }
 
 final repositorioDeNuevaCitaProvider = Provider<RepositorioDeNuevaCita>(

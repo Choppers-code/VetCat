@@ -4,6 +4,7 @@ import 'package:vetcat_core/vetcat_core.dart';
 import 'package:vetcat_ui/vetcat_ui.dart';
 
 import '../expediente/repositorio_de_expediente.dart';
+import 'formulario_de_cita.dart';
 import 'repositorio_de_agenda.dart';
 import 'repositorio_de_solicitudes.dart';
 
@@ -59,33 +60,60 @@ class _AccionesDeCitaState extends ConsumerState<AccionesDeCita> {
     setState(() => _trabajando = false);
   }
 
+  /// Abre el formulario con la cita; al guardar, la ficha se cierra.
+  Future<void> _reprogramar() async {
+    final guardada = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => FormularioDeCita(original: widget.cita),
+      ),
+    );
+    if (guardada == true && mounted) widget.alTerminar?.call();
+  }
+
   @override
   Widget build(BuildContext context) {
     final cita = widget.cita;
     if (!esMiCita(ref, cita)) return const SizedBox.shrink();
     final empezo = !cita.inicio.isAfter(ref.watch(ahoraProvider));
-    return switch (cita.estado) {
-      EstadoDeCita.pendiente => Padding(
-        padding: const EdgeInsets.only(top: VetcatEspaciado.s),
-        child: FilledButton.icon(
+    // Reprogramar solo cubre citas en consultorio: el formulario no tiene
+    // dirección.
+    final reprogramable =
+        cita.tipo == TipoDeCita.consultorio &&
+        (cita.estado == EstadoDeCita.pendiente ||
+            cita.estado == EstadoDeCita.confirmada ||
+            cita.estado == EstadoDeCita.noAsistio);
+    final botones = <Widget>[
+      if (cita.estado == EstadoDeCita.pendiente)
+        FilledButton.icon(
           onPressed: _trabajando
               ? null
               : () => _cambiar((r) => r.confirmar(cita.id)),
           icon: const Icon(Icons.check),
           label: const Text('Confirmar'),
         ),
-      ),
-      EstadoDeCita.confirmada when empezo => Padding(
-        padding: const EdgeInsets.only(top: VetcatEspaciado.s),
-        child: OutlinedButton.icon(
+      if (cita.estado == EstadoDeCita.confirmada && empezo)
+        OutlinedButton.icon(
           onPressed: _trabajando
               ? null
               : () => _cambiar((r) => r.marcarNoAsistio(cita.id)),
           icon: const Icon(Icons.person_off_outlined),
           label: const Text('No asistió'),
         ),
+      if (reprogramable)
+        OutlinedButton.icon(
+          onPressed: _trabajando ? null : _reprogramar,
+          icon: const Icon(Icons.event_repeat),
+          label: const Text('Reprogramar'),
+        ),
+    ];
+    if (botones.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: VetcatEspaciado.s),
+      child: Wrap(
+        spacing: VetcatEspaciado.s,
+        runSpacing: VetcatEspaciado.s,
+        children: botones,
       ),
-      _ => const SizedBox.shrink(),
-    };
+    );
   }
 }
