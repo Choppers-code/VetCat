@@ -8,6 +8,7 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -43,7 +44,12 @@ public class TurnosService {
       throw new TurnoYaAbiertoException();
     }
     TurnoCaja turno = new TurnoCaja(actor, fondo, reloj.instant());
-    turnos.saveAndFlush(turno);
+    try {
+      turnos.saveAndFlush(turno);
+    } catch (DataIntegrityViolationException excepcion) {
+      // Dos aperturas simultáneas: una gana y la otra choca con el índice único.
+      throw new TurnoYaAbiertoException();
+    }
     return aRespuesta(turno);
   }
 
@@ -55,6 +61,15 @@ public class TurnosService {
     BigDecimal esperado = turno.getFondo().add(cobrado);
     turno.cerrar(actor, contado, esperado, reloj.instant());
     return aRespuesta(turno);
+  }
+
+  /** Turno por id, cerrado o no, para consultar el arqueo (FAC-010). */
+  @Transactional(value = "tenantTransactionManager", readOnly = true)
+  public TurnoResponse consultar(long id) {
+    return turnos
+        .findById(id)
+        .map(TurnosService::aRespuesta)
+        .orElseThrow(TurnoNoEncontradoException::new);
   }
 
   private static TurnoResponse aRespuesta(TurnoCaja turno) {

@@ -1,5 +1,6 @@
 package com.vetcat.facturacion;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -16,6 +17,12 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -164,6 +171,38 @@ class TurnosHttpTest {
     mockMvc
         .perform(get("/api/v1/caja/turnos").header("Authorization", como("clinica_admin")))
         .andExpect(status().isOk());
+
+    mockMvc
+        .perform(get("/api/v1/caja/turnos/1").header("Authorization", como("clinica_admin")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.esperado").value(750.0))
+        .andExpect(jsonPath("$.data.diferencia").value(-10.0))
+        .andExpect(jsonPath("$.data.cerradoEn").isNotEmpty());
+  }
+
+  @Test
+  void dos_aperturas_simultaneas_solo_una_gana() throws Exception {
+    ExecutorService pool = Executors.newFixedThreadPool(2);
+    CountDownLatch salida = new CountDownLatch(1);
+    Callable<Integer> abre =
+        () -> {
+          salida.await();
+          return mockMvc
+              .perform(
+                  post("/api/v1/caja/turnos")
+                      .contentType(MediaType.APPLICATION_JSON)
+                      .content("{\"fondo\":100}")
+                      .header("Authorization", como("recepcionista")))
+              .andReturn()
+              .getResponse()
+              .getStatus();
+        };
+    Future<Integer> primera = pool.submit(abre);
+    Future<Integer> segunda = pool.submit(abre);
+    salida.countDown();
+    assertThat(List.of(primera.get(15, TimeUnit.SECONDS), segunda.get(15, TimeUnit.SECONDS)))
+        .containsExactlyInAnyOrder(201, 409);
+    pool.shutdownNow();
   }
 
   @Test

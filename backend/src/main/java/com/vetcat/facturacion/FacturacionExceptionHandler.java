@@ -5,6 +5,7 @@ import com.vetcat.facturacion.service.ConceptoNoEncontradoException;
 import com.vetcat.facturacion.service.TicketInvalidoException;
 import com.vetcat.facturacion.service.TicketNoEncontradoException;
 import com.vetcat.facturacion.service.TurnoCerradoException;
+import com.vetcat.facturacion.service.TurnoNoEncontradoException;
 import com.vetcat.facturacion.service.TurnoYaAbiertoException;
 import com.vetcat.shared.Sobre;
 import org.springframework.http.HttpStatus;
@@ -43,6 +44,12 @@ public class FacturacionExceptionHandler {
   @ExceptionHandler(TurnoCerradoException.class)
   @ResponseStatus(HttpStatus.UNPROCESSABLE_CONTENT)
   public Sobre<Void> turnoCerrado(TurnoCerradoException excepcion) {
+    return Sobre.error(excepcion.getMessage());
+  }
+
+  @ExceptionHandler(TurnoNoEncontradoException.class)
+  @ResponseStatus(HttpStatus.NOT_FOUND)
+  public Sobre<Void> turnoNoEncontrado(TurnoNoEncontradoException excepcion) {
     return Sobre.error(excepcion.getMessage());
   }
 

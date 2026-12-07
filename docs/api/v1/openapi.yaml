@@ -2362,6 +2362,27 @@ paths:
         '422':
           $ref: '#/components/responses/EntradaInvalida'
 
+  /caja/turnos/{id}:
+    get:
+      summary: Turno de caja por id, con su arqueo.
+      description: >-
+        Roles: clinica_admin y recepcionista, con la función turno_caja.
+        Devuelve el turno esté abierto o cerrado (FAC-010); 404 si no existe.
+      operationId: consultarTurnoDeCajaPorId
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          $ref: '#/components/responses/TurnoFicha'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+        '404':
+          $ref: '#/components/responses/NoEncontrado'
+        '422':
+          $ref: '#/components/responses/EntradaInvalida'
+
 components:
   securitySchemes:
     bearerAuth:
@@ -3554,7 +3575,56 @@ components:
         activo:
           type: boolean
 
+    AbrirTurnoRequest:
+      type: object
+      required: [fondo]
+      properties:
+        fondo:
+          type: number
+          minimum: 0
+    CerrarTurnoRequest:
+      type: object
+      required: [contado]
+      properties:
+        contado:
+          type: number
+          minimum: 0
+    TurnoResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        abiertoEn:
+          type: string
+          format: date-time
+        fondo:
+          type: number
+        cerradoEn:
+          type: [string, "null"]
+          format: date-time
+        contado:
+          type: [number, "null"]
+        esperado:
+          type: [number, "null"]
+        diferencia:
+          type: [number, "null"]
+
+
   responses:
+    TurnoFicha:
+      description: Turno de caja; null si no hay ninguno abierto.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Respuesta'
+              - type: object
+                properties:
+                  data:
+                    oneOf:
+                      - $ref: '#/components/schemas/TurnoResponse'
+                      - type: "null"
     FranjasDisponibles:
       description: Franjas disponibles de la duración solicitada.
       content:
@@ -3569,11 +3639,6 @@ components:
                     items:
                       $ref: '#/components/schemas/FranjaDisponibleResponse'
 
-  responses:
-
-  responses:
-
-  responses:
     PropietarioFicha:
       description: Ficha del propietario.
       content:
