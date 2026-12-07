@@ -67,7 +67,9 @@ public class PortalCitasService {
                     c.fin().atZone(zona).toOffsetDateTime(),
                     c.estado(),
                     c.tipo(),
-                    c.motivo()))
+                    c.motivo(),
+                    c.cancelacionSolicitada(),
+                    c.motivoRechazoCancelacion()))
         .toList();
   }
 }

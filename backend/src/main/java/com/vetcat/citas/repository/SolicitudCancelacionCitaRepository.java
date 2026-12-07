@@ -1,6 +1,7 @@
 package com.vetcat.citas.repository;
 
 import com.vetcat.citas.entity.SolicitudCancelacionCita;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -17,6 +18,9 @@ public interface SolicitudCancelacionCitaRepository
    * otra), pero solo una pendiente, y la pendiente siempre es la última.
    */
   Optional<SolicitudCancelacionCita> findFirstByCitaIdOrderByIdDesc(Long citaId);
+
+  /** Las solicitudes de varias citas, de la más antigua a la más reciente. */
+  List<SolicitudCancelacionCita> findByCitaIdInOrderById(Collection<Long> citaIds);
 
   /**
    * Solicitudes pendientes de las citas del veterinario, de la cita más próxima a la más lejana.

@@ -2801,6 +2801,14 @@ components:
         estado: {type: string, enum: [PENDIENTE, CONFIRMADA, ATENDIDA, CANCELADA, NO_ASISTIO]}
         tipo: {type: string}
         motivo: {type: string, nullable: true}
+        cancelacionSolicitada:
+          type: boolean
+          description: Hay una solicitud de cancelación pendiente (AGE-008).
+        motivoRechazoCancelacion:
+          type: string
+          description: >-
+            Motivo del veterinario si rechazó la última solicitud y la cita
+            sigue pendiente o confirmada (AGE-009). Se omite en los demás casos.
     MascotaPortalResponse:
       type: object
       required: [id, nombre, especie]

@@ -13,4 +13,6 @@ public record CitaPortalResponse(
     OffsetDateTime fin,
     String estado,
     String tipo,
-    String motivo) {}
+    String motivo,
+    boolean cancelacionSolicitada,
+    String motivoRechazoCancelacion) {}

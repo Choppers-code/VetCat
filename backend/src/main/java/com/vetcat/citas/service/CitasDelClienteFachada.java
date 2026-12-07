@@ -1,11 +1,16 @@
 package com.vetcat.citas.service;
 
 import com.vetcat.citas.entity.Cita;
+import com.vetcat.citas.entity.SolicitudCancelacionCita;
 import com.vetcat.citas.repository.CitasDelClienteRepository;
+import com.vetcat.citas.repository.SolicitudCancelacionCitaRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -25,31 +30,50 @@ public class CitasDelClienteFachada {
       Instant fin,
       String estado,
       String tipo,
-      String motivo) {}
+      String motivo,
+      boolean cancelacionSolicitada,
+      String motivoRechazoCancelacion) {}
+
+  private static final Set<String> VIVAS = Set.of("PENDIENTE", "CONFIRMADA");
 
   private final CitasDelClienteRepository citas;
+  private final SolicitudCancelacionCitaRepository solicitudes;
   private final Clock reloj;
 
-  public CitasDelClienteFachada(CitasDelClienteRepository citas, Clock reloj) {
+  public CitasDelClienteFachada(
+      CitasDelClienteRepository citas,
+      SolicitudCancelacionCitaRepository solicitudes,
+      Clock reloj) {
     this.citas = citas;
+    this.solicitudes = solicitudes;
     this.reloj = reloj;
   }
 
   /** Citas próximas y pasadas, de la más reciente a la más antigua. */
   public List<CitaDelCliente> deMascotas(Collection<Long> mascotaIds) {
-    return mascotaIds.isEmpty()
-        ? List.of()
-        : citas.deMascotas(mascotaIds).stream().map(this::aVista).toList();
+    return mascotaIds.isEmpty() ? List.of() : aVistas(citas.deMascotas(mascotaIds));
   }
 
   /** Citas vivas que empiezan desde ahora, de la más próxima a la más lejana. */
   public List<CitaDelCliente> proximasDe(Collection<Long> mascotaIds) {
     return mascotaIds.isEmpty()
         ? List.of()
-        : citas.proximasDeMascotas(mascotaIds, reloj.instant()).stream().map(this::aVista).toList();
+        : aVistas(citas.proximasDeMascotas(mascotaIds, reloj.instant()));
   }
 
-  private CitaDelCliente aVista(Cita c) {
+  private List<CitaDelCliente> aVistas(List<Cita> encontradas) {
+    // Vienen de la más antigua a la más reciente: queda la última de cada cita.
+    Map<Long, SolicitudCancelacionCita> ultimas =
+        solicitudes.findByCitaIdInOrderById(encontradas.stream().map(Cita::getId).toList()).stream()
+            .collect(
+                Collectors.toMap(
+                    SolicitudCancelacionCita::getCitaId, s -> s, (anterior, nueva) -> nueva));
+    return encontradas.stream().map(c -> aVista(c, ultimas.get(c.getId()))).toList();
+  }
+
+  /** La solicitud solo se muestra mientras la cita siga viva (AGE-008 y AGE-009). */
+  private CitaDelCliente aVista(Cita c, SolicitudCancelacionCita ultima) {
+    SolicitudCancelacionCita vigente = VIVAS.contains(c.getEstado()) ? ultima : null;
     return new CitaDelCliente(
         c.getId(),
         c.getMascotaId(),
@@ -57,6 +81,10 @@ public class CitasDelClienteFachada {
         c.getFin(),
         c.getEstado(),
         c.getTipo(),
-        c.getMotivo());
+        c.getMotivo(),
+        vigente != null && vigente.estaPendiente(),
+        vigente != null && "RECHAZADA".equals(vigente.getEstado())
+            ? vigente.getMotivoResolucion()
+            : null);
   }
 }

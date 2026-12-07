@@ -222,6 +222,38 @@ class PortalCitasTest {
   }
 
   @Test
+  void la_cita_dice_si_hay_una_cancelacion_pedida_y_por_que_se_rechazo() throws Exception {
+    cita(clinicaA, 1, "CONFIRMADA", 72);
+    cita(clinicaA, 1, "CONFIRMADA", 48);
+    cita(clinicaA, 1, "CONFIRMADA", 24);
+    solicitud(clinicaA, 1, "PENDIENTE");
+    solicitud(clinicaA, 2, "RECHAZADA");
+
+    como(ANA, "cliente", clinicaA, RUTA)
+        .andExpect(jsonPath("$.data[0].cancelacionSolicitada").value(true))
+        .andExpect(jsonPath("$.data[0].motivoRechazoCancelacion").doesNotExist())
+        .andExpect(jsonPath("$.data[1].cancelacionSolicitada").value(false))
+        .andExpect(jsonPath("$.data[1].motivoRechazoCancelacion").value("Sin espacio"))
+        .andExpect(jsonPath("$.data[2].cancelacionSolicitada").value(false))
+        .andExpect(jsonPath("$.data[2].motivoRechazoCancelacion").doesNotExist());
+  }
+
+  @Test
+  void manda_la_ultima_solicitud_y_una_cita_que_ya_no_esta_viva_no_las_muestra() throws Exception {
+    cita(clinicaA, 1, "CONFIRMADA", 48);
+    cita(clinicaA, 1, "ATENDIDA", -48);
+    solicitud(clinicaA, 1, "RECHAZADA");
+    solicitud(clinicaA, 1, "PENDIENTE");
+    solicitud(clinicaA, 2, "RECHAZADA");
+
+    como(ANA, "cliente", clinicaA, RUTA)
+        .andExpect(jsonPath("$.data[0].cancelacionSolicitada").value(true))
+        .andExpect(jsonPath("$.data[0].motivoRechazoCancelacion").doesNotExist())
+        .andExpect(jsonPath("$.data[1].cancelacionSolicitada").value(false))
+        .andExpect(jsonPath("$.data[1].motivoRechazoCancelacion").doesNotExist());
+  }
+
+  @Test
   void sin_la_funcion_portal_cliente_responde_422_y_la_otra_clinica_sigue() throws Exception {
     cita(sinPortal, 1, "CONFIRMADA", 24);
     cita(clinicaA, 1, "CONFIRMADA", 24);
@@ -275,6 +307,22 @@ class PortalCitasTest {
       valores += ", " + veterinarioId + ", 'Cancelada'";
     }
     ejecuta("INSERT INTO %s.cita (%s) VALUES (%s)".formatted(clinica.esquema(), columnas, valores));
+  }
+
+  /** Solicitud de cancelación de la cita; la rechazada lleva el motivo «Sin espacio». */
+  private static void solicitud(ClinicaResponse clinica, long cita, String estado)
+      throws SQLException {
+    boolean resuelta = !"PENDIENTE".equals(estado);
+    ejecuta(
+        ("INSERT INTO %s.solicitud_cancelacion_cita (cita_id, cliente_keycloak_id, motivo, estado,"
+                + " resuelta_por, motivo_resolucion, resuelta_en)"
+                + " VALUES (%d, '%s', 'Viaje', '%s', %s)")
+            .formatted(
+                clinica.esquema(),
+                cita,
+                ANA,
+                estado,
+                resuelta ? "1, 'Sin espacio', now()" : "NULL, NULL, NULL"));
   }
 
   private static long nuevoPlan(String funcion) throws SQLException {
