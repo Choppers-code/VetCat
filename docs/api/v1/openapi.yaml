@@ -2383,6 +2383,62 @@ paths:
         '422':
           $ref: '#/components/responses/EntradaInvalida'
 
+  /sesion/clinicas:
+    get:
+      summary: Clínicas del usuario autenticado.
+      description: >-
+        Con el token de identidad de Keycloak, no con el de clínica. Devuelve las
+        clínicas donde la persona tiene una membresía activa, con su rol en cada una.
+      operationId: listarClinicasDelUsuario
+      responses:
+        '200':
+          description: Clínicas del usuario.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Respuesta'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/ClinicaDelUsuario'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+
+  /sesion/clinicas/{clinicaId}:
+    post:
+      summary: Abrir la sesión de una clínica.
+      description: >-
+        Con el token de identidad, devuelve el token de clínica de 15 minutos con
+        el rol y las funciones del plan (ADR-0003 y #339). 403 si no hay membresía
+        activa en esa clínica.
+      operationId: abrirClinica
+      parameters:
+        - name: clinicaId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: Token de clínica y datos de la sesión.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Respuesta'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/SesionResponse'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+
 components:
   securitySchemes:
     bearerAuth:
@@ -3609,6 +3665,42 @@ components:
           type: [number, "null"]
         diferencia:
           type: [number, "null"]
+
+
+    ClinicaDelUsuario:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        nombre:
+          type: string
+        estado:
+          type: string
+          enum: [ACTIVA, SUSPENDIDA, BAJA]
+        roles:
+          type: array
+          items:
+            type: string
+
+    SesionResponse:
+      type: object
+      properties:
+        token:
+          type: string
+        clinicaId:
+          type: integer
+          format: int64
+        nombre:
+          type: string
+        roles:
+          type: array
+          items:
+            type: string
+        funciones:
+          type: array
+          items:
+            type: string
 
 
   responses:
