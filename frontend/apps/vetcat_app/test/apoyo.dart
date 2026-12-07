@@ -116,11 +116,20 @@ class RepositorioFalso implements RepositorioDeSesion {
   Object? alListar; // un error, o null para devolver [lista].
   final Map<int, Object> alAbrir = {}; // SesionResponse o un error.
   final List<int> aperturas = [];
+  final List<String> canjes = [];
+  Object? alCanjear; // un error, o null para canjear bien.
 
   @override
   Future<List<ClinicaDelUsuario>> clinicas() async {
     if (alListar != null) throw alListar!;
     return lista;
+  }
+
+  @override
+  Future<String> canjear(String codigo) async {
+    canjes.add(codigo);
+    if (alCanjear != null) throw alCanjear!;
+    return 'Clínica 1';
   }
 
   @override

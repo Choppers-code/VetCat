@@ -4,6 +4,7 @@ import 'package:vetcat_core/vetcat_core.dart';
 
 import '../../sesion/controlador_de_sesion.dart';
 import 'controlador_de_clinica.dart';
+import 'pantalla_de_vinculacion.dart';
 import 'vista.dart';
 
 /// Las tres pantallas previas a entrar en una clínica. Todas dejan salir.
@@ -40,6 +41,10 @@ class PantallaDeClinicas extends ConsumerWidget {
               sugerida: c.id == estado.sugerida,
               alElegir: () => ref.read(clinicaProvider.notifier).elegir(c),
             ),
+          TextButton(
+            onPressed: () => abrirVinculacion(context),
+            child: const Text('Tengo un código de vinculación'),
+          ),
         ],
       ),
     );
@@ -82,12 +87,22 @@ class PantallaSinClinicas extends StatelessWidget {
   const PantallaSinClinicas({super.key});
 
   @override
-  Widget build(BuildContext context) => const _Marco(
+  Widget build(BuildContext context) => _Marco(
     titulo: 'Sin clínicas',
     hijo: Center(
       child: Padding(
-        padding: EdgeInsets.all(24),
-        child: Text(mensajeSinClinicas, textAlign: TextAlign.center),
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text(mensajeSinClinicas, textAlign: TextAlign.center),
+            const SizedBox(height: 16),
+            FilledButton(
+              onPressed: () => abrirVinculacion(context),
+              child: const Text('Tengo un código de vinculación'),
+            ),
+          ],
+        ),
       ),
     ),
   );
