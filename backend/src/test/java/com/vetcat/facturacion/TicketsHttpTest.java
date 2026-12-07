@@ -60,7 +60,8 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
       "vetcat.migraciones.tenant=filesystem:../database/migrations/tenant",
       "vetcat.token.clave=clave-de-prueba-con-mas-de-32-bytes-para-hmac",
       "vetcat.identidad.emisor=http://keycloak-de-prueba/realms/vetcat",
-      "vetcat.identidad.jwk-set-uri=http://127.0.0.1:1/certs"
+      "vetcat.identidad.jwk-set-uri=http://127.0.0.1:1/certs",
+      "spring.datasource.hikari.maximum-pool-size=30"
     })
 @AutoConfigureMockMvc
 class TicketsHttpTest {
@@ -720,39 +721,43 @@ class TicketsHttpTest {
 
     int intentos = 50;
     ExecutorService pool = Executors.newFixedThreadPool(10);
-    CountDownLatch salida = new CountDownLatch(1);
-    List<Future<Boolean>> resultados = new ArrayList<>();
-    for (int i = 0; i < intentos; i++) {
-      String referencia = "prueba:" + i;
-      resultados.add(
-          pool.submit(
-              () -> {
-                salida.await();
-                try {
-                  TenantContext.ejecutar(
-                      clinica.id(),
-                      () -> {
-                        inventario.descontar(
-                            clinica.id(),
-                            referencia,
-                            List.of(new InventarioFachada.Linea(producto, 1)),
-                            UUID.randomUUID());
-                        return null;
-                      });
-                  return true;
-                } catch (InventarioException excepcion) {
-                  return false;
-                }
-              }));
-    }
-    salida.countDown();
     int exitos = 0;
-    for (Future<Boolean> resultado : resultados) {
-      if (resultado.get(60, TimeUnit.SECONDS)) {
-        exitos++;
+    try {
+      CountDownLatch salida = new CountDownLatch(1);
+      List<Future<Boolean>> resultados = new ArrayList<>();
+      for (int i = 0; i < intentos; i++) {
+        String referencia = "prueba:" + i;
+        resultados.add(
+            pool.submit(
+                () -> {
+                  salida.await();
+                  try {
+                    TenantContext.ejecutar(
+                        clinica.id(),
+                        () -> {
+                          inventario.descontar(
+                              clinica.id(),
+                              referencia,
+                              List.of(new InventarioFachada.Linea(producto, 1)),
+                              UUID.randomUUID());
+                          return null;
+                        });
+                    return true;
+                  } catch (InventarioException excepcion) {
+                    return false;
+                  }
+                }));
       }
+      salida.countDown();
+      for (Future<Boolean> resultado : resultados) {
+        if (resultado.get(60, TimeUnit.SECONDS)) {
+          exitos++;
+        }
+      }
+    } finally {
+      pool.shutdownNow();
+      pool.awaitTermination(10, TimeUnit.SECONDS);
     }
-    pool.shutdownNow();
 
     assertThat(exitos).isEqualTo(10);
     assertThat(existencia(producto)).isZero();
