@@ -36,23 +36,27 @@ class _AccionesDeCitaState extends ConsumerState<AccionesDeCita> {
   Future<void> _cambiar(
     Future<CitaResponse> Function(RepositorioDeSolicitudes) accion,
   ) async {
+    // Todo lo que hace falta después del `await` se toma antes: la hoja puede
+    // cerrarse mientras el backend responde, y entonces `ref` ya no sirve.
     final mensajes = ScaffoldMessenger.of(context);
+    final contenedor = ProviderScope.containerOf(context, listen: false);
+    final repositorio = ref.read(repositorioDeSolicitudesProvider);
     setState(() => _trabajando = true);
+    var aceptado = false;
     try {
-      await accion(ref.read(repositorioDeSolicitudesProvider));
-      ref
-        ..invalidate(agendaProvider)
-        ..invalidate(solicitudesPendientesProvider);
-      widget.alTerminar?.call();
+      await accion(repositorio);
+      aceptado = true;
     } on Object catch (e) {
       mensajes.showSnackBar(SnackBar(content: Text(textoDeSolicitud(e))));
-      // Otra persona pudo cambiar la cita: se vuelve a leer la lista.
-      ref
-        ..invalidate(agendaProvider)
-        ..invalidate(solicitudesPendientesProvider);
-    } finally {
-      if (mounted) setState(() => _trabajando = false);
     }
+    // Con éxito la cita cambió; con error otra persona pudo cambiarla. En los
+    // dos casos se vuelve a leer la lista.
+    contenedor
+      ..invalidate(agendaProvider)
+      ..invalidate(solicitudesPendientesProvider);
+    if (!mounted) return;
+    if (aceptado) widget.alTerminar?.call();
+    setState(() => _trabajando = false);
   }
 
   @override

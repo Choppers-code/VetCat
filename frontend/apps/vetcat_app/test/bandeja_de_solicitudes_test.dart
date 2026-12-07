@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -43,6 +44,19 @@ class SolicitudesFalsas implements RepositorioDeSolicitudes {
     if (error != null) throw error!;
     sinAsistir.add(id);
     return agenda.citas.firstWhere((c) => c.id == id);
+  }
+}
+
+/// Confirmar espera a que la prueba libere la respuesta.
+class SolicitudesLentas extends SolicitudesFalsas {
+  SolicitudesLentas(super.agenda);
+
+  final respuesta = Completer<void>();
+
+  @override
+  Future<CitaResponse> confirmar(int id) async {
+    await respuesta.future;
+    return super.confirmar(id);
   }
 }
 
@@ -290,4 +304,37 @@ void main() {
 
     expect(find.text('No asistió'), findsNothing);
   });
+
+  testWidgets(
+    'cerrar la ficha mientras se confirma no rompe ni avisa de error',
+    (tester) async {
+      final lentas = SolicitudesLentas(agenda);
+      solicitudes = lentas;
+      agenda.citas = [
+        cita(
+          5,
+          DateTime(2026, 12, 4, 9),
+          estado: EstadoDeCita.pendiente,
+          veterinarioKeycloakId: 'yo',
+        ),
+      ];
+      await abrir(
+        tester,
+        home: Scaffold(body: FichaDeCita(cita: agenda.citas[0])),
+      );
+
+      await tester.tap(find.text('Confirmar'));
+      await tester.pump();
+      // La hoja se cierra antes de que el backend responda.
+      await tester.pumpWidget(
+        MaterialApp(theme: VetcatTema.claro, home: const Scaffold()),
+      );
+      lentas.respuesta.complete();
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(lentas.confirmadas, [5]);
+      expect(find.byType(SnackBar), findsNothing);
+    },
+  );
 }

@@ -46,7 +46,8 @@ class BandejaDeSolicitudes extends ConsumerWidget {
                 itemCount: citas.length,
                 separatorBuilder: (_, _) =>
                     const SizedBox(height: VetcatEspaciado.s),
-                itemBuilder: (_, i) => _Solicitud(cita: citas[i]),
+                itemBuilder: (_, i) =>
+                    _Solicitud(key: ValueKey(citas[i].id), cita: citas[i]),
               ),
       ),
     );
@@ -54,7 +55,7 @@ class BandejaDeSolicitudes extends ConsumerWidget {
 }
 
 class _Solicitud extends ConsumerWidget {
-  const _Solicitud({required this.cita});
+  const _Solicitud({required this.cita, super.key});
 
   final CitaResponse cita;
 
