@@ -27,6 +27,10 @@ class MarcoDeVeterinario extends StatelessWidget {
               onPressed: () => context.go(Rutas.agenda),
               child: const Text('Agenda'),
             ),
+            TextButton(
+              onPressed: () => context.go(Rutas.vacunas),
+              child: const Text('Vacunas'),
+            ),
           ],
         ),
       ),
