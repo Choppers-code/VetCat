@@ -28,6 +28,8 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-oauth2-resource-server")
     implementation("com.zaxxer:HikariCP")
     implementation("org.flywaydb:flyway-core")
+    // PDF de recetas y comprobantes, generado al vuelo (ADR-0012).
+    implementation("com.github.librepdf:openpdf:3.0.5")
     runtimeOnly("org.flywaydb:flyway-database-postgresql")
     runtimeOnly("org.postgresql:postgresql")
 
