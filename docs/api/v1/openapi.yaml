@@ -2127,6 +2127,29 @@ paths:
           $ref: '#/components/responses/NoAutenticado'
         '403':
           $ref: '#/components/responses/Prohibido'
+    post:
+      summary: Dar de alta una clínica y a su administrador.
+      description: >-
+        Solo super_admin (CLI-001 y CLI-002): clínica ACTIVA con esquema aislado y migrado, y su
+        administrador en Keycloak. Si falla, no queda nada a medias; el nombre puede repetirse.
+      operationId: darDeAltaClinica
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AltaClinicaRequest'
+      responses:
+        '201':
+          $ref: '#/components/responses/ClinicaCreada'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+        '422':
+          $ref: '#/components/responses/EntradaInvalida'
+        '503':
+          $ref: '#/components/responses/ServicioNoDisponible'
 
   /conceptos:
     get:
@@ -2690,6 +2713,7 @@ paths:
           $ref: '#/components/responses/NoEncontrado'
         '422':
           $ref: '#/components/responses/EntradaInvalida'
+
 
 components:
   securitySchemes:
@@ -4125,6 +4149,27 @@ components:
           type: boolean
           description: proximaDosis anterior a hoy en la zona de la clínica.
 
+
+    AltaClinicaRequest:
+      type: object
+      required: [nombre, zonaHoraria, nombreAdministrador, correoAdministrador, planId]
+      properties:
+        nombre: {type: string, maxLength: 100}
+        correoContacto: {type: [string, "null"], format: email, maxLength: 200}
+        telefonoContacto: {type: [string, "null"], maxLength: 30}
+        zonaHoraria: {type: string, example: America/Mexico_City}
+        nombreAdministrador: {type: string, maxLength: 120}
+        correoAdministrador: {type: string, format: email, maxLength: 200}
+        planId: {type: integer, format: int64}
+
+    ClinicaResponse:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        nombre: {type: string}
+        esquema: {type: string, description: Esquema interno, generado por el servidor.}
+        estado: {type: string, enum: [ACTIVA, SUSPENDIDA, BAJA]}
+
   responses:
     TurnoFicha:
       description: Turno de caja; null si no hay ninguno abierto.
@@ -4628,6 +4673,22 @@ components:
                     $ref: '#/components/schemas/ReporteVacunasResponse'
     EntradaInvalida:
       description: La entrada no supera la validación.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+
+    ClinicaCreada:
+      description: Clínica dada de alta, con su esquema y estado.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Respuesta'
+              - {type: object, properties: {data: {$ref: '#/components/schemas/ClinicaResponse'}}}
+    ServicioNoDisponible:
+      description: >-
+        El alta aún no puede registrar al administrador en Keycloak (#465); no se crea nada.
       content:
         application/json:
           schema:
