@@ -2797,6 +2797,60 @@ paths:
         '409': {$ref: '#/components/responses/Conflicto'}
         '422': {$ref: '#/components/responses/EntradaInvalida'}
 
+  /notificaciones:
+    get:
+      summary: Bandeja reciente del usuario en la clínica del token.
+      description: >-
+        Roles: cliente y veterinario (NOT-005). Solo los avisos propios del usuario
+        del token y de la clínica activa, del más reciente al más antiguo; los de más
+        de 90 días no se devuelven (NOT-006). El texto es general y la referencia
+        interna se autoriza de nuevo al abrir el destino.
+      operationId: consultarBandeja
+      parameters:
+        - name: limite
+          in: query
+          required: false
+          schema: {type: integer, minimum: 1, maximum: 100, default: 50}
+      responses:
+        '200': {$ref: '#/components/responses/BandejaDeNotificaciones'}
+        '401': {$ref: '#/components/responses/NoAutenticado'}
+        '403': {$ref: '#/components/responses/Prohibido'}
+
+  /notificaciones/contador:
+    get:
+      summary: Avisos sin leer de la bandeja vigente.
+      description: 'Roles: cliente y veterinario. Excluye los de más de 90 días (NOT-005).'
+      operationId: contarNotificacionesNoLeidas
+      responses:
+        '200': {$ref: '#/components/responses/ContadorDeNotificaciones'}
+        '401': {$ref: '#/components/responses/NoAutenticado'}
+        '403': {$ref: '#/components/responses/Prohibido'}
+
+  /notificaciones/{id}/leida:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    put:
+      summary: Marcar un aviso como leído.
+      description: >-
+        Roles: cliente y veterinario. Idempotente; 404 si el aviso no existe o es de
+        otro usuario de la misma clínica (NOT-005).
+      operationId: marcarNotificacionLeida
+      responses:
+        '200': {$ref: '#/components/responses/Respuesta'}
+        '401': {$ref: '#/components/responses/NoAutenticado'}
+        '403': {$ref: '#/components/responses/Prohibido'}
+        '404': {$ref: '#/components/responses/NoEncontrado'}
+
+  /notificaciones/leidas:
+    put:
+      summary: Marcar todos los avisos como leídos.
+      description: 'Roles: cliente y veterinario. Devuelve el contador en cero (NOT-005).'
+      operationId: marcarTodasLasNotificacionesLeidas
+      responses:
+        '200': {$ref: '#/components/responses/ContadorDeNotificaciones'}
+        '401': {$ref: '#/components/responses/NoAutenticado'}
+        '403': {$ref: '#/components/responses/Prohibido'}
+
 components:
   securitySchemes:
     bearerAuth:
@@ -4310,6 +4364,30 @@ components:
         mascotasActivas: {type: integer, format: int64}
         limites: {type: array, items: {$ref: '#/components/schemas/UsoDelPlanResponse'}}
 
+    NotificacionResponse:
+      type: object
+      required: [id, tipo, titulo, texto, leida, creadaEn]
+      properties:
+        id: {type: integer, format: int64}
+        tipo: {type: string, description: Tipo general del aviso.}
+        titulo: {type: string}
+        texto: {type: string, description: Texto general, sin datos clínicos.}
+        referenciaTipo: {type: [string, "null"], description: Elemento interno al que apunta el aviso.}
+        referenciaId: {type: [integer, "null"], format: int64}
+        leida: {type: boolean}
+        creadaEn: {type: string, format: date-time}
+    BandejaResponse:
+      type: object
+      required: [notificaciones, noLeidas]
+      properties:
+        notificaciones: {type: array, items: {$ref: '#/components/schemas/NotificacionResponse'}}
+        noLeidas: {type: integer, format: int64}
+    ContadorResponse:
+      type: object
+      required: [noLeidas]
+      properties:
+        noLeidas: {type: integer, format: int64}
+
   responses:
     TurnoFicha:
       description: Turno de caja; null si no hay ninguno abierto.
@@ -4842,3 +4920,19 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/Error'
+    BandejaDeNotificaciones:
+      description: Bandeja reciente del usuario, con el contador de no leídas.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Respuesta'
+              - {type: object, properties: {data: {$ref: '#/components/schemas/BandejaResponse'}}}
+    ContadorDeNotificaciones:
+      description: Avisos sin leer de la bandeja vigente.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Respuesta'
+              - {type: object, properties: {data: {$ref: '#/components/schemas/ContadorResponse'}}}
