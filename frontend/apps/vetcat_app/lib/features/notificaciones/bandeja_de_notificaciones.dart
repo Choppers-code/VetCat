@@ -13,7 +13,10 @@ import 'repositorio_de_notificaciones.dart';
 String? destinoDe(Notificacion aviso, {required bool deCliente}) =>
     switch (aviso.referenciaTipo) {
       'cita' => deCliente ? Rutas.clienteCitas : Rutas.agenda,
-      'solicitud' => deCliente ? Rutas.clienteCitas : Rutas.solicitudes,
+      // #524 emite solicitud_cancelacion; solicitud se mantiene por
+      // compatibilidad con los avisos ya guardados.
+      'solicitud' || 'solicitud_cancelacion' =>
+        deCliente ? Rutas.clienteCitas : Rutas.solicitudes,
       _ => null,
     };
 
@@ -103,6 +106,21 @@ class PantallaDeNotificaciones extends ConsumerWidget {
                     },
                     child: ListView(
                       children: [
+                        // La API no devuelve el total: si la página viene
+                        // llena, puede haber avisos antiguos fuera.
+                        if (avisos.length >= limiteDeBandeja)
+                          Padding(
+                            padding: const EdgeInsets.all(VetcatEspaciado.m),
+                            child: Text(
+                              'Solo se muestran los $limiteDeBandeja avisos '
+                              'más recientes.',
+                              textAlign: TextAlign.center,
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(
+                                    color: VetcatColores.textoSecundario,
+                                  ),
+                            ),
+                          ),
                         for (final aviso in avisos)
                           _FilaDeAviso(
                             aviso: aviso,

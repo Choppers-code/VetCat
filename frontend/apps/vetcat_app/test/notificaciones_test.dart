@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:vetcat_app/features/cliente/repositorio_del_portal.dart';
+import 'package:vetcat_app/features/notificaciones/bandeja_de_notificaciones.dart';
 import 'package:vetcat_app/features/notificaciones/repositorio_de_notificaciones.dart';
 import 'package:vetcat_app/navegacion/destinos.dart';
+import 'package:vetcat_core/vetcat_core.dart';
 
 import 'apoyo.dart';
 import 'apoyo_portal.dart';
@@ -107,6 +109,37 @@ void main() {
       expect(ubicacion(tester), Rutas.notificacionesDelPersonal);
       expect(find.byIcon(Icons.notifications_none), findsOneWidget);
     });
+
+    testWidgets('un aviso de solicitud de cancelación lleva a solicitudes', (
+      tester,
+    ) async {
+      e.notificaciones.lista = [
+        aviso(9, 'Cancelación pedida', referenciaTipo: 'solicitud_cancelacion'),
+      ];
+
+      await abrirBandeja(tester);
+      await tester.tap(find.text('Cancelación pedida'));
+      await tester.pumpAndSettle();
+
+      expect(e.notificaciones.leidas, [9]);
+      expect(ubicacion(tester), Rutas.solicitudes);
+    });
+
+    testWidgets(
+      'con la bandeja llena avisa de que solo muestra las recientes',
+      (tester) async {
+        e.notificaciones.lista = [
+          for (var i = 1; i <= limiteDeBandeja; i++) aviso(i, 'Aviso $i'),
+        ];
+
+        await abrirBandeja(tester);
+
+        expect(
+          find.text('Solo se muestran los 100 avisos más recientes.'),
+          findsOneWidget,
+        );
+      },
+    );
 
     testWidgets('un aviso ya leído no se vuelve a marcar', (tester) async {
       e.notificaciones.lista = [
@@ -225,6 +258,31 @@ void main() {
     expect(ubicacion(tester), Rutas.clienteCitas);
   });
 
+  test('solicitud y solicitud_cancelacion llevan al mismo destino', () {
+    Notificacion conTipo(String tipo) => Notificacion(
+      id: 1,
+      titulo: 'Aviso',
+      texto: 'Texto general',
+      leida: false,
+      creadaEn: DateTime(2026, 12, 8),
+      referenciaTipo: tipo,
+    );
+
+    for (final tipo in ['solicitud', 'solicitud_cancelacion']) {
+      expect(destinoDe(conTipo(tipo), deCliente: false), Rutas.solicitudes);
+      expect(destinoDe(conTipo(tipo), deCliente: true), Rutas.clienteCitas);
+    }
+  });
+
+  test('la bandeja pide el máximo de avisos que acepta la API', () async {
+    final api = _ApiFalsa();
+
+    await RepositorioDeNotificaciones(api).bandeja();
+
+    expect(api.ruta, '/notificaciones');
+    expect(api.parametros, {'limite': 100});
+  });
+
   test('el modelo lee el contrato', () {
     final a = Notificacion.fromJson({
       'id': 3,
@@ -245,4 +303,21 @@ void main() {
     expect(recibeNotificaciones(['recepcionista', 'clinica_admin']), isFalse);
     expect(recibeNotificaciones(['recepcionista', 'cliente']), isTrue);
   });
+}
+
+/// API falsa que anota lo que pide el repositorio y devuelve una bandeja vacía.
+class _ApiFalsa extends Fake implements ApiCliente {
+  String? ruta;
+  Map<String, Object?>? parametros;
+
+  @override
+  Future<T> obtener<T>(
+    String ruta, {
+    Map<String, Object?>? parametros,
+    required T Function(Object? datos) convertir,
+  }) async {
+    this.ruta = ruta;
+    this.parametros = parametros;
+    return convertir({'notificaciones': <Object?>[], 'noLeidas': 0});
+  }
 }

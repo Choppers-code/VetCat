@@ -43,6 +43,9 @@ class Notificacion {
   final int? referenciaId;
 }
 
+/// Tope de avisos por consulta: el máximo que acepta la API (1 a 100).
+const limiteDeBandeja = 100;
+
 /// Llamadas de la bandeja (contrato `docs/api/v1/openapi.yaml`). Son los
 /// avisos del usuario en la clínica del token.
 class RepositorioDeNotificaciones {
@@ -50,9 +53,10 @@ class RepositorioDeNotificaciones {
 
   final ApiCliente _api;
 
-  /// Los más recientes primero.
+  /// Los más recientes primero, hasta [limiteDeBandeja].
   Future<List<Notificacion>> bandeja() => _api.obtener(
     '/notificaciones',
+    parametros: {'limite': limiteDeBandeja},
     convertir: (d) => [
       for (final e
           in (d! as Map<String, Object?>)['notificaciones']! as List<Object?>)
