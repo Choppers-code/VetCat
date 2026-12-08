@@ -149,6 +149,16 @@ class SuspensionDeClinicasTest {
   }
 
   @Test
+  void una_clinica_dada_de_baja_no_se_suspende() {
+    long clinica = clinica("De baja", LocalDate.now(ZoneOffset.UTC).minusDays(10));
+    jdbc.update("UPDATE catalogo.clinica SET estado = 'BAJA' WHERE id = ?", clinica);
+
+    suspension.suspenderVencidas();
+
+    assertThat(estado(clinica)).isEqualTo("BAJA");
+  }
+
+  @Test
   void la_situacion_distingue_vigente_gracia_y_vencida() {
     LocalDate hoy = LocalDate.of(2026, 12, 5);
     Clock reloj = Clock.fixed(Instant.parse("2026-12-05T10:00:00Z"), ZoneOffset.UTC);
