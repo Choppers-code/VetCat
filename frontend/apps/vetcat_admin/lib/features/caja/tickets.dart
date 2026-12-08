@@ -228,7 +228,9 @@ class _DialogoTicketState extends ConsumerState<DialogoTicket> {
     var catalogo = const <Concepto>[];
     if (_lineas.any((linea) => linea.conceptoId == null)) {
       try {
-        catalogo = await ref.read(conceptosDelCatalogoDeCajaProvider(true).future);
+        catalogo = await ref.read(
+          conceptosDelCatalogoDeCajaProvider(true).future,
+        );
       } on Object catch (error) {
         if (!mounted) return;
         setState(() {
@@ -284,7 +286,9 @@ class _DialogoTicketState extends ConsumerState<DialogoTicket> {
 
   @override
   Widget build(BuildContext context) {
-    final catalogo = ref.watch(conceptosDelCatalogoDeCajaProvider(widget.ticket != null));
+    final catalogo = ref.watch(
+      conceptosDelCatalogoDeCajaProvider(widget.ticket != null),
+    );
     return AlertDialog(
       title: Text(widget.ticket == null ? 'Nuevo ticket' : 'Editar borrador'),
       content: SizedBox(
