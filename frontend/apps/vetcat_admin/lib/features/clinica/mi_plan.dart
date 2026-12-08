@@ -109,7 +109,7 @@ class PantallaMiPlan extends ConsumerWidget {
             if (ficha.limites.isEmpty)
               const Text('Este plan no tiene límites configurados.')
             else
-              for (final limite in ficha.limites) _Limite(limite: limite),
+              for (final limite in ficha.limites) BarraDeLimite(limite: limite),
           ],
         ),
       ),
@@ -134,8 +134,9 @@ class _EstadoDeVigencia extends StatelessWidget {
   }
 }
 
-class _Limite extends StatelessWidget {
-  const _Limite({required this.limite});
+/// Uso de un recurso frente a su límite; sin tope, solo el uso.
+class BarraDeLimite extends StatelessWidget {
+  const BarraDeLimite({required this.limite, super.key});
 
   final UsoDeLimite limite;
 

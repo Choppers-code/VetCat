@@ -1,3 +1,5 @@
+import 'modelos_de_plan.dart';
+
 int _entero(Object? valor) => (valor! as num).toInt();
 
 List<String> _textos(Object? valor) => [
@@ -233,4 +235,91 @@ class ClinicaCreada {
   final int id;
   final String nombre;
   final String estado;
+}
+
+/// Detalle administrativo de una clínica para la plataforma (CLI-003,
+/// CLI-008): contacto, zona, plan, actividad y uso frente a los límites.
+/// Nunca trae datos clínicos.
+class ClinicaDetalle {
+  const ClinicaDetalle({
+    required this.id,
+    required this.nombre,
+    required this.estado,
+    required this.zonaHoraria,
+    required this.usuariosActivos,
+    required this.mascotasActivas,
+    this.correoContacto,
+    this.telefonoContacto,
+    this.plan,
+    this.vigenteHasta,
+    this.creadaEn,
+    this.ultimaActividad,
+    this.limites = const [],
+  });
+
+  factory ClinicaDetalle.desdeJson(Map<String, Object?> json) => ClinicaDetalle(
+    id: _entero(json['id']),
+    nombre: json['nombre']! as String,
+    estado: json['estado']! as String,
+    correoContacto: json['correoContacto'] as String?,
+    telefonoContacto: json['telefonoContacto'] as String?,
+    zonaHoraria: json['zonaHoraria'] as String? ?? '',
+    plan: json['plan'] as String?,
+    vigenteHasta: json['vigenteHasta'] as String?,
+    creadaEn: json['creadaEn'] as String?,
+    ultimaActividad: json['ultimaActividad'] as String?,
+    usuariosActivos: _entero(json['usuariosActivos']),
+    mascotasActivas: _entero(json['mascotasActivas']),
+    limites: [
+      for (final limite in (json['limites'] as List<Object?>? ?? const []))
+        UsoDeLimite.desdeJson(limite! as Map<String, Object?>),
+    ],
+  );
+
+  final int id;
+  final String nombre;
+
+  /// `ACTIVA`, `SUSPENDIDA` o `BAJA`.
+  final String estado;
+  final String? correoContacto;
+  final String? telefonoContacto;
+  final String zonaHoraria;
+  final String? plan;
+  final String? vigenteHasta;
+  final String? creadaEn;
+  final String? ultimaActividad;
+  final int usuariosActivos;
+  final int mascotasActivas;
+  final List<UsoDeLimite> limites;
+
+  bool get activa => estado == 'ACTIVA';
+  bool get suspendida => estado == 'SUSPENDIDA';
+
+  /// La baja es definitiva: no se reactiva ni se edita.
+  bool get deBaja => estado == 'BAJA';
+}
+
+/// Cuerpo de `PUT /plataforma/clinicas/{id}` (CLI-003). Reemplaza los datos
+/// administrativos: un contacto vacío no se manda y queda vacío.
+class EditarClinicaRequest {
+  const EditarClinicaRequest({
+    required this.nombre,
+    required this.zonaHoraria,
+    this.correoContacto,
+    this.telefonoContacto,
+  });
+
+  final String nombre;
+  final String? correoContacto;
+  final String? telefonoContacto;
+  final String zonaHoraria;
+
+  Map<String, Object?> aJson() => {
+    'nombre': nombre,
+    if (correoContacto case final correo? when correo.isNotEmpty)
+      'correoContacto': correo,
+    if (telefonoContacto case final telefono? when telefono.isNotEmpty)
+      'telefonoContacto': telefono,
+    'zonaHoraria': zonaHoraria,
+  };
 }

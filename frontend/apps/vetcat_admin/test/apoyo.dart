@@ -112,6 +112,13 @@ class RepositorioDePlataformaFalso implements RepositorioDePlataforma {
   final List<(int, PagoPlanRequest)> pagos = [];
   final List<AltaClinicaRequest> altas = [];
 
+  /// Detalle que devuelve cada clínica; [errorAlDetalle] hace fallar la
+  /// lectura y [errorAlGuardar] cualquier cambio.
+  Map<int, ClinicaDetalle> detalles = {1: clinicaDetalle(1, 'Clínica Uno')};
+  Object? errorAlDetalle;
+  final List<(int, EditarClinicaRequest)> ediciones = [];
+  final List<(int, String)> cambiosDeEstado = [];
+
   @override
   Future<List<PlanDePlataforma>> planes() async {
     if (errorAlListarPlanes != null) throw errorAlListarPlanes!;
@@ -162,6 +169,59 @@ class RepositorioDePlataformaFalso implements RepositorioDePlataforma {
     listaDeClinicas = [...listaDeClinicas, nueva];
     return ClinicaCreada(id: 50, nombre: alta.nombre, estado: 'ACTIVA');
   }
+
+  @override
+  Future<ClinicaDetalle> detalle(int clinicaId) async {
+    if (errorAlDetalle != null) throw errorAlDetalle!;
+    return detalles[clinicaId] ?? (throw errorDeApi(404, 'No existe'));
+  }
+
+  Future<ClinicaDetalle> _cambiar(
+    int clinicaId,
+    String accion,
+    ClinicaDetalle Function(ClinicaDetalle) cambio,
+  ) async {
+    cambiosDeEstado.add((clinicaId, accion));
+    if (errorAlGuardar != null) throw errorAlGuardar!;
+    return detalles[clinicaId] = cambio(detalles[clinicaId]!);
+  }
+
+  @override
+  Future<ClinicaDetalle> editar(int clinicaId, EditarClinicaRequest datos) {
+    ediciones.add((clinicaId, datos));
+    return _cambiar(
+      clinicaId,
+      'editar',
+      (c) => clinicaDetalle(
+        clinicaId,
+        datos.nombre,
+        estado: c.estado,
+        zonaHoraria: datos.zonaHoraria,
+        correoContacto: datos.correoContacto,
+      ),
+    );
+  }
+
+  @override
+  Future<ClinicaDetalle> suspender(int clinicaId) => _cambiar(
+    clinicaId,
+    'suspender',
+    (c) => clinicaDetalle(clinicaId, c.nombre, estado: 'SUSPENDIDA'),
+  );
+
+  @override
+  Future<ClinicaDetalle> reactivar(int clinicaId) => _cambiar(
+    clinicaId,
+    'reactivar',
+    (c) => clinicaDetalle(clinicaId, c.nombre),
+  );
+
+  @override
+  Future<ClinicaDetalle> darDeBaja(int clinicaId, String nombre) => _cambiar(
+    clinicaId,
+    'baja:$nombre',
+    (c) => clinicaDetalle(clinicaId, c.nombre, estado: 'BAJA'),
+  );
 
   @override
   Future<PlanAsignado> asignarPlan({
@@ -442,6 +502,30 @@ ClinicaDePlataforma clinicaDePlataforma(
   vigenteHasta: vigenteHasta,
   usuariosActivos: 3,
   mascotasActivas: 8,
+);
+
+ClinicaDetalle clinicaDetalle(
+  int id,
+  String nombre, {
+  String estado = 'ACTIVA',
+  String zonaHoraria = 'America/Mexico_City',
+  String? correoContacto = 'hola@uno.mx',
+}) => ClinicaDetalle(
+  id: id,
+  nombre: nombre,
+  estado: estado,
+  correoContacto: correoContacto,
+  telefonoContacto: '5551234',
+  zonaHoraria: zonaHoraria,
+  plan: 'Básico',
+  vigenteHasta: '2026-12-31',
+  creadaEn: '2026-11-01T15:00:00Z',
+  usuariosActivos: 3,
+  mascotasActivas: 8,
+  limites: const [
+    UsoDeLimite(recurso: 'usuarios', maximo: 5, uso: 3),
+    UsoDeLimite(recurso: 'mascotas', maximo: 0, uso: 8),
+  ],
 );
 
 PlanDeClinica planDeClinica({
