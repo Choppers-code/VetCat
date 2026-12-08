@@ -435,6 +435,10 @@ class AgendaMatrizDeRolesTest {
                 + " INSERT INTO %1$s.horario_consultorio (consultorio_id, dia_semana, inicio, fin)"
                 + " VALUES (1, 1, '09:00', '17:00')")
             .formatted(esquema));
+    ejecuta(
+        ("INSERT INTO %1$s.horario_veterinario (veterinario_id, dia_semana, inicio, fin)"
+                + " SELECT %2$d, d, '00:00', '23:59' FROM generate_series(1, 7) d")
+            .formatted(esquema, veterinario));
     for (int i = 0; i < citas; i++) {
       String hora = "%02d".formatted(9 + i);
       ejecuta(

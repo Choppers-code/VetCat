@@ -1249,6 +1249,119 @@ class EsquemaAgendaTest {
   }
 
   @Test
+  void la_cita_directa_y_la_reprogramacion_respetan_el_horario_del_veterinario() throws Exception {
+    EscenarioCita escenario = escenarioCita();
+    String token = tokenAdmin();
+    ejecuta(
+        "UPDATE "
+            + esquema
+            + ".horario_veterinario SET inicio='10:00', fin='12:00' WHERE veterinario_id="
+            + veterinarioId);
+
+    mockMvc
+        .perform(
+            post("/api/v1/citas")
+                .header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    solicitudCita(
+                        1, veterinarioId, escenario.consultorioId(), escenario.inicio(16, 0))))
+        .andExpect(status().isUnprocessableEntity())
+        .andExpect(jsonPath("$.message").value(containsString("horario laboral del veterinario")));
+
+    mockMvc
+        .perform(
+            post("/api/v1/citas")
+                .header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    solicitudCita(
+                        1, veterinarioId, escenario.consultorioId(), escenario.inicio(11, 0))))
+        .andExpect(status().isCreated());
+
+    mockMvc
+        .perform(
+            post("/api/v1/citas/1/reprogramar")
+                .header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    solicitudCita(
+                        1, veterinarioId, escenario.consultorioId(), escenario.inicio(16, 0))))
+        .andExpect(status().isUnprocessableEntity())
+        .andExpect(jsonPath("$.message").value(containsString("horario laboral del veterinario")));
+
+    ejecuta("DELETE FROM " + esquema + ".horario_veterinario");
+    mockMvc
+        .perform(
+            post("/api/v1/citas")
+                .header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    solicitudCita(
+                        1, veterinarioId, escenario.consultorioId(), escenario.inicio(11, 0))))
+        .andExpect(status().isUnprocessableEntity())
+        .andExpect(jsonPath("$.message").value(containsString("no tiene horario laboral")));
+  }
+
+  @Test
+  void cambiar_el_horario_del_veterinario_no_cancela_citas_agendadas() throws Exception {
+    EscenarioCita escenario = escenarioCita();
+    String token = tokenAdmin();
+    mockMvc
+        .perform(
+            post("/api/v1/citas")
+                .header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    solicitudCita(
+                        1, veterinarioId, escenario.consultorioId(), escenario.inicio(11, 0))))
+        .andExpect(status().isCreated());
+    long horarioId =
+        Long.parseLong(
+            texto(
+                "SELECT id FROM "
+                    + esquema
+                    + ".horario_veterinario WHERE veterinario_id="
+                    + veterinarioId));
+
+    mockMvc
+        .perform(
+            put("/api/v1/horarios-veterinario/" + horarioId)
+                .header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    horarioVeterinario(
+                        veterinarioId,
+                        (short) escenario.fecha().getDayOfWeek().getValue(),
+                        "13:00:00",
+                        "14:00:00")))
+        .andExpect(status().isOk());
+
+    assertThat(texto("SELECT estado FROM " + esquema + ".cita WHERE id = 1"))
+        .isEqualTo("PENDIENTE");
+  }
+
+  @Test
+  void un_bloqueo_anterior_a_v31_se_lee_con_autor_y_citas_nulos() throws Exception {
+    EscenarioCita escenario = escenarioCita();
+    String token = tokenAdmin();
+    insertaBloqueo(veterinarioId, null, escenario.inicio(10, 0), "Histórico");
+
+    mockMvc
+        .perform(
+            get("/api/v1/bloqueos")
+                .param("desde", escenario.inicio(9, 0).toOffsetDateTime().toString())
+                .param("hasta", escenario.inicio(13, 0).toOffsetDateTime().toString())
+                .header("Authorization", "Bearer " + token))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.length()").value(1))
+        .andExpect(jsonPath("$.data[0].autorId").value(nullValue()))
+        .andExpect(jsonPath("$.data[0].autorNombre").value(nullValue()))
+        .andExpect(jsonPath("$.data[0].citasCanceladas").value(0))
+        .andExpect(jsonPath("$.data[0].citas.length()").value(0));
+  }
+
+  @Test
   void veterinario_solo_crea_citas_para_si_mismo() throws Exception {
     EscenarioCita escenario = escenarioCita();
     String token = tokens.emitir(VETERINARIO_UUID.toString(), clinicaId, List.of("veterinario"));
@@ -1634,6 +1747,10 @@ class EsquemaAgendaTest {
             + esquema
             + ".horario_veterinario (veterinario_id, dia_semana, inicio, fin) VALUES ("
             + veterinarioId
+            + ", "
+            + fecha.getDayOfWeek().getValue()
+            + ", '09:00', '17:00'), ("
+            + otroVeterinarioId
             + ", "
             + fecha.getDayOfWeek().getValue()
             + ", '09:00', '17:00')");
