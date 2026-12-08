@@ -126,7 +126,6 @@ class _EstadoDelConsultorio extends ConsumerState<_DialogoDeConsultorio> {
       _guardando = true;
       _error = null;
     });
-    final mensajero = ScaffoldMessenger.of(context);
     final navegador = Navigator.of(context);
     try {
       if (original != null && original.activo && !_activo) {
@@ -156,9 +155,6 @@ class _EstadoDelConsultorio extends ConsumerState<_DialogoDeConsultorio> {
       }
       ref.invalidate(consultoriosProvider);
       navegador.pop('Consultorio guardado');
-      mensajero.showSnackBar(
-        const SnackBar(content: Text('Consultorio guardado')),
-      );
     } on Object catch (error) {
       if (mounted) {
         setState(() {
