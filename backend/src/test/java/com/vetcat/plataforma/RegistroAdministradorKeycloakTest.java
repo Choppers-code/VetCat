@@ -45,10 +45,13 @@ class RegistroAdministradorKeycloakTest {
 
     assertThat(id).isEqualTo(AdminApiFalsa.idDe(CORREO));
     assertThat(keycloak.creaciones()).isEqualTo(1);
-    assertThat(keycloak.usuarios()).containsEntry(CORREO, id.toString());
+    assertThat(keycloak.usuarios()).containsEntry(id.toString(), CORREO);
     assertThat(keycloak.rolesDe(id.toString())).containsExactly("clinica_admin");
     assertThat(keycloak.destinatarios()).containsExactly(CORREO);
     assertThat(keycloak.acciones()).containsExactly("VERIFY_EMAIL", "UPDATE_PASSWORD");
+    assertThat(keycloak.estaVerificado(id.toString())).isFalse();
+    assertThat(keycloak.tokens())
+        .containsExactly(new AdminApiFalsa.TokenPedido("password", "master"));
   }
 
   @Test
@@ -63,6 +66,9 @@ class RegistroAdministradorKeycloakTest {
     assertThat(keycloak.asignaciones()).isEqualTo(1);
     assertThat(keycloak.usuarios()).hasSize(1);
     assertThat(keycloak.acciones()).hasSize(4);
+    assertThat(keycloak.tokens())
+        .hasSize(2)
+        .allMatch(token -> "password".equals(token.grantType()) && "master".equals(token.realm()));
   }
 
   @Test
@@ -77,6 +83,29 @@ class RegistroAdministradorKeycloakTest {
   }
 
   @Test
+  void con_dos_usuarios_para_el_mismo_correo_falla_cerrado() {
+    keycloak.siembra(CORREO);
+    keycloak.siembraDuplicado(CORREO);
+
+    assertThatThrownBy(() -> registro.registrar(CLINICA, "Ana", CORREO))
+        .isInstanceOf(AdministradorNoDisponibleException.class);
+
+    assertThat(keycloak.asignaciones()).isZero();
+    assertThat(keycloak.destinatarios()).isEmpty();
+  }
+
+  @Test
+  void reenvia_el_correo_a_un_usuario_ya_verificado() {
+    keycloak.siembraVerificado(CORREO);
+
+    UUID id = registro.registrar(CLINICA, "Ana", CORREO);
+
+    assertThat(id).isEqualTo(AdminApiFalsa.idDe(CORREO));
+    assertThat(keycloak.verificadosAlEnviar()).containsExactly(true);
+    assertThat(keycloak.acciones()).containsExactly("VERIFY_EMAIL", "UPDATE_PASSWORD");
+  }
+
+  @Test
   void con_secreto_usa_la_cuenta_de_servicio() {
     registro = new RegistroAdministradorKeycloak(propiedades(AdminApiFalsa.SECRETO));
 
@@ -84,6 +113,8 @@ class RegistroAdministradorKeycloakTest {
 
     assertThat(id).isEqualTo(AdminApiFalsa.idDe(CORREO));
     assertThat(keycloak.rolesDe(id.toString())).containsExactly("clinica_admin");
+    assertThat(keycloak.tokens())
+        .containsExactly(new AdminApiFalsa.TokenPedido("client_credentials", "vetcat"));
   }
 
   @Test
@@ -95,12 +126,13 @@ class RegistroAdministradorKeycloakTest {
   }
 
   @Test
-  void si_keycloak_falla_lanza_no_disponible() {
+  void si_keycloak_falla_lanza_no_disponible_con_la_causa() {
     keycloak.falla();
 
     assertThatThrownBy(() -> registro.registrar(CLINICA, "Ana", CORREO))
         .isInstanceOf(AdministradorNoDisponibleException.class)
-        .hasMessageContaining("Keycloak");
+        .hasMessageContaining("Keycloak")
+        .hasCauseInstanceOf(org.springframework.web.client.RestClientResponseException.class);
   }
 
   @Test

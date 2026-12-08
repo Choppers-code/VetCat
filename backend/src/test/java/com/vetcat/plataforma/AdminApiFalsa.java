@@ -23,8 +23,9 @@ import java.util.regex.Pattern;
 /**
  * Doble contractual de la Admin API de Keycloak: solo los endpoints que usa el adaptador.
  *
- * <p>Guarda usuarios por correo, roles por usuario y las acciones que se pidieron por correo, para
- * que las pruebas comprueben el contrato sin levantar un Keycloak real. También sabe fallar (500) y
+ * <p>Guarda usuarios por id (con su correo y su emailVerified), roles por usuario y las acciones
+ * que se pidieron por correo, para que las pruebas comprueben el contrato sin levantar un Keycloak
+ * real. También registra con qué grant_type y en qué realm se pidió cada token, sabe fallar (500) y
  * simular un 409 al crear, que es la carrera entre dos altas.
  */
 final class AdminApiFalsa implements AutoCloseable {
@@ -38,11 +39,18 @@ final class AdminApiFalsa implements AutoCloseable {
   private static final String ROL = "clinica_admin";
   private static final String ROL_ID = "rol-clinica-admin";
 
+  /** Petición de token vista por el doble: grant_type y realm de la ruta. */
+  record TokenPedido(String grantType, String realm) {}
+
+  private record UsuarioFalso(String id, String email, boolean emailVerified) {}
+
   private final HttpServer servidor;
-  private final Map<String, String> usuarios = new ConcurrentHashMap<>();
+  private final Map<String, UsuarioFalso> usuarios = new ConcurrentHashMap<>();
   private final Map<String, List<String>> roles = new ConcurrentHashMap<>();
+  private final List<TokenPedido> tokens = new CopyOnWriteArrayList<>();
   private final List<String> acciones = new CopyOnWriteArrayList<>();
   private final List<String> destinatarios = new CopyOnWriteArrayList<>();
+  private final List<Boolean> verificadosAlEnviar = new CopyOnWriteArrayList<>();
   private final AtomicBoolean falla = new AtomicBoolean();
   private final AtomicBoolean conflictoAlCrear = new AtomicBoolean();
   private final AtomicBoolean cerrada = new AtomicBoolean();
@@ -71,8 +79,10 @@ final class AdminApiFalsa implements AutoCloseable {
   void reinicia() {
     usuarios.clear();
     roles.clear();
+    tokens.clear();
     acciones.clear();
     destinatarios.clear();
+    verificadosAlEnviar.clear();
     falla.set(false);
     conflictoAlCrear.set(false);
     creaciones.set(0);
@@ -88,7 +98,20 @@ final class AdminApiFalsa implements AutoCloseable {
   }
 
   void siembra(String correo) {
-    usuarios.put(correo, idDe(correo).toString());
+    String id = idDe(correo).toString();
+    usuarios.put(id, new UsuarioFalso(id, correo, false));
+  }
+
+  void siembraVerificado(String correo) {
+    String id = idDe(correo).toString();
+    usuarios.put(id, new UsuarioFalso(id, correo, true));
+  }
+
+  /** Segundo usuario con el mismo correo: el realm no lo permite, pero el adaptador no confía. */
+  void siembraDuplicado(String correo) {
+    String id =
+        UUID.nameUUIDFromBytes(("duplicado:" + correo).getBytes(StandardCharsets.UTF_8)).toString();
+    usuarios.put(id, new UsuarioFalso(id, correo, false));
   }
 
   int creaciones() {
@@ -99,6 +122,10 @@ final class AdminApiFalsa implements AutoCloseable {
     return asignaciones.get();
   }
 
+  List<TokenPedido> tokens() {
+    return tokens;
+  }
+
   List<String> acciones() {
     return acciones;
   }
@@ -107,12 +134,24 @@ final class AdminApiFalsa implements AutoCloseable {
     return destinatarios;
   }
 
+  List<Boolean> verificadosAlEnviar() {
+    return verificadosAlEnviar;
+  }
+
   List<String> rolesDe(String usuarioId) {
     return roles.getOrDefault(usuarioId, List.of());
   }
 
+  /** Id de usuario a correo, para contar y comprobar que no se duplica. */
   Map<String, String> usuarios() {
-    return usuarios;
+    Map<String, String> correos = new LinkedHashMap<>();
+    usuarios.forEach((id, usuario) -> correos.put(id, usuario.email()));
+    return correos;
+  }
+
+  boolean estaVerificado(String usuarioId) {
+    UsuarioFalso usuario = usuarios.get(usuarioId);
+    return usuario != null && usuario.emailVerified();
   }
 
   @Override
@@ -131,7 +170,7 @@ final class AdminApiFalsa implements AutoCloseable {
       String metodo = intercambio.getRequestMethod();
       String ruta = intercambio.getRequestURI().getPath();
       if (ruta.endsWith("/protocol/openid-connect/token")) {
-        token(intercambio);
+        token(intercambio, ruta);
         return;
       }
       if (!ruta.startsWith("/admin/realms/" + REALM)) {
@@ -179,9 +218,10 @@ final class AdminApiFalsa implements AutoCloseable {
     }
   }
 
-  private void token(HttpExchange intercambio) throws IOException {
+  private void token(HttpExchange intercambio, String ruta) throws IOException {
     Map<String, String> parametros = formulario(lee(intercambio));
     String tipo = parametros.getOrDefault("grant_type", "");
+    String realm = ruta.split("/")[2];
     boolean valido =
         ("password".equals(tipo)
                 && USUARIO.equals(parametros.get("username"))
@@ -192,6 +232,7 @@ final class AdminApiFalsa implements AutoCloseable {
       responde(intercambio, 401, "{\"error\":\"invalid_grant\"}");
       return;
     }
+    tokens.add(new TokenPedido(tipo, realm));
     responde(intercambio, 200, "{\"access_token\":\"" + TOKEN + "\",\"expires_in\":300}");
   }
 
@@ -199,8 +240,8 @@ final class AdminApiFalsa implements AutoCloseable {
     Map<String, String> consulta = consulta(intercambio.getRequestURI().getRawQuery());
     String correo = consulta.get("email");
     StringBuilder cuerpo = new StringBuilder("[");
-    for (Map.Entry<String, String> usuario : usuarios.entrySet()) {
-      if (correo != null && !correo.equals(usuario.getKey())) {
+    for (UsuarioFalso usuario : usuarios.values()) {
+      if (correo != null && !correo.equals(usuario.email())) {
         continue;
       }
       if (cuerpo.length() > 1) {
@@ -208,25 +249,31 @@ final class AdminApiFalsa implements AutoCloseable {
       }
       cuerpo
           .append("{\"id\":\"")
-          .append(usuario.getValue())
+          .append(usuario.id())
           .append("\",\"email\":\"")
-          .append(usuario.getKey())
+          .append(usuario.email())
           .append("\",\"username\":\"")
-          .append(usuario.getKey())
-          .append("\",\"enabled\":true}");
+          .append(usuario.email())
+          .append("\",\"enabled\":true,\"emailVerified\":")
+          .append(usuario.emailVerified())
+          .append('}');
     }
     responde(intercambio, 200, cuerpo.append(']').toString());
   }
 
   private void creaUsuario(HttpExchange intercambio) throws IOException {
-    String correo = JsonPath.read(lee(intercambio), "$.email");
-    if (conflictoAlCrear.getAndSet(false) || usuarios.containsKey(correo)) {
-      siembra(correo);
+    String cuerpo = lee(intercambio);
+    String correo = JsonPath.read(cuerpo, "$.email");
+    boolean verificado = JsonPath.read(cuerpo, "$.emailVerified");
+    if (conflictoAlCrear.getAndSet(false) || existeCorreo(correo)) {
+      if (!existeCorreo(correo)) {
+        siembra(correo);
+      }
       responde(intercambio, 409, "{\"errorMessage\":\"User exists with same email\"}");
       return;
     }
     String id = idDe(correo).toString();
-    usuarios.put(correo, id);
+    usuarios.put(id, new UsuarioFalso(id, correo, verificado));
     creaciones.incrementAndGet();
     intercambio.getResponseHeaders().add("Location", "/admin/realms/" + REALM + "/users/" + id);
     responde(intercambio, 201, "");
@@ -257,14 +304,15 @@ final class AdminApiFalsa implements AutoCloseable {
   }
 
   private void enviaCorreo(HttpExchange intercambio, String usuarioId) throws IOException {
+    UsuarioFalso usuario = usuarios.get(usuarioId);
     acciones.addAll(JsonPath.read(lee(intercambio), "$[*]"));
-    destinatarios.add(
-        usuarios.entrySet().stream()
-            .filter(usuario -> usuario.getValue().equals(usuarioId))
-            .map(Map.Entry::getKey)
-            .findFirst()
-            .orElse(""));
+    destinatarios.add(usuario == null ? "" : usuario.email());
+    verificadosAlEnviar.add(usuario != null && usuario.emailVerified());
     responde(intercambio, 204, "");
+  }
+
+  private boolean existeCorreo(String correo) {
+    return usuarios.values().stream().anyMatch(usuario -> usuario.email().equals(correo));
   }
 
   private static String lee(HttpExchange intercambio) throws IOException {
