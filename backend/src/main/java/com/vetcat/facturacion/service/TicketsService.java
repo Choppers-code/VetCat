@@ -126,28 +126,40 @@ public class TicketsService {
   }
 
   /**
-   * Enlaces opcionales: un ticket de mostrador no tiene ninguno. Si liga una consulta cerrada, el
-   * propietario sale de su mascota; si también lo mandan, tienen que coincidir (FAC-002).
+   * Enlaces opcionales: un ticket de mostrador no tiene ninguno. Si liga una consulta cerrada, la
+   * mascota y el propietario salen de ella; si además los mandan, tienen que coincidir. Sin
+   * consulta, la mascota es opcional y de ella sale el propietario (FAC-002 y VAC-006).
    */
   private void enlazar(Ticket ticket, TicketRequest datos) {
     Long propietarioId = datos.propietarioId();
     Long consultaId = datos.consultaId();
+    Long mascotaId = datos.mascotaId();
     if (consultaId != null) {
-      long mascotaId =
+      long mascotaDeConsulta =
           expediente
               .mascotaDeConsultaCerrada(consultaId)
               .orElseThrow(
                   () -> new TicketInvalidoException("La consulta no existe o no está cerrada"));
+      if (mascotaId != null && mascotaId.longValue() != mascotaDeConsulta) {
+        throw new TicketInvalidoException("La mascota no pertenece a la consulta");
+      }
+      mascotaId = mascotaDeConsulta;
       long duenio = mascotas.propietarioDe(mascotaId);
       if (propietarioId != null && propietarioId.longValue() != duenio) {
         throw new TicketInvalidoException("La consulta no pertenece al propietario");
+      }
+      propietarioId = duenio;
+    } else if (mascotaId != null) {
+      long duenio = mascotas.propietarioDe(mascotaId);
+      if (propietarioId != null && propietarioId.longValue() != duenio) {
+        throw new TicketInvalidoException("La mascota no pertenece al propietario");
       }
       propietarioId = duenio;
     }
     if (propietarioId != null) {
       propietarios.retenerActivo(propietarioId);
     }
-    ticket.enlazar(propietarioId, consultaId);
+    ticket.enlazar(propietarioId, consultaId, mascotaId);
   }
 
   private record Lineas(List<LineaTicket> filas, BigDecimal total) {}
@@ -264,7 +276,8 @@ public class TicketsService {
                         ticket.getTotal(),
                         ticket.getCreadoEn().atZone(zona).toOffsetDateTime(),
                         ticket.getPropietarioId(),
-                        ticket.getConsultaId()))
+                        ticket.getConsultaId(),
+                        ticket.getMascotaId()))
             .toList();
     return new TicketListadoResponse(
         filas, tickets.total(inicio, fin, folioBuscado, estadoBuscado, propietarioBuscado));
@@ -345,6 +358,7 @@ public class TicketsService {
         recibido,
         cambio,
         ticket.getPropietarioId(),
-        ticket.getConsultaId());
+        ticket.getConsultaId(),
+        ticket.getMascotaId());
   }
 }

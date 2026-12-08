@@ -416,6 +416,14 @@ class TicketsHttpTest {
                 + " RETURNING id",
             Long.class,
             propietario);
+    long otraMascota =
+        jdbc.queryForObject(
+            "INSERT INTO "
+                + e
+                + ".mascota (propietario_id, nombre, especie) VALUES (?, 'Otra', 'GATO')"
+                + " RETURNING id",
+            Long.class,
+            propietario);
     long consulta =
         jdbc.queryForObject(
             "INSERT INTO "
@@ -434,13 +442,47 @@ class TicketsHttpTest {
                     "{\"lineas\":[{\"conceptoId\":1,\"cantidad\":1}],"
                         + "\"propietarioId\":"
                         + propietario
+                        + ",\"mascotaId\":"
+                        + mascota
                         + ",\"consultaId\":"
                         + consulta
                         + "}")
                 .header("Authorization", como("recepcionista")))
         .andExpect(status().isCreated())
         .andExpect(jsonPath("$.data.propietarioId").value(propietario))
+        .andExpect(jsonPath("$.data.mascotaId").value(mascota))
         .andExpect(jsonPath("$.data.consultaId").value(consulta));
+
+    // Con consulta la mascota se deriva de ella: una distinta responde 422 y no crea ticket.
+    mockMvc
+        .perform(
+            post("/api/v1/tickets")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    "{\"lineas\":[{\"conceptoId\":1,\"cantidad\":1}],\"consultaId\":"
+                        + consulta
+                        + ",\"mascotaId\":"
+                        + otraMascota
+                        + "}")
+                .header("Authorization", como("recepcionista")))
+        .andExpect(status().is(422))
+        .andExpect(jsonPath("$.success").value(false));
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM " + e + ".ticket", Integer.class))
+        .isEqualTo(1);
+
+    // La mascota del ticket tiene que ser del propietario indicado (VAC-006).
+    mockMvc
+        .perform(
+            post("/api/v1/tickets")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    "{\"lineas\":[{\"conceptoId\":1,\"cantidad\":1}],"
+                        + "\"propietarioId\":999999,\"mascotaId\":"
+                        + mascota
+                        + "}")
+                .header("Authorization", como("recepcionista")))
+        .andExpect(status().is(422))
+        .andExpect(jsonPath("$.success").value(false));
 
     long inactiva =
         jdbc.queryForObject(

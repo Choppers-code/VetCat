@@ -25,7 +25,7 @@ Primero aislamiento, autorización y cálculo (prioridad 5 del proyecto); despu�
 - [X] T011 [US3] Prueba de roles/tenant y auditoría de cada lectura.
 - [X] T012 [US3] Cartilla inversa/agrupada; alertas de dosis vigente y 30 días configurables.
 - [ ] T013 Probar notificaciones sin datos clínicos.
-- [ ] T014 [P] [US2] Confirmar con FAC el cargo VAC-006 cuando no hay consulta.
-- [ ] T015 Integrar cargo FAC/INV y carnet POR con propiedad por petición; no cobra VAC.
+- [X] T014 [P] [US2] Confirmar con FAC el cargo VAC-006 cuando no hay consulta.
+- [X] T015 Integrar cargo FAC/INV y carnet POR con propiedad por petición; no cobra VAC.
 - [X] T016 Verificar matriz, aceptación y compatibilidad de contratos publicados.
 **Orden**: T001-T004 antes de historias; T005-T006 antes de aplicaciones; T007-T010 antes de cartilla. T014-T015 dependen de FAC/INV/POR, no del núcleo. UI y recordatorios quedan fuera.

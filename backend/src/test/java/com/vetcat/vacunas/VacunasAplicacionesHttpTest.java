@@ -1,6 +1,7 @@
 package com.vetcat.vacunas;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -123,12 +124,30 @@ class VacunasAplicacionesHttpTest {
   @BeforeEach
   void preparaDosClinicas() throws SQLException {
     for (ClinicaPrueba clinica : List.of(clinicaA, clinicaB)) {
-      ejecuta(
-          ("TRUNCATE %1$s.vacuna_aplicada_version, %1$s.vacuna_aplicada, %1$s.vacuna_catalogo,"
-                  + " %1$s.mascota, %1$s.propietario RESTART IDENTITY CASCADE")
-              .formatted(clinica.esquema()));
+      String esquema = clinica.esquema();
+      // Los movimientos de inventario son inmutables incluso para TRUNCATE; el trigger se
+      // vuelve a encender aunque el TRUNCATE falle.
+      ejecuta("ALTER TABLE %s.movimiento_inventario DISABLE TRIGGER USER".formatted(esquema));
+      try {
+        ejecuta(
+            ("TRUNCATE %1$s.movimiento_inventario, %1$s.entrada_inventario,"
+                    + " %1$s.inventario_producto, %1$s.pago, %1$s.linea_ticket, %1$s.ticket,"
+                    + " %1$s.concepto, %1$s.vacuna_aplicada_version, %1$s.vacuna_aplicada,"
+                    + " %1$s.vacuna_catalogo, %1$s.mascota, %1$s.propietario"
+                    + " RESTART IDENTITY CASCADE")
+                .formatted(esquema));
+      } finally {
+        ejecuta("ALTER TABLE %s.movimiento_inventario ENABLE TRIGGER USER".formatted(esquema));
+      }
       ejecuta("DELETE FROM catalogo.usuario_clinica WHERE clinica_id = " + clinica.id());
     }
+    // Cada prueba decide qué funciones de plan enciende.
+    ejecuta(
+        "UPDATE catalogo.clinica SET plan_id = NULL WHERE id IN ("
+            + clinicaA.id()
+            + ", "
+            + clinicaB.id()
+            + ")");
     membresia(VET_A, clinicaA);
     membresia(VET_A2, clinicaA);
     membresia(VET_B, clinicaB);
@@ -142,8 +161,13 @@ class VacunasAplicacionesHttpTest {
             .formatted(clinicaA.esquema()));
     ejecuta("UPDATE %s.mascota SET activo = false WHERE id = 3".formatted(clinicaA.esquema()));
     ejecuta(
-        ("INSERT INTO %s.vacuna_catalogo (nombre, especie, intervalo_dias) VALUES"
-                + " ('Rabia', 'PERRO', 365), ('Felina', 'GATO', 180), ('Apagada', 'PERRO', 30)")
+        ("INSERT INTO %s.concepto (nombre, tipo, precio) VALUES"
+                + " ('Vacuna', 'PRODUCTO', 150), ('Consulta', 'SERVICIO', 250)")
+            .formatted(clinicaA.esquema()));
+    ejecuta(
+        ("INSERT INTO %s.vacuna_catalogo (nombre, especie, intervalo_dias, concepto_id) VALUES"
+                + " ('Rabia', 'PERRO', 365, 1), ('Felina', 'GATO', 180, null),"
+                + " ('Apagada', 'PERRO', 30, null)")
             .formatted(clinicaA.esquema()));
     ejecuta(
         "UPDATE %s.vacuna_catalogo SET activo = false WHERE id = 3".formatted(clinicaA.esquema()));
@@ -152,11 +176,15 @@ class VacunasAplicacionesHttpTest {
         "INSERT INTO %s.propietario (nombre, telefono) VALUES ('Beto', '5522222222')"
             .formatted(clinicaB.esquema()));
     ejecuta(
-        "INSERT INTO %s.mascota (propietario_id, nombre, especie) VALUES (1, 'Nube', 'GATO')"
+        ("INSERT INTO %s.mascota (propietario_id, nombre, especie) VALUES"
+                + " (1, 'Nube', 'GATO'), (1, 'Rex', 'PERRO')")
             .formatted(clinicaB.esquema()));
     ejecuta(
-        ("INSERT INTO %s.vacuna_catalogo (nombre, especie, intervalo_dias) VALUES"
-                + " ('Rabia B', 'PERRO', 365), ('Felina B', 'GATO', 180)")
+        ("INSERT INTO %s.concepto (nombre, tipo, precio) VALUES" + " ('Vacuna B', 'PRODUCTO', 200)")
+            .formatted(clinicaB.esquema()));
+    ejecuta(
+        ("INSERT INTO %s.vacuna_catalogo (nombre, especie, intervalo_dias, concepto_id) VALUES"
+                + " ('Rabia B', 'PERRO', 365, 1), ('Felina B', 'GATO', 180, null)")
             .formatted(clinicaB.esquema()));
   }
 
@@ -347,6 +375,183 @@ class VacunasAplicacionesHttpTest {
     assertThat(cuenta(clinicaB, "vacuna_aplicada", "true")).isEqualTo("1");
     assertThat(valor("SELECT fecha_aplicacion FROM " + clinicaB.esquema() + ".vacuna_aplicada"))
         .isEqualTo("2026-03-01");
+  }
+
+  // --- VAC-006: cargo pendiente para recepción y stock al emitir ---
+
+  @Test
+  void la_aplicacion_con_concepto_y_plan_ventas_deja_un_borrador_sin_cobro_ni_stock()
+      throws Exception {
+    asignaPlan(clinicaA, "ventas", "inventario");
+    productoControlado(clinicaA, 1, 10);
+
+    aplica(VET_A, clinicaA, 1, 1, "2026-01-10", null).andExpect(status().isCreated());
+
+    assertThat(cuenta(clinicaA, "ticket", "true")).isEqualTo("1");
+    assertThat(
+            valor(
+                ("SELECT estado || ',' || COALESCE(folio::text, '') || ',' || propietario_id"
+                        + " || ',' || mascota_id || ',' || total FROM %s.ticket")
+                    .formatted(clinicaA.esquema())))
+        .isEqualTo("BORRADOR,,1,1,150.00");
+    assertThat(
+            valor(
+                "SELECT concepto_id || ',' || cantidad || ',' || nombre FROM %s.linea_ticket"
+                    .formatted(clinicaA.esquema())))
+        .isEqualTo("1,1,Vacuna");
+    assertThat(cuenta(clinicaA, "pago", "true")).isEqualTo("0");
+    assertThat(cuenta(clinicaA, "movimiento_inventario", "true")).isEqualTo("0");
+    assertThat(existencia(clinicaA, 1)).isEqualTo(10);
+
+    long ticket = ticketId(clinicaA);
+    emite(UUID.randomUUID(), clinicaA, ticket).andExpect(status().isOk());
+
+    assertThat(existencia(clinicaA, 1)).isEqualTo(9);
+    assertThat(
+            valor(
+                ("SELECT tipo || ':' || cantidad || ':' || saldo || ':' || referencia"
+                        + " FROM %s.movimiento_inventario")
+                    .formatted(clinicaA.esquema())))
+        .isEqualTo("VENTA:-1:9:ticket:" + ticket);
+  }
+
+  @Test
+  void sin_inventario_el_borrador_se_emite_sin_tocar_stock() throws Exception {
+    asignaPlan(clinicaA, "ventas");
+    productoControlado(clinicaA, 1, 10);
+    aplica(VET_A, clinicaA, 1, 1, "2026-01-10", null).andExpect(status().isCreated());
+
+    emite(UUID.randomUUID(), clinicaA, ticketId(clinicaA)).andExpect(status().isOk());
+
+    assertThat(existencia(clinicaA, 1)).isEqualTo(10);
+    assertThat(cuenta(clinicaA, "movimiento_inventario", "true")).isEqualTo("0");
+  }
+
+  @Test
+  void sin_ventas_o_sin_concepto_no_deja_borrador() throws Exception {
+    aplica(VET_A, clinicaA, 1, 1, "2026-01-10", null).andExpect(status().isCreated());
+    assertThat(cuenta(clinicaA, "ticket", "true")).isEqualTo("0");
+
+    asignaPlan(clinicaA, "ventas");
+    aplica(VET_A, clinicaA, 2, 2, "2026-01-10", null).andExpect(status().isCreated());
+    assertThat(cuenta(clinicaA, "ticket", "true")).isEqualTo("0");
+  }
+
+  @Test
+  void una_correccion_no_duplica_el_cargo() throws Exception {
+    asignaPlan(clinicaA, "ventas");
+    long aplicacion = idDe(aplica(VET_A, clinicaA, 1, 1, "2026-01-10", null));
+    long ticket = ticketId(clinicaA);
+
+    corrige(VET_A, aplicacion, 1, "2026-01-11", null).andExpect(status().isOk());
+
+    assertThat(cuenta(clinicaA, "ticket", "true")).isEqualTo("1");
+    assertThat(ticketId(clinicaA)).isEqualTo(ticket);
+    assertThat(cuenta(clinicaA, "linea_ticket", "true")).isEqualTo("1");
+  }
+
+  @Test
+  void el_veterinario_deja_el_borrador_pero_no_lo_cobra() throws Exception {
+    asignaPlan(clinicaA, "ventas");
+    aplica(VET_A, clinicaA, 1, 1, "2026-01-10", null).andExpect(status().isCreated());
+    long ticket = ticketId(clinicaA);
+
+    como(
+            VET_A,
+            "veterinario",
+            clinicaA,
+            post("/api/v1/tickets/" + ticket + "/emitir"),
+            "{\"recibido\":1000}")
+        .andExpect(status().isForbidden());
+    mockMvc
+        .perform(post("/api/v1/tickets/" + ticket + "/emitir"))
+        .andExpect(status().isUnauthorized());
+
+    emite(UUID.randomUUID(), clinicaA, ticket).andExpect(status().isOk());
+    assertThat(valor("SELECT estado FROM " + clinicaA.esquema() + ".ticket")).isEqualTo("PAGADO");
+  }
+
+  @Test
+  void el_listado_de_borradores_no_mezcla_clinicas() throws Exception {
+    asignaPlan(clinicaA, "ventas");
+    asignaPlan(clinicaB, "ventas");
+    aplica(VET_A, clinicaA, 1, 1, "2026-01-10", null).andExpect(status().isCreated());
+    aplica(VET_B, clinicaB, 2, 1, "2026-01-10", null).andExpect(status().isCreated());
+
+    como(UUID.randomUUID(), "recepcionista", clinicaA, get("/api/v1/tickets"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.tickets.length()").value(1))
+        .andExpect(jsonPath("$.data.tickets[0].total").value(150.0))
+        .andExpect(jsonPath("$.data.tickets[0].mascotaId").value(1));
+    como(UUID.randomUUID(), "recepcionista", clinicaB, get("/api/v1/tickets"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.tickets.length()").value(1))
+        .andExpect(jsonPath("$.data.tickets[0].total").value(200.0))
+        .andExpect(jsonPath("$.data.tickets[0].mascotaId").value(2));
+  }
+
+  @Test
+  void si_el_cargo_no_se_puede_crear_la_aplicacion_se_revierte() throws Exception {
+    asignaPlan(clinicaA, "ventas");
+    ejecuta("UPDATE %s.concepto SET activo = false WHERE id = 1".formatted(clinicaA.esquema()));
+
+    aplica(VET_A, clinicaA, 1, 1, "2026-01-10", null)
+        .andExpect(status().isUnprocessableEntity())
+        .andExpect(jsonPath("$.success").value(false));
+
+    assertThat(cuenta(clinicaA, "vacuna_aplicada", "true")).isEqualTo("0");
+    assertThat(cuenta(clinicaA, "vacuna_aplicada_version", "true")).isEqualTo("0");
+    assertThat(cuenta(clinicaA, "ticket", "true")).isEqualTo("0");
+  }
+
+  private ResultActions emite(UUID persona, ClinicaPrueba clinica, long ticket) throws Exception {
+    return como(
+        persona,
+        "recepcionista",
+        clinica,
+        post("/api/v1/tickets/" + ticket + "/emitir"),
+        "{\"recibido\":1000}");
+  }
+
+  private static long ticketId(ClinicaPrueba clinica) throws SQLException {
+    return Long.parseLong(valor("SELECT id FROM " + clinica.esquema() + ".ticket"));
+  }
+
+  private static void asignaPlan(ClinicaPrueba clinica, String... funciones) throws SQLException {
+    long plan =
+        Long.parseLong(
+            valor(
+                "INSERT INTO catalogo.plan (nombre) VALUES ('Vacunas "
+                    + UUID.randomUUID()
+                    + "') RETURNING id"));
+    for (String funcion : funciones) {
+      ejecuta(
+          "INSERT INTO catalogo.plan_funcion (plan_id, funcion) VALUES ("
+              + plan
+              + ", '"
+              + funcion
+              + "')");
+    }
+    ejecuta("UPDATE catalogo.clinica SET plan_id = " + plan + " WHERE id = " + clinica.id());
+  }
+
+  private static void productoControlado(ClinicaPrueba clinica, long conceptoId, int existencia)
+      throws SQLException {
+    ejecuta(
+        "INSERT INTO %s.inventario_producto (concepto_id, unidad) VALUES (%d, 'pieza')"
+            .formatted(clinica.esquema(), conceptoId));
+    ejecuta(
+        ("INSERT INTO %s.entrada_inventario"
+                + " (concepto_id, cantidad_recibida, restante, registrada_por)"
+                + " VALUES (%d, %d, %d, gen_random_uuid())")
+            .formatted(clinica.esquema(), conceptoId, existencia, existencia));
+  }
+
+  private static int existencia(ClinicaPrueba clinica, long conceptoId) throws SQLException {
+    return Integer.parseInt(
+        valor(
+            "SELECT COALESCE(SUM(restante), 0) FROM %s.entrada_inventario WHERE concepto_id = %d"
+                .formatted(clinica.esquema(), conceptoId)));
   }
 
   private ResultActions como(

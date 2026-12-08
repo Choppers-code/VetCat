@@ -11,7 +11,8 @@ public record TicketRequest(
     @NotEmpty(message = "El ticket necesita al menos una línea")
         List<@Valid LineaTicketRequest> lineas,
     Long propietarioId,
-    Long consultaId) {
+    Long consultaId,
+    Long mascotaId) {
 
   public record LineaTicketRequest(
       @NotNull(message = "El concepto es obligatorio") Long conceptoId,

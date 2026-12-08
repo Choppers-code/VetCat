@@ -48,6 +48,9 @@ public class Ticket {
   @Column(name = "consulta_id")
   private Long consultaId;
 
+  @Column(name = "mascota_id")
+  private Long mascotaId;
+
   protected Ticket() {}
 
   public Ticket(BigDecimal total) {
@@ -61,9 +64,10 @@ public class Ticket {
   }
 
   /** Enlaces opcionales del ticket (FAC-002); solo se tocan en borrador. */
-  public void enlazar(Long propietarioId, Long consultaId) {
+  public void enlazar(Long propietarioId, Long consultaId, Long mascotaId) {
     this.propietarioId = propietarioId;
     this.consultaId = consultaId;
+    this.mascotaId = mascotaId;
   }
 
   /** Emite el ticket con su folio (FAC-003). */
@@ -133,5 +137,9 @@ public class Ticket {
 
   public Long getConsultaId() {
     return consultaId;
+  }
+
+  public Long getMascotaId() {
+    return mascotaId;
   }
 }
