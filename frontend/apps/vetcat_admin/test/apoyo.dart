@@ -288,6 +288,10 @@ class RepositorioDePersonalFalso implements RepositorioDePersonal {
   Object? errorAlListar;
   Object? error;
   int listados = 0;
+
+  /// Si se asigna, el alta espera a que se complete (POST en vuelo).
+  Future<void>? esperaAlAgregar;
+  final List<PersonalRequest> altas = [];
   final List<(String, RolesRequest)> cambios = [];
   final List<String> desactivados = [];
   final List<String> reactivados = [];
@@ -297,6 +301,20 @@ class RepositorioDePersonalFalso implements RepositorioDePersonal {
     listados++;
     if (errorAlListar != null) throw errorAlListar!;
     return lista;
+  }
+
+  @override
+  Future<MiembroDelPersonal> agregar(PersonalRequest datos) async {
+    if (esperaAlAgregar != null) await esperaAlAgregar;
+    if (error != null) throw error!;
+    altas.add(datos);
+    final nuevo = miembro(
+      'alta-${altas.length}',
+      nombre: datos.nombre.trim(),
+      roles: datos.roles,
+    );
+    lista = [...lista, nuevo];
+    return nuevo;
   }
 
   @override

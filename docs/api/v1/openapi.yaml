@@ -2986,6 +2986,41 @@ paths:
         '503':
           $ref: '#/components/responses/CorreoNoDisponible'
 
+  /tickets/pendientes:
+    get:
+      summary: Listar cargos en borrador pendientes de cobro.
+      description: >-
+        Roles: clinica_admin y recepcionista, con la función ventas (FAC-002 y
+        VAC-006). Solo tickets BORRADOR con al menos una línea; no cobra, no
+        emite y no descuenta stock. Filtrable por propietario y/o mascota. Un
+        borrador sin líneas se excluye porque no se puede cobrar; un importe
+        cero se lista tal cual, sin inventar concepto ni precio. origen VACUNA
+        marca el cargo que dejó una aplicación de vacuna; RECEPCION, el abierto
+        a mano. La clínica activa sale del token.
+      operationId: listarCargosPendientes
+      parameters:
+        - name: propietarioId
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+        - name: mascotaId
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          $ref: '#/components/responses/CargosPendientes'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+        '422':
+          $ref: '#/components/responses/EntradaInvalida'
+
 components:
   securitySchemes:
     bearerAuth:
@@ -4596,6 +4631,47 @@ components:
         fin: {type: string, format: date-time}
         estado: {type: string}
 
+    CargoPendienteResponse:
+      type: object
+      description: >-
+        Borrador con al menos una línea, sin folio ni pago. No lleva datos
+        clínicos.
+      properties:
+        id:
+          type: integer
+          format: int64
+        estado:
+          type: string
+          enum: [BORRADOR]
+        origen:
+          type: string
+          enum: [RECEPCION, VACUNA]
+          description: VACUNA si lo dejó una aplicación de vacuna (VAC-006).
+        conceptos:
+          type: array
+          items:
+            type: object
+            properties:
+              nombre:
+                type: string
+              cantidad:
+                type: integer
+              precioUnitario:
+                type: number
+              subtotal:
+                type: number
+        importe:
+          type: number
+        mascotaId:
+          type: [integer, "null"]
+          format: int64
+        propietarioId:
+          type: [integer, "null"]
+          format: int64
+        creadoEn:
+          type: string
+          format: date-time
+
   responses:
     TurnoFicha:
       description: Turno de caja; null si no hay ninguno abierto.
@@ -5177,3 +5253,16 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/Error'
+    CargosPendientes:
+      description: Cargos en borrador con al menos una línea, sin cobrar.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Respuesta'
+              - type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CargoPendienteResponse'
