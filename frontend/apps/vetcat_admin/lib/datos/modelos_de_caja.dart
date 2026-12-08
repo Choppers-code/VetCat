@@ -281,6 +281,34 @@ class ListadoDeTickets {
   final Dinero total;
 }
 
+/// Filtros de FAC-008. Es un record para que el provider se refresque solo
+/// cuando cambian de verdad.
+typedef FiltrosDeTickets = ({
+  String? desde,
+  String? hasta,
+  int? folio,
+  String? estado,
+  int? propietarioId,
+});
+
+const FiltrosDeTickets sinFiltros = (
+  desde: null,
+  hasta: null,
+  folio: null,
+  estado: null,
+  propietarioId: null,
+);
+
+extension ParametrosDeTickets on FiltrosDeTickets {
+  Map<String, Object?> aParametros() => {
+    if (desde != null) 'desde': desde,
+    if (hasta != null) 'hasta': hasta,
+    if (folio != null) 'folio': folio,
+    if (estado != null) 'estado': estado,
+    if (propietarioId != null) 'propietarioId': propietarioId,
+  };
+}
+
 class LineaDeTicketRequest {
   const LineaDeTicketRequest({
     required this.conceptoId,

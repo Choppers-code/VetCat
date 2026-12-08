@@ -57,8 +57,9 @@ class RepositorioDeCaja {
     convertir: (datos) => TurnoDeCaja.desdeJson(datos! as Map<String, Object?>),
   );
 
-  Future<ListadoDeTickets> tickets() => _api.obtener(
+  Future<ListadoDeTickets> tickets(FiltrosDeTickets filtros) => _api.obtener(
     '/tickets',
+    parametros: filtros.aParametros(),
     convertir: (datos) =>
         ListadoDeTickets.desdeJson(datos! as Map<String, Object?>),
   );
@@ -88,6 +89,12 @@ class RepositorioDeCaja {
   Future<Ticket> cobrarTicket(int id, Dinero recibido) => _api.enviar(
     '/tickets/$id/emitir',
     cuerpo: {'recibido': recibido.numero},
+    convertir: (datos) => Ticket.desdeJson(datos! as Map<String, Object?>),
+  );
+
+  Future<Ticket> cancelarTicket(int id, String motivo) => _api.enviar(
+    '/tickets/$id/cancelar',
+    cuerpo: {'motivo': motivo},
     convertir: (datos) => Ticket.desdeJson(datos! as Map<String, Object?>),
   );
 

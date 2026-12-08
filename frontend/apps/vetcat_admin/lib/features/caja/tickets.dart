@@ -5,53 +5,138 @@ import 'package:vetcat_ui/vetcat_ui.dart';
 import '../../datos/errores.dart';
 import '../../datos/modelos_de_caja.dart';
 import '../../datos/proveedores.dart';
+import '../../sesion/controlador_de_sesion.dart';
 import '../comunes.dart';
+import 'descarga.dart';
 
-/// Tickets de venta interna (FAC-002 a FAC-005 y FAC-008): listado con total,
-/// alta de borrador y detalle para cobrar, descartar o imprimir.
-class PestanaDeTickets extends ConsumerWidget {
+/// Tickets de venta interna (FAC-002 a FAC-008): filtros, listado con total
+/// del periodo, alta de borrador y detalle para cobrar, cancelar o imprimir.
+class PestanaDeTickets extends ConsumerStatefulWidget {
   const PestanaDeTickets({super.key});
 
-  Future<void> _abrirDetalle(
-    BuildContext context,
-    WidgetRef ref,
-    int id,
-  ) async {
-    await showDialog<void>(
-      context: context,
-      builder: (_) => DialogoTicketDetalle(ticketId: id),
-    );
-    ref.invalidate(ticketsDeCajaProvider);
+  @override
+  ConsumerState<PestanaDeTickets> createState() => _PestanaDeTicketsState();
+}
+
+class _PestanaDeTicketsState extends ConsumerState<PestanaDeTickets> {
+  final _desde = TextEditingController();
+  final _hasta = TextEditingController();
+  final _folio = TextEditingController();
+  final _propietario = TextEditingController();
+  String? _estado;
+  FiltrosDeTickets _filtros = sinFiltros;
+  String? _errorDeFiltros;
+
+  @override
+  void dispose() {
+    _desde.dispose();
+    _hasta.dispose();
+    _folio.dispose();
+    _propietario.dispose();
+    super.dispose();
   }
 
-  Future<void> _nuevoTicket(BuildContext context, WidgetRef ref) async {
+  static int? _entero(TextEditingController campo) =>
+      int.tryParse(campo.text.trim());
+
+  static String? _fecha(TextEditingController campo) {
+    final texto = campo.text.trim();
+    if (texto.isEmpty) return null;
+    return RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(texto) ? texto : '';
+  }
+
+  Future<void> _nuevoTicket() async {
     final guardado = await showDialog<bool>(
       context: context,
       builder: (_) => const DialogoTicket(),
     );
-    if (guardado == true) ref.invalidate(ticketsDeCajaProvider);
+    if (guardado == true && mounted) {
+      ref.invalidate(ticketsDeCajaProvider(_filtros));
+    }
+  }
+
+  Future<void> _abrirDetalle(int id) async {
+    await showDialog<void>(
+      context: context,
+      builder: (_) => DialogoTicketDetalle(ticketId: id),
+    );
+    if (mounted) ref.invalidate(ticketsDeCajaProvider(_filtros));
+  }
+
+  void _buscar() {
+    final desde = _fecha(_desde);
+    final hasta = _fecha(_hasta);
+    if (desde == '' || hasta == '') {
+      setState(() => _errorDeFiltros = 'Las fechas van como AAAA-MM-DD.');
+      return;
+    }
+    setState(() {
+      _errorDeFiltros = null;
+      _filtros = (
+        desde: desde,
+        hasta: hasta,
+        folio: _entero(_folio),
+        estado: _estado,
+        propietarioId: _entero(_propietario),
+      );
+    });
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final tickets = ref.watch(ticketsDeCajaProvider);
+  Widget build(BuildContext context) {
+    final tickets = ref.watch(ticketsDeCajaProvider(_filtros));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
+        Wrap(
+          spacing: VetcatEspaciado.s,
+          runSpacing: VetcatEspaciado.s,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            const Expanded(
-              child: Text('Comprobantes internos de venta en efectivo.'),
+            SizedBox(width: 150, child: _campo(_desde, 'Desde (AAAA-MM-DD)')),
+            SizedBox(width: 150, child: _campo(_hasta, 'Hasta (AAAA-MM-DD)')),
+            SizedBox(
+              width: 110,
+              child: _campo(_folio, 'Folio', numerico: true),
             ),
-            Flexible(
-              child: FilledButton.icon(
-                onPressed: () => _nuevoTicket(context, ref),
-                icon: const Icon(Icons.add),
-                label: const Text('Nuevo ticket'),
+            SizedBox(
+              width: 170,
+              child: DropdownButtonFormField<String?>(
+                initialValue: _estado,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'Estado'),
+                items: const [
+                  DropdownMenuItem(value: null, child: Text('Todos')),
+                  DropdownMenuItem(value: 'BORRADOR', child: Text('Borrador')),
+                  DropdownMenuItem(value: 'PAGADO', child: Text('Pagado')),
+                  DropdownMenuItem(
+                    value: 'CANCELADO',
+                    child: Text('Cancelado'),
+                  ),
+                ],
+                onChanged: (valor) => setState(() => _estado = valor),
               ),
+            ),
+            SizedBox(
+              width: 150,
+              child: _campo(_propietario, 'Propietario (id)', numerico: true),
+            ),
+            FilledButton.tonal(onPressed: _buscar, child: const Text('Buscar')),
+            FilledButton.icon(
+              onPressed: _nuevoTicket,
+              icon: const Icon(Icons.add),
+              label: const Text('Nuevo ticket'),
             ),
           ],
         ),
+        if (_errorDeFiltros != null)
+          Padding(
+            padding: const EdgeInsets.only(top: VetcatEspaciado.s),
+            child: Text(
+              _errorDeFiltros!,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          ),
         const SizedBox(height: VetcatEspaciado.m),
         Expanded(
           child: tickets.when(
@@ -64,7 +149,9 @@ class PestanaDeTickets extends ConsumerWidget {
               children: [
                 Expanded(
                   child: listado.tickets.isEmpty
-                      ? const Center(child: Text('Aún no hay tickets.'))
+                      ? const Center(
+                          child: Text('No hay tickets con esos filtros.'),
+                        )
                       : ListView.separated(
                           itemCount: listado.tickets.length,
                           separatorBuilder: (_, _) =>
@@ -73,8 +160,7 @@ class PestanaDeTickets extends ConsumerWidget {
                             final ticket = listado.tickets[indice];
                             return Card(
                               child: ListTile(
-                                onTap: () =>
-                                    _abrirDetalle(context, ref, ticket.id),
+                                onTap: () => _abrirDetalle(ticket.id),
                                 title: Row(
                                   children: [
                                     Expanded(child: Text(ticket.nombreCorto)),
@@ -119,6 +205,17 @@ class PestanaDeTickets extends ConsumerWidget {
       ],
     );
   }
+
+  Widget _campo(
+    TextEditingController controlador,
+    String etiqueta, {
+    bool numerico = false,
+  }) => TextField(
+    controller: controlador,
+    keyboardType: numerico ? TextInputType.number : TextInputType.datetime,
+    decoration: InputDecoration(labelText: etiqueta),
+    onSubmitted: (_) => _buscar(),
+  );
 }
 
 TonoDeEstado _tono(String estado) => switch (estado) {
@@ -193,7 +290,7 @@ class _DialogoTicketState extends ConsumerState<DialogoTicket> {
     (suma, linea) => suma + linea.subtotal,
   );
 
-  void _agregar() {
+  void _agregar(List<Concepto> catalogo) {
     final concepto = _concepto;
     final cantidad = int.tryParse(_cantidad.text.trim());
     if (concepto == null || cantidad == null || cantidad < 1) {
@@ -341,7 +438,7 @@ class _DialogoTicketState extends ConsumerState<DialogoTicket> {
                     const SizedBox(width: VetcatEspaciado.s),
                     Flexible(
                       child: FilledButton.tonal(
-                        onPressed: _agregar,
+                        onPressed: () => _agregar(lista),
                         child: const Text('Agregar'),
                       ),
                     ),
@@ -438,8 +535,8 @@ class _DialogoTicketState extends ConsumerState<DialogoTicket> {
       );
 }
 
-/// Detalle de un ticket: líneas, cobro en efectivo con cambio y comprobante
-/// (FAC-003 a FAC-005).
+/// Detalle de un ticket: líneas, cobro en efectivo con cambio, cancelación con
+/// motivo y comprobante (FAC-003 a FAC-008).
 class DialogoTicketDetalle extends ConsumerStatefulWidget {
   const DialogoTicketDetalle({required this.ticketId, super.key});
 
@@ -474,6 +571,7 @@ class _DialogoTicketDetalleState extends ConsumerState<DialogoTicketDetalle> {
       await accion();
       if (!mounted) return false;
       ref.invalidate(ticketDeCajaProvider(widget.ticketId));
+      ref.invalidate(ticketsDeCajaProvider);
       if (cerrar) {
         Navigator.of(context).pop();
         return true;
@@ -508,6 +606,28 @@ class _DialogoTicketDetalleState extends ConsumerState<DialogoTicketDetalle> {
     if (cobrado) _efectivo.clear();
   }
 
+  Future<void> _descargar(Ticket ticket) async {
+    await _ejecutar(() async {
+      final bytes = await ref
+          .read(repositorioDeCajaProvider)
+          .comprobante(ticket.id);
+      descargarArchivo(bytes, 'comprobante-${ticket.folio ?? ticket.id}.pdf');
+    }, aviso: 'Comprobante descargado.');
+  }
+
+  Future<void> _cancelar(Ticket ticket) async {
+    final motivo = await showDialog<String>(
+      context: context,
+      builder: (_) => const _DialogoDeMotivo(),
+    );
+    if (motivo == null || !mounted) return;
+    await _ejecutar(
+      () =>
+          ref.read(repositorioDeCajaProvider).cancelarTicket(ticket.id, motivo),
+      aviso: 'Ticket cancelado; el folio se conserva.',
+    );
+  }
+
   Future<void> _descartar(Ticket ticket) async {
     final confirmado = await showDialog<bool>(
       context: context,
@@ -535,6 +655,8 @@ class _DialogoTicketDetalleState extends ConsumerState<DialogoTicketDetalle> {
 
   @override
   Widget build(BuildContext context) {
+    final sesion = ref.watch(sesionProvider);
+    final esAdmin = sesion is ConSesion && sesion.esAdminDeClinica;
     final ticket = ref.watch(ticketDeCajaProvider(widget.ticketId));
     return AlertDialog(
       title: const Text('Ticket'),
@@ -679,6 +801,27 @@ class _DialogoTicketDetalleState extends ConsumerState<DialogoTicketDetalle> {
                     ],
                   ),
                 ],
+                if (ficha.estado != 'BORRADOR') ...[
+                  const SizedBox(height: VetcatEspaciado.m),
+                  Wrap(
+                    spacing: VetcatEspaciado.s,
+                    children: [
+                      OutlinedButton.icon(
+                        onPressed: _trabajando ? null : () => _descargar(ficha),
+                        icon: const Icon(Icons.picture_as_pdf_outlined),
+                        label: const Text('Comprobante PDF'),
+                      ),
+                      if (esAdmin && ficha.estado == 'PAGADO')
+                        TextButton.icon(
+                          onPressed: _trabajando
+                              ? null
+                              : () => _cancelar(ficha),
+                          icon: const Icon(Icons.cancel_outlined),
+                          label: const Text('Cancelar ticket'),
+                        ),
+                    ],
+                  ),
+                ],
                 if (_error != null)
                   Padding(
                     padding: const EdgeInsets.only(top: VetcatEspaciado.s),
@@ -702,4 +845,64 @@ class _DialogoTicketDetalleState extends ConsumerState<DialogoTicketDetalle> {
       ],
     );
   }
+}
+
+/// Motivo obligatorio de la cancelación (FAC-006): sin él no se envía.
+class _DialogoDeMotivo extends StatefulWidget {
+  const _DialogoDeMotivo();
+
+  @override
+  State<_DialogoDeMotivo> createState() => _DialogoDeMotivoState();
+}
+
+class _DialogoDeMotivoState extends State<_DialogoDeMotivo> {
+  final _motivo = TextEditingController();
+  String? _error;
+
+  @override
+  void dispose() {
+    _motivo.dispose();
+    super.dispose();
+  }
+
+  void _confirmar() {
+    final motivo = _motivo.text.trim();
+    if (motivo.isEmpty) {
+      setState(() => _error = 'El motivo es obligatorio.');
+      return;
+    }
+    Navigator.of(context).pop(motivo);
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Cancelar ticket'),
+    content: SizedBox(
+      width: 460,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Text(
+            'El folio se conserva y la cancelación queda en auditoría. Si el '
+            'turno ya se cerró, el sistema la rechaza.',
+          ),
+          const SizedBox(height: VetcatEspaciado.m),
+          TextField(
+            controller: _motivo,
+            maxLength: 300,
+            maxLines: 2,
+            autofocus: true,
+            decoration: InputDecoration(labelText: 'Motivo', errorText: _error),
+          ),
+        ],
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.of(context).pop(),
+        child: const Text('Volver'),
+      ),
+      FilledButton(onPressed: _confirmar, child: const Text('Cancelar ticket')),
+    ],
+  );
 }
