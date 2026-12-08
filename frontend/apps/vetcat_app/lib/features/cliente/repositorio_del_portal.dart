@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:vetcat_core/vetcat_core.dart';
 
 import '../sesion/controlador_de_clinica.dart';
+import 'modelos_de_pedir_cita.dart';
 
 /// Llamadas del portal del cliente (contrato `docs/api/v1/openapi.yaml`).
 class RepositorioDelPortal {
@@ -74,7 +75,52 @@ class RepositorioDelPortal {
     convertir: (datos) =>
         SolicitudCancelacionResponse.fromJson(datos! as Map<String, Object?>),
   );
+
+  /// Veterinarios activos de la clínica entre los que el cliente elige al
+  /// pedir una cita (AGE-017).
+  Future<List<VeterinarioDelPortal>> veterinarios() => _api.obtener(
+    '/portal/veterinarios',
+    convertir: (datos) => [
+      for (final e in datos! as List<Object?>)
+        VeterinarioDelPortal.fromJson(e! as Map<String, Object?>),
+    ],
+  );
+
+  /// Horarios libres de un veterinario en [fecha] (`aaaa-mm-dd`), ya sin los
+  /// que pasaron; cada uno con el consultorio que le tocaría.
+  Future<List<FranjaDelPortal>> disponibilidad({
+    required String fecha,
+    required int veterinarioId,
+    required int duracionMinutos,
+  }) => _api.obtener(
+    '/portal/disponibilidad',
+    parametros: {
+      'fecha': fecha,
+      'veterinarioId': veterinarioId,
+      'duracionMinutos': duracionMinutos,
+    },
+    convertir: (datos) => [
+      for (final e in datos! as List<Object?>)
+        FranjaDelPortal.fromJson(e! as Map<String, Object?>),
+    ],
+  );
+
+  /// Pide una cita (AGE-017): nace pendiente y la confirma la clínica. El
+  /// backend limita las solicitudes pendientes (AGE-018) y vuelve a comprobar
+  /// que la franja siga libre (409).
+  Future<void> solicitarCita(CitaRequest datos) => _api.enviar<Object?>(
+    '/citas/solicitudes',
+    cuerpo: datos.toJson(),
+    convertir: (_) => null,
+  );
 }
+
+/// Otra clínica no hereda la lista (IDA-003).
+final veterinariosDelPortalProvider =
+    FutureProvider.autoDispose<List<VeterinarioDelPortal>>((ref) {
+      ref.watch(clinicaIdProvider);
+      return ref.watch(repositorioDelPortalProvider).veterinarios();
+    });
 
 final repositorioDelPortalProvider = Provider<RepositorioDelPortal>(
   (ref) => RepositorioDelPortal(ref.watch(apiProvider)),

@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:vetcat_app/features/cliente/modelos_de_pedir_cita.dart';
 import 'package:vetcat_app/features/cliente/repositorio_del_portal.dart';
 import 'package:vetcat_core/vetcat_core.dart';
 
@@ -81,4 +84,48 @@ class PortalFalso implements RepositorioDelPortal {
       motivo: motivo,
     );
   }
+
+  List<VeterinarioDelPortal> veterinariosDe = const [
+    VeterinarioDelPortal(id: 5, nombre: 'Dra. Ruiz'),
+  ];
+  Object? errorDeVeterinarios;
+
+  @override
+  Future<List<VeterinarioDelPortal>> veterinarios() async {
+    if (errorDeVeterinarios != null) throw errorDeVeterinarios!;
+    return veterinariosDe;
+  }
+
+  List<FranjaDelPortal> franjasDe = [];
+  final franjasPedidas = <(String, int, int)>[];
+
+  @override
+  Future<List<FranjaDelPortal>> disponibilidad({
+    required String fecha,
+    required int veterinarioId,
+    required int duracionMinutos,
+  }) async {
+    franjasPedidas.add((fecha, veterinarioId, duracionMinutos));
+    return franjasDe;
+  }
+
+  final solicitudes = <Map<String, Object?>>[];
+  Object? errorAlSolicitar;
+
+  /// Si está, la solicitud espera a que la prueba la complete.
+  Completer<void>? esperaAlSolicitar;
+
+  @override
+  Future<void> solicitarCita(CitaRequest datos) async {
+    solicitudes.add(datos.toJson());
+    await esperaAlSolicitar?.future;
+    if (errorAlSolicitar != null) throw errorAlSolicitar!;
+  }
 }
+
+FranjaDelPortal franja(String inicio, String fin, {int consultorioId = 2}) =>
+    FranjaDelPortal.fromJson({
+      'inicio': inicio,
+      'fin': fin,
+      'consultorioId': consultorioId,
+    });
