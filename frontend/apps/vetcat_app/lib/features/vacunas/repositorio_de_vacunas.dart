@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:vetcat_core/vetcat_core.dart';
 
+import '../expediente/repositorio_de_expediente.dart';
 import '../sesion/controlador_de_clinica.dart';
 
 /// Una vacuna del catálogo de la clínica (VAC-001). El backend manda dos
@@ -236,4 +237,104 @@ final cartillaDeVacunasProvider = FutureProvider.autoDispose
     .family<List<VacunaAplicada>, int>((ref, mascotaId) {
       ref.watch(clinicaIdProvider);
       return ref.watch(repositorioDeAplicacionesProvider).cartilla(mascotaId);
+    });
+
+/// Roles que reciben las alertas de dosis (VAC-007). La recepción no las pide
+/// y el backend también le responde 403.
+const rolesQueLeenLasAlertas = {'veterinario', 'clinica_admin'};
+
+/// Estado de una dosis en la lista de alertas (VAC-007).
+enum EstadoDeAlerta { vencida, proxima }
+
+/// Una dosis vencida o próxima de una mascota activa (`VacunaAlertaResponse`,
+/// VAC-007). El backend la calcula en la zona horaria de la clínica; la app no
+/// recalcula fechas.
+class AlertaDeVacuna {
+  const AlertaDeVacuna({
+    required this.mascotaId,
+    required this.mascotaNombre,
+    required this.propietarioNombre,
+    required this.vacunaId,
+    required this.vacunaNombre,
+    required this.proximaDosis,
+    required this.diasRestantes,
+    required this.estado,
+  });
+
+  factory AlertaDeVacuna.fromJson(Map<String, Object?> json) => AlertaDeVacuna(
+    mascotaId: (json['mascotaId']! as num).toInt(),
+    mascotaNombre: json['mascotaNombre']! as String,
+    propietarioNombre: json['propietarioNombre']! as String,
+    vacunaId: (json['vacunaId']! as num).toInt(),
+    vacunaNombre: json['vacunaNombre']! as String,
+    proximaDosis: DateTime.parse(json['proximaDosis']! as String),
+    diasRestantes: (json['diasRestantes']! as num).toInt(),
+    estado: EstadoDeAlerta.values.firstWhere(
+      (e) => e.name.toUpperCase() == json['estado'],
+      orElse: () => EstadoDeAlerta.proxima,
+    ),
+  );
+
+  final int mascotaId;
+  final String mascotaNombre;
+  final String propietarioNombre;
+  final int vacunaId;
+  final String vacunaNombre;
+  final DateTime proximaDosis;
+
+  /// Días que faltan (positivo) o que pasaron desde la fecha (negativo), en la
+  /// zona de la clínica.
+  final int diasRestantes;
+  final EstadoDeAlerta estado;
+
+  bool get vencida => estado == EstadoDeAlerta.vencida;
+}
+
+/// Vencidas primero, la más atrasada arriba; después las próximas, la más
+/// cercana arriba (VAC-007). Empates: fecha y nombre de la mascota.
+List<AlertaDeVacuna> ordenarAlertas(Iterable<AlertaDeVacuna> alertas) {
+  final lista = [...alertas];
+  lista.sort((a, b) {
+    if (a.vencida != b.vencida) return a.vencida ? -1 : 1;
+    final porDias = a.diasRestantes.compareTo(b.diasRestantes);
+    if (porDias != 0) return porDias;
+    final porFecha = a.proximaDosis.compareTo(b.proximaDosis);
+    return porFecha != 0
+        ? porFecha
+        : a.mascotaNombre.compareTo(b.mascotaNombre);
+  });
+  return lista;
+}
+
+/// Alertas de vacunas de la clínica activa (VAC-007). Solo el veterinario y
+/// el administrador; la recepción no llega a la API.
+class RepositorioDeAlertas {
+  RepositorioDeAlertas(this._api);
+
+  final ApiCliente _api;
+
+  /// Lista completa: el contrato devuelve un arreglo, no una página.
+  Future<List<AlertaDeVacuna>> alertas() => _api.obtener(
+    '/vacunas/alertas',
+    convertir: (d) => [
+      for (final e in d! as List<Object?>)
+        AlertaDeVacuna.fromJson(e! as Map<String, Object?>),
+    ],
+  );
+}
+
+final repositorioDeAlertasProvider = Provider<RepositorioDeAlertas>(
+  (ref) => RepositorioDeAlertas(ref.watch(apiProvider)),
+);
+
+/// Dosis vencidas y próximas de la clínica activa. Sin rol de lectura no se
+/// llama a la API: devuelve una lista vacía. Otra clínica no hereda la lista
+/// (IDA-003).
+final alertasDeVacunasProvider =
+    FutureProvider.autoDispose<List<AlertaDeVacuna>>((ref) async {
+      ref.watch(clinicaIdProvider);
+      final roles = ref.watch(rolesProvider);
+      if (!roles.any(rolesQueLeenLasAlertas.contains)) return const [];
+      final lista = await ref.watch(repositorioDeAlertasProvider).alertas();
+      return ordenarAlertas(lista);
     });
