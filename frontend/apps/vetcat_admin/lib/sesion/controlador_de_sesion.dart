@@ -13,9 +13,12 @@ sealed class EstadoDeSesion {
   const EstadoDeSesion();
 }
 
-/// Restaurando la sesión o esperando el redirect de Keycloak.
+/// Restaurando la sesión o esperando el redirect de Keycloak. Con
+/// [identidad], Keycloak ya respondió y falta la lista de clínicas, que se
+/// pide con ese token.
 class SesionCargando extends EstadoDeSesion {
-  const SesionCargando();
+  const SesionCargando({this.identidad});
+  final SesionOidc? identidad;
 }
 
 /// Sin sesión. [fallo] es `true` solo si el intento terminó mal.
@@ -87,6 +90,7 @@ class ControladorDeSesion extends Notifier<EstadoDeSesion> {
         _publicar(const SinSesion());
         return;
       }
+      _publicar(SesionCargando(identidad: identidad));
       await _cargarClinicas(identidad);
     } on Object {
       _publicar(const SinSesion(fallo: true));
