@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -231,6 +233,60 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(cifra('3 citas hoy'), findsOneWidget);
+  });
+
+  group('la hora no se congela (#506)', () {
+    late DateTime reloj;
+
+    Future<void> abrirConReloj(WidgetTester tester) async {
+      reloj = DateTime(2026, 12, 7, 10);
+      tester.view.physicalSize = const Size(800, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            repositorioDeAgendaProvider.overrideWithValue(agenda),
+            repositorioDeCancelacionesProvider.overrideWithValue(cancelaciones),
+            relojProvider.overrideWithValue(() => reloj),
+            clinicaIdProvider.overrideWithValue(1),
+            rolesProvider.overrideWithValue(const ['veterinario']),
+            sujetoProvider.overrideWithValue('yo'),
+          ],
+          child: MaterialApp(
+            theme: VetcatTema.claro,
+            home: const Scaffold(body: TableroDeHoy()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('SIGUIENTE · en 30 min'), findsOneWidget);
+    }
+
+    testWidgets('avanza sola con el paso de los minutos', (tester) async {
+      await abrirConReloj(tester);
+
+      reloj = DateTime(2026, 12, 7, 10, 25);
+      await tester.pump(const Duration(minutes: 1));
+      await tester.pumpAndSettle();
+
+      expect(find.text('SIGUIENTE · en 5 min'), findsOneWidget);
+    });
+
+    testWidgets('deslizar para actualizar la pone al día', (tester) async {
+      await abrirConReloj(tester);
+
+      reloj = DateTime(2026, 12, 7, 10, 25);
+      // Lo mismo que deslizar hacia abajo: corre el onRefresh del tablero.
+      unawaited(
+        tester
+            .state<RefreshIndicatorState>(find.byType(RefreshIndicator))
+            .show(),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('SIGUIENTE · en 5 min'), findsOneWidget);
+    });
   });
 
   testWidgets('los accesos llevan a su pantalla', (tester) async {

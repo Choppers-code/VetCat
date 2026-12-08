@@ -96,6 +96,7 @@ class TableroDeHoy extends ConsumerWidget {
     return RefreshIndicator(
       onRefresh: () async {
         ref
+          ..invalidate(ahoraProvider)
           ..invalidate(agendaProvider(rango))
           ..invalidate(solicitudesPendientesProvider(_inicioDeHoy(ahora)));
         if (esVeterinario) ref.invalidate(cancelacionesPendientesProvider);
