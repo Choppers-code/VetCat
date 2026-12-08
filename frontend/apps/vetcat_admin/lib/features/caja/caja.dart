@@ -5,6 +5,7 @@ import 'package:vetcat_ui/vetcat_ui.dart';
 import '../../datos/errores.dart';
 import '../../datos/proveedores.dart';
 import '../../sesion/controlador_de_sesion.dart';
+import 'cargos_pendientes.dart';
 import 'conceptos.dart';
 import 'tickets.dart';
 import 'turnos.dart';
@@ -74,7 +75,7 @@ class _ContenidoDeCaja extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.all(VetcatEspaciado.l),
       child: DefaultTabController(
-        length: conTurno ? 3 : 2,
+        length: conTurno ? 4 : 3,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -97,6 +98,7 @@ class _ContenidoDeCaja extends StatelessWidget {
               isScrollable: true,
               tabs: [
                 const Tab(text: 'Tickets'),
+                const Tab(text: 'Cargos pendientes'),
                 const Tab(text: 'Conceptos'),
                 if (conTurno) const Tab(text: 'Turno de caja'),
               ],
@@ -106,6 +108,7 @@ class _ContenidoDeCaja extends StatelessWidget {
               child: TabBarView(
                 children: [
                   const PestanaDeTickets(),
+                  const PestanaDeCargosPendientes(),
                   const PestanaDeConceptos(),
                   if (conTurno) const PestanaDeTurnos(),
                 ],

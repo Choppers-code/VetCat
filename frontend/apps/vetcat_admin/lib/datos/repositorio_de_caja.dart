@@ -64,6 +64,19 @@ class RepositorioDeCaja {
         ListadoDeTickets.desdeJson(datos! as Map<String, Object?>),
   );
 
+  /// Cargos en borrador con al menos una línea, listos para cobrar en su
+  /// ticket (FAC-002 y VAC-006). La API filtra por propietario y/o mascota.
+  Future<List<CargoPendiente>> cargosPendientes(
+    FiltrosDeCargosPendientes filtros,
+  ) => _api.obtener(
+    '/tickets/pendientes',
+    parametros: filtros.aParametros(),
+    convertir: (datos) => [
+      for (final cargo in datos! as List<Object?>)
+        CargoPendiente.desdeJson(cargo! as Map<String, Object?>),
+    ],
+  );
+
   Future<Ticket> ticket(int id) => _api.obtener(
     '/tickets/$id',
     convertir: (datos) => Ticket.desdeJson(datos! as Map<String, Object?>),
