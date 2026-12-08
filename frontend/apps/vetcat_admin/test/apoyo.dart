@@ -1,17 +1,23 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vetcat_admin/app.dart';
+import 'package:vetcat_admin/datos/modelos_de_configuracion.dart';
 import 'package:vetcat_admin/datos/modelos_de_inventario.dart';
 import 'package:vetcat_admin/datos/modelos_de_personal.dart';
 import 'package:vetcat_admin/datos/modelos_de_plan.dart';
 import 'package:vetcat_admin/datos/modelos_de_plataforma.dart';
 import 'package:vetcat_admin/datos/proveedores.dart';
+import 'package:vetcat_admin/datos/repositorio_de_configuracion.dart';
 import 'package:vetcat_admin/datos/repositorio_de_inventario.dart';
 import 'package:vetcat_admin/datos/repositorio_de_personal.dart';
 import 'package:vetcat_admin/datos/repositorio_de_plan_de_clinica.dart';
 import 'package:vetcat_admin/datos/repositorio_de_plataforma.dart';
 import 'package:vetcat_admin/datos/repositorio_de_sesion.dart';
+import 'package:vetcat_admin/datos/selector_de_imagen.dart';
 import 'package:vetcat_admin/sesion/autenticador.dart';
 import 'package:vetcat_admin/sesion/controlador_de_sesion.dart';
 import 'package:vetcat_admin/sesion/credencial.dart';
@@ -455,6 +461,109 @@ ErrorDeApi errorDeApi(int estado, String mensaje) => ErrorDeApi(
   codigoHttp: estado,
 );
 
+class SelectorDeImagenFalso implements SelectorDeImagen {
+  ImagenElegida? imagen;
+  Object? error;
+  int elecciones = 0;
+
+  @override
+  Future<ImagenElegida?> elegir() async {
+    elecciones++;
+    if (error != null) throw error!;
+    return imagen;
+  }
+}
+
+/// PNG transparente de 1x1, válido para `Image.memory`.
+final pngMinimo = base64Decode(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8'
+  'z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+);
+
+/// Abre la consola en Configuración, opcionalmente en una pestaña.
+Future<void> abrirConfiguracion(
+  WidgetTester tester,
+  Entorno e, {
+  String? pestana,
+  Set<String> roles = const {'clinica_admin'},
+}) async {
+  tester.view.physicalSize = const Size(1600, 1600);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  e.auth.alProcesar = SesionFalsa(rolesDePrueba: roles);
+  e.sesiones.lista = [clinica(1, roles: roles.toList())];
+  e.sesiones.alAbrir[1] = sesionDe(1, roles: roles.toList());
+  await e.abrir(tester);
+  await tester.tap(
+    find.descendant(
+      of: find.byType(NavigationRail),
+      matching: find.text('Ajustes'),
+    ),
+  );
+  await tester.pumpAndSettle();
+  if (pestana != null) {
+    await tester.tap(find.text(pestana));
+    await tester.pumpAndSettle();
+  }
+}
+
+class RepositorioDeConfiguracionFalso implements RepositorioDeConfiguracion {
+  DatosDeClinica actuales = const DatosDeClinica(
+    nombre: 'Clínica Uno',
+    direccion: 'Av. Siempre Viva 742',
+    telefono: '555 123 4567',
+    zonaHoraria: 'America/Mexico_City',
+  );
+  Object? errorAlLeer;
+  Object? errorAlGuardar;
+  final List<DatosDeClinicaRequest> guardados = [];
+
+  LogoDeClinica? logoActual;
+  Object? errorAlLeerLogo;
+  Object? errorAlSubirLogo;
+  final List<(List<int>, String)> logosSubidos = [];
+  int logosQuitados = 0;
+
+  @override
+  Future<DatosDeClinica> datos() async {
+    if (errorAlLeer != null) throw errorAlLeer!;
+    return actuales;
+  }
+
+  @override
+  Future<DatosDeClinica> guardarDatos(DatosDeClinicaRequest datos) async {
+    guardados.add(datos);
+    if (errorAlGuardar != null) throw errorAlGuardar!;
+    return actuales = DatosDeClinica(
+      nombre: datos.nombre,
+      direccion: datos.direccion,
+      telefono: datos.telefono,
+      correo: datos.correo,
+      horarioAtencion: datos.horarioAtencion,
+      zonaHoraria: actuales.zonaHoraria,
+    );
+  }
+
+  @override
+  Future<LogoDeClinica?> logo() async {
+    if (errorAlLeerLogo != null) throw errorAlLeerLogo!;
+    return logoActual;
+  }
+
+  @override
+  Future<void> subirLogo(List<int> bytes, String tipo) async {
+    if (errorAlSubirLogo != null) throw errorAlSubirLogo!;
+    logosSubidos.add((bytes, tipo));
+    logoActual = LogoDeClinica(bytes: bytes, tipo: tipo);
+  }
+
+  @override
+  Future<void> quitarLogo() async {
+    logosQuitados++;
+    logoActual = null;
+  }
+}
+
 /// Todo lo que una prueba necesita, ya conectado y sin red.
 class Entorno {
   final auth = AutenticadorFalso();
@@ -463,6 +572,8 @@ class Entorno {
   final plan = RepositorioDePlanDeClinicaFalso();
   final personal = RepositorioDePersonalFalso();
   final inventario = RepositorioDeInventarioFalso();
+  final configuracion = RepositorioDeConfiguracionFalso();
+  final selectorDeImagen = SelectorDeImagenFalso();
 
   List<Override> get overrides => [
     autenticadorProvider.overrideWithValue(auth),
@@ -471,6 +582,8 @@ class Entorno {
     repositorioDePlanDeClinicaProvider.overrideWithValue(plan),
     repositorioDePersonalProvider.overrideWithValue(personal),
     repositorioDeInventarioProvider.overrideWithValue(inventario),
+    repositorioDeConfiguracionProvider.overrideWithValue(configuracion),
+    selectorDeImagenProvider.overrideWithValue(selectorDeImagen),
   ];
 
   Future<void> abrir(WidgetTester tester) async {
