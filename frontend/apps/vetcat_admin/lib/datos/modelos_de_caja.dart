@@ -165,3 +165,189 @@ class TurnoDeCaja {
 
   bool get abierto => cerradoEn == null;
 }
+
+class LineaDeTicket {
+  const LineaDeTicket({
+    required this.nombre,
+    required this.cantidad,
+    required this.precioUnitario,
+    required this.subtotal,
+  });
+
+  factory LineaDeTicket.desdeJson(Map<String, Object?> json) => LineaDeTicket(
+    nombre: json['nombre']! as String,
+    cantidad: (json['cantidad']! as num).toInt(),
+    precioUnitario: Dinero.desdeJson(json['precioUnitario']),
+    subtotal: Dinero.desdeJson(json['subtotal']),
+  );
+
+  final String nombre;
+  final int cantidad;
+  final Dinero precioUnitario;
+  final Dinero subtotal;
+}
+
+class Ticket {
+  const Ticket({
+    required this.id,
+    required this.folio,
+    required this.estado,
+    required this.total,
+    required this.lineas,
+    required this.recibido,
+    required this.cambio,
+    required this.propietarioId,
+    required this.consultaId,
+    required this.mascotaId,
+  });
+
+  factory Ticket.desdeJson(Map<String, Object?> json) => Ticket(
+    id: (json['id']! as num).toInt(),
+    folio: (json['folio'] as num?)?.toInt(),
+    estado: json['estado']! as String,
+    total: Dinero.desdeJson(json['total']),
+    lineas: [
+      for (final linea in (json['lineas'] as List<Object?>? ?? const []))
+        LineaDeTicket.desdeJson(linea! as Map<String, Object?>),
+    ],
+    recibido: json['recibido'] == null
+        ? null
+        : Dinero.desdeJson(json['recibido']),
+    cambio: json['cambio'] == null ? null : Dinero.desdeJson(json['cambio']),
+    propietarioId: (json['propietarioId'] as num?)?.toInt(),
+    consultaId: (json['consultaId'] as num?)?.toInt(),
+    mascotaId: (json['mascotaId'] as num?)?.toInt(),
+  );
+
+  final int id;
+  final int? folio;
+  final String estado;
+  final Dinero total;
+  final List<LineaDeTicket> lineas;
+  final Dinero? recibido;
+  final Dinero? cambio;
+  final int? propietarioId;
+  final int? consultaId;
+  final int? mascotaId;
+
+  String get nombreCorto => folio == null ? 'Borrador #$id' : 'Ticket #$folio';
+}
+
+class ResumenDeTicket {
+  const ResumenDeTicket({
+    required this.id,
+    required this.folio,
+    required this.estado,
+    required this.total,
+    required this.creadoEn,
+    required this.propietarioId,
+  });
+
+  factory ResumenDeTicket.desdeJson(Map<String, Object?> json) =>
+      ResumenDeTicket(
+        id: (json['id']! as num).toInt(),
+        folio: (json['folio'] as num?)?.toInt(),
+        estado: json['estado']! as String,
+        total: Dinero.desdeJson(json['total']),
+        creadoEn: json['creadoEn'] as String?,
+        propietarioId: (json['propietarioId'] as num?)?.toInt(),
+      );
+
+  final int id;
+  final int? folio;
+  final String estado;
+  final Dinero total;
+  final String? creadoEn;
+  final int? propietarioId;
+
+  String get nombreCorto => folio == null ? 'Borrador #$id' : 'Ticket #$folio';
+}
+
+class ListadoDeTickets {
+  const ListadoDeTickets({required this.tickets, required this.total});
+
+  factory ListadoDeTickets.desdeJson(Map<String, Object?> json) =>
+      ListadoDeTickets(
+        tickets: [
+          for (final ticket in (json['tickets'] as List<Object?>? ?? const []))
+            ResumenDeTicket.desdeJson(ticket! as Map<String, Object?>),
+        ],
+        total: Dinero.desdeJson(json['total']),
+      );
+
+  final List<ResumenDeTicket> tickets;
+
+  /// Total del periodo filtrado, sin cancelados ni borradores.
+  final Dinero total;
+}
+
+/// Filtros de FAC-008. Es un record para que el provider se refresque solo
+/// cuando cambian de verdad.
+typedef FiltrosDeTickets = ({
+  String? desde,
+  String? hasta,
+  int? folio,
+  String? estado,
+  int? propietarioId,
+});
+
+const FiltrosDeTickets sinFiltros = (
+  desde: null,
+  hasta: null,
+  folio: null,
+  estado: null,
+  propietarioId: null,
+);
+
+extension ParametrosDeTickets on FiltrosDeTickets {
+  Map<String, Object?> aParametros() => {
+    if (desde != null) 'desde': desde,
+    if (hasta != null) 'hasta': hasta,
+    if (folio != null) 'folio': folio,
+    if (estado != null) 'estado': estado,
+    if (propietarioId != null) 'propietarioId': propietarioId,
+  };
+}
+
+class LineaDeTicketRequest {
+  const LineaDeTicketRequest({
+    required this.conceptoId,
+    required this.cantidad,
+  });
+
+  final int conceptoId;
+  final int cantidad;
+
+  Map<String, Object?> aJson() => {
+    'conceptoId': conceptoId,
+    'cantidad': cantidad,
+  };
+}
+
+class TicketRequest {
+  const TicketRequest({
+    required this.lineas,
+    this.propietarioId,
+    this.consultaId,
+    this.mascotaId,
+  });
+
+  final List<LineaDeTicketRequest> lineas;
+  final int? propietarioId;
+  final int? consultaId;
+  final int? mascotaId;
+
+  Map<String, Object?> aJson() => {
+    'lineas': [for (final linea in lineas) linea.aJson()],
+    'propietarioId': propietarioId,
+    'consultaId': consultaId,
+    'mascotaId': mascotaId,
+  };
+}
+
+String nombreDeEstadoDeTicket(String estado) => switch (estado) {
+  'BORRADOR' => 'Borrador',
+  'PAGADO' => 'Pagado',
+  'CANCELADO' => 'Cancelado',
+  _ => estado,
+};
