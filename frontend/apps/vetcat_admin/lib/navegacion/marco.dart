@@ -44,6 +44,14 @@ class MarcoDeConsola extends ConsumerWidget {
           Rutas.plataformaPlanes,
         ),
       ],
+      if (sesion != null &&
+          sesion.funciones.contains('inventario') &&
+          (sesion.esAdminDeClinica || sesion.esRecepcionistaDeClinica))
+        const _Destino(
+          'Inventario',
+          Icons.inventory_2_outlined,
+          Rutas.inventario,
+        ),
       if (sesion?.esAdminDeClinica ?? false) ...[
         const _Destino(
           'Mi plan',
@@ -54,7 +62,20 @@ class MarcoDeConsola extends ConsumerWidget {
         if (ref.watch(miPlanProvider).value?.funciones.contains('reportes') ??
             false)
           const _Destino('Reportes', Icons.bar_chart_outlined, Rutas.reportes),
+        const _Destino(
+          'Ajustes',
+          Icons.settings_outlined,
+          Rutas.configuracion,
+        ),
       ],
+      // La caja la usan el administrador y recepción; el plan la enciende y
+      // la pantalla lo vuelve a verificar contra GET /clinica/plan (PLA-004).
+      if (sesion != null &&
+          sesion.clinica != null &&
+          sesion.funciones.contains('ventas') &&
+          (sesion.esAdminDeClinica ||
+              sesion.clinica!.roles.contains('recepcionista')))
+        const _Destino('Caja', Icons.point_of_sale_outlined, Rutas.caja),
     ];
     final encontrado = destinos.indexWhere(
       (destino) => destino.ruta == ubicacion,

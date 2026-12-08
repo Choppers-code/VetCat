@@ -36,6 +36,16 @@ vetcat:
   notificaciones:
     retencion-dias: ${VETCAT_NOTIFICACIONES_RETENCION_DIAS:90}
 
+  # Correo saliente: solo invitaciones al portal (#529). Sin configuración, el
+  # envío falla cerrado y el código de vinculación manual (IDA-008) sigue igual.
+  correo:
+    host: ${VETCAT_SMTP_HOST:}
+    puerto: ${VETCAT_SMTP_PUERTO:0}
+    usuario: ${VETCAT_SMTP_USUARIO:}
+    clave: ${VETCAT_SMTP_CLAVE:}
+    desde: ${VETCAT_SMTP_DESDE:}
+    seguridad: ${VETCAT_SMTP_SEGURIDAD:STARTTLS}
+
   # Token de identidad: lo emite Keycloak y solo abre sesión y plataforma.
   identidad:
     emisor: ${VETCAT_KEYCLOAK_EMISOR:http://localhost:8080/realms/vetcat}

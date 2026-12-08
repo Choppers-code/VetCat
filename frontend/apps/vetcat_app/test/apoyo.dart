@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:vetcat_app/features/notificaciones/repositorio_de_notificaciones.dart';
 import 'package:vetcat_app/features/sesion/almacen_de_clinica.dart';
 import 'package:vetcat_app/features/sesion/controlador_de_clinica.dart';
 import 'package:vetcat_app/features/sesion/repositorio_de_sesion.dart';
@@ -141,12 +142,75 @@ class RepositorioFalso implements RepositorioDeSesion {
   }
 }
 
+/// Bandeja en memoria: marcar avisos como leídos cambia la lista y el
+/// contador, como haría el backend.
+class NotificacionesFalsas implements RepositorioDeNotificaciones {
+  List<Notificacion> lista = [];
+  Object? error;
+  Object? errorAlMarcar;
+  final leidas = <int>[];
+  int marcarTodas = 0;
+
+  @override
+  Future<List<Notificacion>> bandeja() async {
+    if (error != null) throw error!;
+    return lista;
+  }
+
+  @override
+  Future<int> noLeidas() async {
+    if (error != null) throw error!;
+    return lista.where((a) => !a.leida).length;
+  }
+
+  @override
+  Future<void> marcarLeida(int id) async {
+    if (errorAlMarcar != null) throw errorAlMarcar!;
+    leidas.add(id);
+    lista = [for (final a in lista) a.id == id ? leida(a) : a];
+  }
+
+  @override
+  Future<void> marcarTodasLeidas() async {
+    if (error != null) throw error!;
+    marcarTodas++;
+    lista = [for (final a in lista) leida(a)];
+  }
+
+  static Notificacion leida(Notificacion a) => Notificacion(
+    id: a.id,
+    titulo: a.titulo,
+    texto: a.texto,
+    leida: true,
+    creadaEn: a.creadaEn,
+    referenciaTipo: a.referenciaTipo,
+    referenciaId: a.referenciaId,
+  );
+}
+
+/// Aviso de prueba con texto general.
+Notificacion aviso(
+  int id,
+  String titulo, {
+  bool leida = false,
+  String? referenciaTipo,
+}) => Notificacion(
+  id: id,
+  titulo: titulo,
+  texto: 'Revisa la app para ver el detalle.',
+  leida: leida,
+  creadaEn: DateTime(2026, 12, 8, 9, 5),
+  referenciaTipo: referenciaTipo,
+  referenciaId: referenciaTipo == null ? null : 7,
+);
+
 /// Todo lo que una prueba de sesión necesita, ya conectado.
 class Entorno {
   final almacen = AlmacenEnMemoria();
   final ultima = AlmacenDeClinicaFalso();
   final auth = AutenticadorFalso();
   final repositorio = RepositorioFalso();
+  final notificaciones = NotificacionesFalsas();
 
   /// Sustituciones propias de cada prueba.
   final List<Override> extra = [];
@@ -156,6 +220,7 @@ class Entorno {
     almacenDeClinicaProvider.overrideWithValue(ultima),
     autenticadorProvider.overrideWithValue(auth),
     repositorioDeSesionProvider.overrideWithValue(repositorio),
+    repositorioDeNotificacionesProvider.overrideWithValue(notificaciones),
     ...extra,
   ];
 

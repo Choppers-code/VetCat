@@ -4,6 +4,7 @@ import com.vetcat.propietarios.entity.Propietario;
 import com.vetcat.propietarios.repository.PropietarioRepository;
 import java.util.Collection;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
@@ -39,6 +40,27 @@ public class PropietarioFachada {
     return propietarios.compartirActivo(propietarioId).isPresent();
   }
 
+  /** Contacto de una ficha activa, retenida hasta el fin de la transacción de quien llama. */
+  public record ContactoPropietario(String nombre, String correo) {}
+
+  /**
+   * Exige una ficha activa de la clínica activa y devuelve su contacto.
+   *
+   * @throws PropietarioNoEncontradoException si no existe en la clínica o está inactivo
+   */
+  @Transactional(value = "tenantTransactionManager", propagation = Propagation.MANDATORY)
+  public ContactoPropietario retenerActivoConContacto(long propietarioId) {
+    if (propietarios.compartirActivo(propietarioId).isEmpty()) {
+      throw new PropietarioNoEncontradoException();
+    }
+    return propietarios
+        .findById(propietarioId)
+        .map(
+            propietario ->
+                new ContactoPropietario(propietario.getNombre(), propietario.getCorreo()))
+        .orElseThrow(PropietarioNoEncontradoException::new);
+  }
+
   @Transactional(value = "tenantTransactionManager", propagation = Propagation.MANDATORY)
   public void retenerVinculado(long propietarioId, UUID clienteKeycloakId) {
     if (propietarios.compartirActivoDelCliente(propietarioId, clienteKeycloakId).isEmpty()) {
@@ -53,6 +75,12 @@ public class PropietarioFachada {
   @Transactional(value = "tenantTransactionManager", propagation = Propagation.MANDATORY)
   public boolean mascotaEsDelCliente(long mascotaId, UUID clienteKeycloakId) {
     return propietarios.mascotaEsDelCliente(mascotaId, clienteKeycloakId);
+  }
+
+  /** Cuenta de cliente vinculada al propietario de la mascota activa, si la hay. */
+  @Transactional(value = "tenantTransactionManager", readOnly = true)
+  public Optional<UUID> clienteVinculadoDeMascota(long mascotaId) {
+    return propietarios.clienteVinculadoDeMascota(mascotaId);
   }
 
   /** Nombres de los propietarios activos de la clínica por id; los inactivos no están. */

@@ -14,6 +14,9 @@ abstract final class Rutas {
   static const miPlan = '$clinica/plan';
   static const personal = '$clinica/personal';
   static const reportes = '$clinica/reportes';
+  static const inventario = '$clinica/inventario';
+  static const caja = '$clinica/caja';
+  static const configuracion = '$clinica/configuracion';
 
   /// `true` si [ubicacion] es [arbol] o cuelga de él.
   static bool pertenece(String ubicacion, String arbol) =>

@@ -3,6 +3,11 @@ package com.vetcat.portal;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -14,6 +19,8 @@ import com.nimbusds.jose.jwk.RSAKey;
 import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
 import com.nimbusds.jose.jwk.source.ImmutableJWKSet;
 import com.sun.net.httpserver.HttpServer;
+import com.vetcat.correo.service.CorreoNoDisponibleException;
+import com.vetcat.correo.service.EnviadorDeCorreo;
 import com.vetcat.plataforma.dto.AltaClinicaRequest;
 import com.vetcat.plataforma.dto.ClinicaResponse;
 import com.vetcat.plataforma.service.AprovisionamientoClinicaService;
@@ -36,15 +43,21 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
@@ -56,6 +69,7 @@ import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -67,6 +81,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
  * Portal del cliente con dos clínicas reales (IDA-008 y POR-001): código de vinculación, canje con
  * el token de identidad y mascotas del cliente, con aislamiento, roles, plan y concurrencia.
  */
+@ExtendWith(OutputCaptureExtension.class)
 @Testcontainers
 @SpringBootTest(
     properties = {
@@ -78,6 +93,7 @@ class PortalTest {
 
   private static final String EMISOR = "http://prueba/realms/vetcat";
   private static final String CODIGO = "/api/v1/portal/propietarios/%d/codigo-vinculacion";
+  private static final String INVITACION = "/api/v1/portal/propietarios/%d/invitacion";
   private static final String CANJE = "/api/v1/sesion/vinculaciones";
   private static final String MASCOTAS = "/api/v1/portal/mascotas";
 
@@ -152,6 +168,8 @@ class PortalTest {
   @Autowired TokenTenantService tokens;
   @Autowired AprovisionamientoClinicaService aprovisionamiento;
 
+  @MockitoBean EnviadorDeCorreo enviador;
+
   /**
    * A y B tienen portal; la tercera no. En A: propietario 1 con Luna y Max, y 2 con Rex. En B:
    * propietario 1 con Nube y 2 con Pipo, Toto y Kira; la mascota 4 solo existe en B.
@@ -185,8 +203,9 @@ class PortalTest {
     ejecuta(
         """
         TRUNCATE %1$s.mascota, %1$s.propietario RESTART IDENTITY CASCADE;
-        INSERT INTO %1$s.propietario (nombre, telefono) VALUES ('Ana', '5511111111'),
-            ('Beto', '5522222222');
+        INSERT INTO %1$s.propietario (nombre, telefono, correo) VALUES
+            ('Ana', '5511111111', 'ana@vetcat.test'),
+            ('Beto', '5522222222', 'beto@vetcat.test');
         INSERT INTO %1$s.mascota (nombre, especie, propietario_id) VALUES %2$s
         """
             .formatted(clinica.esquema(), mascotas));
@@ -269,6 +288,21 @@ class PortalTest {
     return JsonPath.read(cuerpo, "$.data.codigo");
   }
 
+  private ResultActions invita(String rol, ClinicaResponse clinica, long propietario)
+      throws Exception {
+    return comoPersonal(rol, clinica, post(INVITACION.formatted(propietario)));
+  }
+
+  /** El último código que viajó en un correo: nunca está en la respuesta. */
+  private String ultimoCodigoEnviado() {
+    ArgumentCaptor<String> cuerpo = ArgumentCaptor.forClass(String.class);
+    verify(enviador, atLeastOnce()).enviar(any(), any(), cuerpo.capture());
+    Matcher codigo =
+        Pattern.compile("[A-Z2-9]{5}-[A-Z2-9]{5}").matcher(cuerpo.getAllValues().getLast());
+    assertThat(codigo.find()).isTrue();
+    return codigo.group();
+  }
+
   /** Abre la sesión de la clínica con el token de identidad y devuelve el token de tenant. */
   private String abreSesion(UUID cuenta, ClinicaResponse clinica) throws Exception {
     String cuerpo =
@@ -291,6 +325,89 @@ class PortalTest {
     return consulta(
         "SELECT coalesce(string_agg(propietario_id || ':' || keycloak_id, ',' ORDER BY propietario_id), '')"
             + " FROM %s.vinculacion_portal".formatted(clinica.esquema()));
+  }
+
+  @Test
+  void la_invitacion_reenvia_el_codigo_de_dos_dias_y_el_anterior_ya_no_sirve() throws Exception {
+    invita("recepcionista", clinicaA, 1)
+        .andExpect(status().isAccepted())
+        .andExpect(jsonPath("$.data.expiraEn").exists())
+        .andExpect(jsonPath("$.data.codigo").doesNotExist());
+    String primero = ultimoCodigoEnviado();
+    assertThat(
+            consulta(
+                "SELECT round(extract(epoch FROM max(expira_en) - max(creado_en)) / 3600)"
+                    + " FROM catalogo.codigo_vinculacion"))
+        .isEqualTo("48");
+
+    invita("recepcionista", clinicaA, 1).andExpect(status().isAccepted());
+    String segundo = ultimoCodigoEnviado();
+    assertThat(
+            consulta(
+                "SELECT count(*) FROM catalogo.codigo_vinculacion"
+                    + " WHERE usado_en IS NULL AND expira_en > now()"))
+        .isEqualTo("1");
+
+    canjea(ANA, primero).andExpect(status().is(422));
+    canjea(ANA, segundo).andExpect(status().isOk());
+  }
+
+  @Test
+  void la_invitacion_es_de_la_clinica_del_token_y_de_una_ficha_activa() throws Exception {
+    ejecuta(
+        "INSERT INTO %s.propietario (nombre, telefono, correo)".formatted(clinicaB.esquema())
+            + " VALUES ('Carla', '5533333333', 'carla@b.test')");
+    invita("recepcionista", clinicaA, 3).andExpect(status().isNotFound());
+    ejecuta("UPDATE %s.propietario SET activo = false WHERE id = 2".formatted(clinicaA.esquema()));
+    invita("recepcionista", clinicaA, 2).andExpect(status().isNotFound());
+    verifyNoInteractions(enviador);
+
+    invita("recepcionista", clinicaA, 1).andExpect(status().isAccepted());
+    canjea(ANA, ultimoCodigoEnviado())
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.clinicaId").value(clinicaA.id()));
+  }
+
+  @Test
+  void una_ficha_sin_correo_no_se_invita_ni_gasta_codigo() throws Exception {
+    ejecuta(
+        "INSERT INTO %s.propietario (nombre, telefono) VALUES ('Sin Correo', '5544444444')"
+            .formatted(clinicaA.esquema()));
+    invita("recepcionista", clinicaA, 3)
+        .andExpect(status().is(422))
+        .andExpect(
+            jsonPath("$.message")
+                .value("El propietario no tiene correo registrado para invitarlo"));
+    verifyNoInteractions(enviador);
+    assertThat(consulta("SELECT count(*) FROM catalogo.codigo_vinculacion")).isEqualTo("0");
+  }
+
+  @Test
+  void si_el_correo_no_esta_disponible_responde_503_y_el_codigo_manual_sigue() throws Exception {
+    doThrow(new CorreoNoDisponibleException()).when(enviador).enviar(any(), any(), any());
+
+    invita("recepcionista", clinicaA, 1)
+        .andExpect(status().isServiceUnavailable())
+        .andExpect(jsonPath("$.success").value(false))
+        .andExpect(
+            jsonPath("$.message")
+                .value("El envío de correo no está disponible: no se pudo enviar la invitación"));
+
+    comoPersonal("recepcionista", clinicaA, post(CODIGO.formatted(1)))
+        .andExpect(status().isCreated());
+  }
+
+  @Test
+  void el_codigo_no_aparece_en_la_respuesta_ni_en_el_log(CapturedOutput salida) throws Exception {
+    String respuesta =
+        invita("recepcionista", clinicaA, 1)
+            .andExpect(status().isAccepted())
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+    String codigo = ultimoCodigoEnviado();
+    assertThat(respuesta).doesNotContain(codigo).doesNotContain(codigo.replace("-", ""));
+    assertThat(salida).doesNotContain(codigo).doesNotContain(codigo.replace("-", ""));
   }
 
   @Test
@@ -490,6 +607,7 @@ class PortalTest {
   void sin_la_funcion_portal_cliente_nada_del_modulo_funciona_y_la_otra_clinica_si()
       throws Exception {
     comoPersonal("recepcionista", sinPortal, post(CODIGO.formatted(1))).andExpect(status().is(422));
+    invita("recepcionista", sinPortal, 1).andExpect(status().is(422));
     ejecuta(
         "INSERT INTO catalogo.codigo_vinculacion (clinica_id, propietario_id, codigo_hash,"
             + " creado_por, expira_en) VALUES (%d, 1, '%s', '%s', now() + interval '1 day')"
@@ -510,6 +628,8 @@ class PortalTest {
   @ValueSource(strings = {"veterinario", "cliente", "super_admin"})
   void solo_el_administrador_y_la_recepcionista_generan_codigos(String rol) throws Exception {
     comoPersonal(rol, clinicaA, post(CODIGO.formatted(1))).andExpect(status().isForbidden());
+    invita(rol, clinicaA, 1).andExpect(status().isForbidden());
+    verifyNoInteractions(enviador);
     assertThat(consulta("SELECT count(*) FROM catalogo.codigo_vinculacion")).isEqualTo("0");
   }
 
@@ -519,7 +639,10 @@ class PortalTest {
         .andExpect(status().isCreated());
     comoPersonal("recepcionista", clinicaA, post(CODIGO.formatted(2)))
         .andExpect(status().isCreated());
+    invita("clinica_admin", clinicaA, 1).andExpect(status().isAccepted());
+    invita("recepcionista", clinicaA, 1).andExpect(status().isAccepted());
     mockMvc.perform(post(CODIGO.formatted(1))).andExpect(status().isUnauthorized());
+    mockMvc.perform(post(INVITACION.formatted(1))).andExpect(status().isUnauthorized());
     mockMvc
         .perform(post(CANJE).contentType(MediaType.APPLICATION_JSON).content("{\"codigo\":\"x\"}"))
         .andExpect(status().isUnauthorized());

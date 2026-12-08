@@ -12,6 +12,8 @@ abstract final class Rutas {
   static const vacunas = '$veterinario/vacunas';
   static const solicitudes = '$veterinario/solicitudes';
   static const cancelaciones = '$veterinario/cancelaciones';
+  static const notificacionesDelPersonal = '$veterinario/notificaciones';
+  static const notificacionesDelCliente = '$cliente/notificaciones';
 
   static String clienteMascota(int id) => '$clienteMascotas/$id';
 

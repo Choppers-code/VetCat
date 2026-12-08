@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:vetcat_ui/vetcat_ui.dart';
 
+import '../datos/errores.dart';
+import '../datos/modelos_de_configuracion.dart';
+
 enum TonoDeEstado { bueno, aviso, malo, neutro }
 
 /// Etiqueta corta de estado, con los colores del design system.
@@ -50,6 +53,63 @@ class EtiquetaDeEstado extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Lista de citas futuras antes de un cambio que las afecta (CON-005, CON-006).
+class DialogoDeCitasAfectadas extends StatelessWidget {
+  const DialogoDeCitasAfectadas({
+    required this.titulo,
+    required this.citas,
+    required this.textoBoton,
+    this.aviso = 'No se cancelan: revísalas y reasígnalas si hace falta.',
+    super.key,
+  });
+
+  final String titulo;
+  final List<CitaAfectada> citas;
+  final String textoBoton;
+  final String aviso;
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text(titulo),
+    content: SizedBox(
+      width: 520,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(aviso),
+          const SizedBox(height: VetcatEspaciado.s),
+          Flexible(
+            child: ListView(
+              shrinkWrap: true,
+              children: [
+                for (final cita in citas)
+                  ListTile(
+                    dense: true,
+                    title: Text('Mascota #${cita.mascotaId}'),
+                    subtitle: Text(
+                      '${fechaHoraDePared(cita.inicio)} · ${cita.estado}',
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context, false),
+        child: const Text('Cancelar'),
+      ),
+      FilledButton(
+        onPressed: () => Navigator.pop(context, true),
+        child: Text(textoBoton),
+      ),
+    ],
+  );
 }
 
 /// Aviso con color de estado: gracia, vencimiento o error de una sección.

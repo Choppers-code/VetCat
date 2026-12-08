@@ -26,6 +26,22 @@ public interface TicketRepository extends JpaRepository<Ticket, Long> {
   @Query(value = "select pg_advisory_xact_lock(:clave)", nativeQuery = true)
   void bloquearFolio(@Param("clave") long clave);
 
+  /**
+   * Borradores pendientes de cobro, filtrables por propietario y mascota (FAC-002 y VAC-006). Un
+   * borrador sin líneas no se lista: no se puede cobrar.
+   */
+  @Query(
+      """
+      select t from Ticket t
+      where t.estado = 'BORRADOR'
+        and exists (select 1 from LineaTicket l where l.ticketId = t.id)
+        and (:propietarioId = -1 or t.propietarioId = :propietarioId)
+        and (:mascotaId = -1 or t.mascotaId = :mascotaId)
+      order by t.creadoEn asc, t.id asc
+      """)
+  List<Ticket> borradoresPendientes(
+      @Param("propietarioId") Long propietarioId, @Param("mascotaId") Long mascotaId);
+
   /** Listado por fecha, folio, estado o propietario (FAC-008). */
   @Query(
       """
