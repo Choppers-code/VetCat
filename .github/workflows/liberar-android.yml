@@ -1,0 +1,79 @@
+name: liberar-android
+
+# Manual: el AAB se sube a Play Store a mano y solo cuando se decide publicar.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  aab:
+    name: AAB firmado
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Instalar Flutter 3.47.2
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.2'
+          channel: stable
+          cache: true
+
+      - name: Instalar Temurin JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Resolver dependencias
+        working-directory: frontend/apps/vetcat_app
+        run: flutter pub get
+
+      # El keystore y key.properties viven solo en $RUNNER_TEMP. Los valores
+      # llegan por variables de entorno para no interpolarlos en el shell.
+      - name: Preparar la firma
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for nombre in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [ -z "${!nombre}" ]; then
+              echo "::error::Falta el secreto $nombre"
+              exit 1
+            fi
+          done
+          keystore="$RUNNER_TEMP/vetcat-release.jks"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$keystore"
+          key_properties="$RUNNER_TEMP/key.properties"
+          {
+            echo "storeFile=$keystore"
+            echo "storePassword=$ANDROID_KEYSTORE_PASSWORD"
+            echo "keyAlias=$ANDROID_KEY_ALIAS"
+            echo "keyPassword=$ANDROID_KEY_PASSWORD"
+          } > "$key_properties"
+          echo "VETCAT_KEY_PROPERTIES=$key_properties" >> "$GITHUB_ENV"
+
+      - name: Compilar el AAB
+        working-directory: frontend/apps/vetcat_app
+        run: flutter build appbundle --release
+
+      - name: Comprobar la firma
+        working-directory: frontend/apps/vetcat_app
+        run: jarsigner -verify build/app/outputs/bundle/release/app-release.aab
+
+      - name: Subir el AAB
+        uses: actions/upload-artifact@v4
+        with:
+          name: vetcat-app-aab
+          path: frontend/apps/vetcat_app/build/app/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Borrar la firma temporal
+        if: always()
+        run: rm -f "$RUNNER_TEMP/key.properties" "$RUNNER_TEMP/vetcat-release.jks"

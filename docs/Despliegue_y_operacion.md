@@ -151,9 +151,41 @@ Cuidados:
 
   `API_BASE_URL` lleva `/api/v1`: sin él la app llama fuera de la API, recibe 401 y cierra la sesión sin avisar. Con `10.0.2.2` el token sale firmado por `http://10.0.2.2:8080/...` y la API tendría que arrancar con ese `VETCAT_KEYCLOAK_EMISOR`, que rompe los scripts que entran por `localhost`. Si PowerShell no reconoce `adb`: `Set-Alias adb "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe"`.
 - El tráfico sin cifrar se permite **solo** en la configuración de debug; en release, HTTPS obligatorio.
-- Firma: keystore como secreto, nunca en el repositorio.
-- Distribución inicial: APK directo. Play Store en la fase de publicación.
 - La app consulta un endpoint de versión mínima y bloquea el uso si quedó obsoleta.
+
+### Firma de release
+
+El release se firma con un keystore de subida que **nunca** entra al repositorio; el debug conserva su firma propia y no necesita nada de esto. `frontend/apps/vetcat_app/android/app/build.gradle.kts` lee un `key.properties` con `storeFile`, `storePassword`, `keyAlias` y `keyPassword`, en la ruta de la variable `VETCAT_KEY_PROPERTIES` o, por defecto, en `frontend/apps/vetcat_app/key.properties` (un nivel arriba de `android/`). Las rutas relativas de `storeFile` se resuelven contra la carpeta de `key.properties`. Si falta el archivo o alguna propiedad, `flutter build appbundle --release` falla con un mensaje que dice qué falta; **no** se firma el release con la clave de debug.
+
+Para crear el keystore de subida una sola vez (guárdalo fuera del repositorio y con respaldo: si se pierde, no se pueden publicar actualizaciones de la app):
+
+```powershell
+keytool -genkeypair -v -keystore "$env:USERPROFILE\vetcat-release.jks" `
+  -alias vetcat -keyalg RSA -keysize 2048 -validity 10000
+```
+
+`keytool` pide la contraseña del keystore, la de la clave y los datos del certificado. Después crea, también fuera del repositorio, `$env:USERPROFILE\.vetcat\key.properties`:
+
+```properties
+storeFile=C:/Users/<usuario>/vetcat-release.jks
+storePassword=<contraseña del keystore>
+keyAlias=vetcat
+keyPassword=<contraseña de la clave>
+```
+
+Para compilar en local con esa firma: `$env:VETCAT_KEY_PROPERTIES = "$env:USERPROFILE\.vetcat\key.properties"` y luego `flutter build appbundle --release` dentro de `frontend/apps/vetcat_app`. El AAB queda en `build/app/outputs/bundle/release/app-release.aab`.
+
+### Publicar un AAB en Play Store
+
+`.github/workflows/liberar-android.yml` es **manual** (`workflow_dispatch`). Necesita cuatro secretos del repositorio (*Settings → Secrets and variables → Actions*): `ANDROID_KEYSTORE_BASE64` (el `.jks` en base64), `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` y `ANDROID_KEY_PASSWORD`. Para obtener el base64 en PowerShell:
+
+```powershell
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("$env:USERPROFILE\vetcat-release.jks"))
+```
+
+El workflow decodifica el keystore en `$RUNNER_TEMP`, escribe un `key.properties` temporal, compila `flutter build appbundle --release`, comprueba la firma con `jarsigner` y sube el AAB como artefacto. No imprime secretos y borra la firma temporal al terminar. Un AAB se verifica con `jarsigner -verify` o `keytool -printcert -jarfile`; `apksigner` solo sirve para APK, porque espera un `AndroidManifest.xml`.
+
+Subir el AAB a Play Store es **manual** y requiere una cuenta de desarrollador de Google Play con la app creada en Play Console. Desde Play Console: la app → *Prueba interna* (primero) o *Producción* → *Crear nueva versión*, subir el `.aab` descargado del workflow y escribir las notas de la versión en español. El `versionCode` y `versionName` salen de `version:` en `frontend/apps/vetcat_app/pubspec.yaml` (`0.0.1+1`): hay que subir el número después de `+` en cada entrega, porque Play rechaza un `versionCode` repetido. La versión mínima que la app acepta se decide del lado del servidor (el endpoint de versión mínima de esta sección): antes de publicar, define si la versión anterior sigue permitida, y escribe las notas de release con lo que cambió y lo que se corrigió.
 
 ## 7. Respaldos y restauración
 
@@ -202,6 +234,9 @@ Ya no hay objetos de almacenamiento que respaldar: el logo vive en la base y los
 - [ ] Límites de tasa en login y búsquedas.
 - [ ] Límite de tamaño y tipo del logo de la clínica (PNG o JPG, hasta 500 KB).
 - [ ] Endpoint de versión mínima de la app funcionando.
+- [ ] Cuenta de desarrollador de Google Play y la app creada en Play Console.
+- [ ] Keystore de subida con respaldo y los cuatro secretos de Android en el repositorio (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`) (#515).
+- [ ] Workflow `liberar-android` ejecutado y AAB firmado revisado antes de subirlo a Play Store.
 - [ ] Ventana de mantenimiento declarada, o dos stacks con proxy para cambiar sin corte.
 
 ## 11. Riesgos
