@@ -6,8 +6,11 @@ import com.vetcat.plataforma.KeycloakAdminProperties;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
 import java.util.function.Supplier;
 import org.slf4j.Logger;
@@ -21,24 +24,27 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
 
 /**
- * Registra al administrador de una clínica contra la Admin API de Keycloak (CLI-002).
+ * Registra usuarios de clínica contra la Admin API de Keycloak: al administrador de una clínica
+ * (CLI-002) y al personal que da de alta la consola (CON-002).
  *
- * <p>Es idempotente por correo: si el usuario ya existe se reutiliza, se le asegura el rol
- * clinica_admin y se le reenvía el correo. Las acciones del correo son VERIFY_EMAIL (la cuenta la
- * crea un administrador) y UPDATE_PASSWORD (para fijar su contraseña); Keycloak omite la primera si
- * el correo ya está verificado.
+ * <p>Es idempotente por correo: si el usuario ya existe se reutiliza, se le aseguran los roles y se
+ * le reenvía el correo. Los roles de realm solo se añaden, nunca se quitan: la misma cuenta puede
+ * tener otro rol en otra clínica y los roles efectivos salen de {@code usuario_clinica} (ADR-0003).
+ * Las acciones del correo son VERIFY_EMAIL (la cuenta la crea un administrador) y UPDATE_PASSWORD
+ * (para fijar su contraseña); Keycloak omite la primera si el correo ya está verificado.
  *
  * <p>Si Keycloak no responde o rechaza algo, se lanza {@link AdministradorNoDisponibleException}
- * con la causa adjunta y el alta de la clínica se deshace. El log dice qué paso falló (token,
- * búsqueda, alta, rol o correo) y el status, para distinguir un 403 de permisos de un fallo de
- * SMTP; el cliente solo recibe el mensaje genérico del 503. Un usuario creado antes del fallo queda
- * en Keycloak: la siguiente alta con el mismo correo lo reutiliza en vez de duplicarlo.
+ * con la causa adjunta: el alta de la clínica se deshace y la de personal no escribe la
+ * pertenencia. El log dice qué paso falló (token, búsqueda, alta, rol o correo) y el status, para
+ * distinguir un 403 de permisos de un fallo de SMTP; el cliente solo recibe el mensaje genérico del
+ * 503. Un usuario creado antes del fallo queda en Keycloak: la siguiente alta con el mismo correo
+ * lo reutiliza en vez de duplicarlo.
  */
 @Component
-public class RegistroAdministradorKeycloak implements RegistroAdministrador {
+public class RegistroAdministradorKeycloak implements RegistroAdministrador, RegistroDePersonal {
 
   private static final Logger LOG = LoggerFactory.getLogger(RegistroAdministradorKeycloak.class);
-  private static final String ROL = "clinica_admin";
+  private static final String ADMIN = "clinica_admin";
   private static final String ACCION_VERIFICAR = "VERIFY_EMAIL";
   private static final String ACCION_CONTRASENA = "UPDATE_PASSWORD";
 
@@ -73,7 +79,15 @@ public class RegistroAdministradorKeycloak implements RegistroAdministrador {
 
   @Override
   public UUID registrar(Long clinicaId, String nombre, String correo) {
+    return registrar(clinicaId, nombre, correo, Set.of(ADMIN));
+  }
+
+  @Override
+  public UUID registrar(Long clinicaId, String nombre, String correo, Set<String> roles) {
     if (correo == null || correo.isBlank()) {
+      throw new AdministradorNoDisponibleException();
+    }
+    if (roles == null || roles.isEmpty()) {
       throw new AdministradorNoDisponibleException();
     }
     try {
@@ -82,16 +96,15 @@ public class RegistroAdministradorKeycloak implements RegistroAdministrador {
       if (usuario == null) {
         usuario = crearOReutilizar(token, nombre, correo);
       }
-      asegurarRol(token, usuario.id());
+      asegurarRoles(token, usuario.id(), roles);
       enviarCorreo(token, usuario.id());
-      LOG.info("Administrador registrado en Keycloak para la clínica {}", clinicaId);
+      LOG.info("Usuario registrado en Keycloak para la clínica {} con roles {}", clinicaId, roles);
       return UUID.fromString(usuario.id());
     } catch (AdministradorNoDisponibleException excepcion) {
       throw excepcion;
     } catch (RuntimeException excepcion) {
       LOG.warn(
-          "No se pudo registrar al administrador en Keycloak: {}",
-          excepcion.getClass().getSimpleName());
+          "No se pudo registrar al usuario en Keycloak: {}", excepcion.getClass().getSimpleName());
       throw new AdministradorNoDisponibleException(excepcion);
     }
   }
@@ -191,29 +204,41 @@ public class RegistroAdministradorKeycloak implements RegistroAdministrador {
     return existente;
   }
 
-  private void asegurarRol(String token, String usuarioId) {
+  /**
+   * Asegura los roles pedidos sin quitar los que ya tenga: una cuenta puede tener otro rol en otra
+   * clínica. Primero lee los actuales y solo pide a Keycloak los que faltan.
+   */
+  private void asegurarRoles(String token, String usuarioId, Set<String> roles) {
     enElPaso(
         Paso.ROL,
         () -> {
-          Rol rol =
-              http.get()
-                  .uri(ruta("/roles/{rol}"), ROL)
-                  .headers(cabeceras -> cabeceras.setBearerAuth(token))
-                  .retrieve()
-                  .body(Rol.class);
-          if (rol == null) {
-            throw fallo(Paso.ROL, "rol sin representación");
-          }
           Rol[] actuales =
               http.get()
                   .uri(ruta("/users/{id}/role-mappings/realm"), usuarioId)
                   .headers(cabeceras -> cabeceras.setBearerAuth(token))
                   .retrieve()
                   .body(Rol[].class);
-          boolean yaLoTiene =
-              actuales != null
-                  && Arrays.stream(actuales).anyMatch(asignado -> ROL.equals(asignado.name()));
-          if (yaLoTiene) {
+          Set<String> tiene = new TreeSet<>();
+          if (actuales != null) {
+            Arrays.stream(actuales).map(Rol::name).forEach(tiene::add);
+          }
+          List<Rol> faltantes = new ArrayList<>();
+          for (String nombre : new TreeSet<>(roles)) {
+            if (tiene.contains(nombre)) {
+              continue;
+            }
+            Rol rol =
+                http.get()
+                    .uri(ruta("/roles/{rol}"), nombre)
+                    .headers(cabeceras -> cabeceras.setBearerAuth(token))
+                    .retrieve()
+                    .body(Rol.class);
+            if (rol == null) {
+              throw fallo(Paso.ROL, "rol sin representación");
+            }
+            faltantes.add(rol);
+          }
+          if (faltantes.isEmpty()) {
             return;
           }
           int estado =
@@ -221,7 +246,7 @@ public class RegistroAdministradorKeycloak implements RegistroAdministrador {
                   .uri(ruta("/users/{id}/role-mappings/realm"), usuarioId)
                   .headers(cabeceras -> cabeceras.setBearerAuth(token))
                   .contentType(MediaType.APPLICATION_JSON)
-                  .body(List.of(rol))
+                  .body(faltantes)
                   .exchange((peticion, respuesta) -> respuesta.getStatusCode().value());
           if (estado != 204 && estado != 200 && estado != 409) {
             throw fallo(Paso.ROL, estado);

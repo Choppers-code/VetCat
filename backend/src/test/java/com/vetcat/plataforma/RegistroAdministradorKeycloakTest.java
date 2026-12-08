@@ -6,6 +6,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.vetcat.plataforma.service.AdministradorNoDisponibleException;
 import com.vetcat.plataforma.service.RegistroAdministrador;
 import com.vetcat.plataforma.service.RegistroAdministradorKeycloak;
+import com.vetcat.plataforma.service.RegistroDePersonal;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -19,11 +21,14 @@ class RegistroAdministradorKeycloakTest {
 
   private AdminApiFalsa keycloak;
   private RegistroAdministrador registro;
+  private RegistroDePersonal personal;
 
   @BeforeEach
   void levanta() {
     keycloak = new AdminApiFalsa();
-    registro = new RegistroAdministradorKeycloak(propiedades(null));
+    RegistroAdministradorKeycloak adaptador = new RegistroAdministradorKeycloak(propiedades(null));
+    registro = adaptador;
+    personal = adaptador;
   }
 
   @AfterEach
@@ -145,6 +150,38 @@ class RegistroAdministradorKeycloakTest {
                 new KeycloakAdminProperties.Admin("admin-cli", null, null, null)));
 
     assertThatThrownBy(() -> registro.registrar(CLINICA, "Ana", CORREO))
+        .isInstanceOf(AdministradorNoDisponibleException.class);
+  }
+
+  @Test
+  void el_personal_se_crea_con_todos_sus_roles_y_recibe_el_correo() {
+    UUID id = personal.registrar(CLINICA, "Vera", CORREO, Set.of("veterinario", "recepcionista"));
+
+    assertThat(keycloak.rolesDe(id.toString()))
+        .containsExactlyInAnyOrder("veterinario", "recepcionista");
+    assertThat(keycloak.asignaciones()).isEqualTo(2);
+    assertThat(keycloak.destinatarios()).containsExactly(CORREO);
+  }
+
+  @Test
+  void el_personal_reutiliza_la_cuenta_y_no_duplica_ni_quita_roles() {
+    keycloak.siembra(CORREO);
+
+    UUID id = personal.registrar(CLINICA, "Vera", CORREO, Set.of("veterinario"));
+    personal.registrar(CLINICA + 1, "Vera", CORREO, Set.of("veterinario", "recepcionista"));
+
+    assertThat(keycloak.creaciones()).isZero();
+    assertThat(keycloak.usuarios()).hasSize(1);
+    assertThat(keycloak.rolesDe(id.toString()))
+        .containsExactlyInAnyOrder("veterinario", "recepcionista");
+    assertThat(keycloak.asignaciones()).isEqualTo(2);
+  }
+
+  @Test
+  void si_keycloak_no_esta_escuchando_el_alta_de_personal_falla_cerrada() {
+    keycloak.close();
+
+    assertThatThrownBy(() -> personal.registrar(CLINICA, "Vera", CORREO, Set.of("veterinario")))
         .isInstanceOf(AdministradorNoDisponibleException.class);
   }
 }

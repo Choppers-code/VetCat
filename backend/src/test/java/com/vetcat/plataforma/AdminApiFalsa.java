@@ -36,8 +36,6 @@ final class AdminApiFalsa implements AutoCloseable {
   static final String SECRETO = "secreto-de-prueba";
 
   private static final String REALM = "vetcat";
-  private static final String ROL = "clinica_admin";
-  private static final String ROL_ID = "rol-clinica-admin";
 
   /** Petición de token vista por el doble: grant_type y realm de la ruta. */
   record TokenPedido(String grantType, String realm) {}
@@ -190,8 +188,11 @@ final class AdminApiFalsa implements AutoCloseable {
         creaUsuario(intercambio);
         return;
       }
-      if (("/admin/realms/" + REALM + "/roles/" + ROL).equals(ruta) && "GET".equals(metodo)) {
-        responde(intercambio, 200, "{\"id\":\"" + ROL_ID + "\",\"name\":\"" + ROL + "\"}");
+      Matcher rolPedido =
+          Pattern.compile("^/admin/realms/" + REALM + "/roles/([^/]+)$").matcher(ruta);
+      if (rolPedido.matches() && "GET".equals(metodo)) {
+        String nombre = rolPedido.group(1);
+        responde(intercambio, 200, "{\"id\":\"rol-" + nombre + "\",\"name\":\"" + nombre + "\"}");
         return;
       }
       Matcher mapeo =
@@ -285,7 +286,12 @@ final class AdminApiFalsa implements AutoCloseable {
       if (cuerpo.length() > 1) {
         cuerpo.append(',');
       }
-      cuerpo.append("{\"id\":\"").append(ROL_ID).append("\",\"name\":\"").append(rol).append("\"}");
+      cuerpo
+          .append("{\"id\":\"rol-")
+          .append(rol)
+          .append("\",\"name\":\"")
+          .append(rol)
+          .append("\"}");
     }
     responde(intercambio, 200, cuerpo.append(']').toString());
   }

@@ -5,11 +5,14 @@ import com.vetcat.catalogo.repository.ClinicaRepository;
 import com.vetcat.catalogo.repository.UsuarioClinicaRepository;
 import com.vetcat.configuracion.dto.MiembroResponse;
 import com.vetcat.planes.service.VerificadorDePlan;
+import com.vetcat.plataforma.service.AdministradorNoDisponibleException;
+import com.vetcat.plataforma.service.RegistroDePersonal;
 import com.vetcat.sesion.SinAccesoALaClinicaException;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -43,12 +46,40 @@ public class PersonalClinicaService {
   private final ClinicaRepository clinicas;
   private final UsuarioClinicaRepository membresias;
   private final VerificadorDePlan planes;
+  private final RegistroDePersonal registro;
 
   public PersonalClinicaService(
-      ClinicaRepository clinicas, UsuarioClinicaRepository membresias, VerificadorDePlan planes) {
+      ClinicaRepository clinicas,
+      UsuarioClinicaRepository membresias,
+      VerificadorDePlan planes,
+      RegistroDePersonal registro) {
     this.clinicas = clinicas;
     this.membresias = membresias;
     this.planes = planes;
+    this.registro = registro;
+  }
+
+  /**
+   * Da de alta a una persona por su correo (CON-002): asegura su cuenta de Keycloak, sus roles y el
+   * correo para fijar la contraseña; después asegura su pertenencia a la clínica.
+   *
+   * <p>Es idempotente por correo: si la cuenta o la pertenencia ya existen, se actualizan el nombre
+   * y los roles sin duplicar filas. La misma persona puede pertenecer a varias clínicas. Si
+   * Keycloak falla, no se escribe ninguna pertenencia.
+   *
+   * @param actor quien hace el cambio, tomado del token y nunca de la petición
+   */
+  public MiembroResponse alta(
+      long clinicaId, UUID actor, String correo, String nombre, Set<String> roles) {
+    validar(roles);
+    String correoLimpio = validarCorreo(correo);
+    UUID keycloakId;
+    try {
+      keycloakId = registro.registrar(clinicaId, nombreLimpio(nombre), correoLimpio, roles);
+    } catch (AdministradorNoDisponibleException excepcion) {
+      throw new PersonalNoDisponibleException(excepcion);
+    }
+    return agregar(clinicaId, actor, keycloakId, roles, nombre);
   }
 
   @Transactional(value = "catalogoTransactionManager", readOnly = true)
@@ -64,7 +95,8 @@ public class PersonalClinicaService {
   }
 
   /**
-   * Agrega a una persona que todavía no es del personal (CON-002).
+   * Asegura la pertenencia de una persona ya identificada en Keycloak: crea sus filas o actualiza
+   * nombre y roles sin duplicarlas. Es el paso de persistencia del alta y también es idempotente.
    *
    * @param actor quien hace el cambio, tomado del token y nunca de la petición
    */
@@ -77,9 +109,6 @@ public class PersonalClinicaService {
     validar(roles);
     bloquear(clinicaId);
     impedirAutoasignacion(clinicaId, actor, keycloakId, roles);
-    if (!filasDelMiembro(clinicaId, keycloakId).isEmpty()) {
-      throw new MiembroExistenteException();
-    }
     return aplicar(clinicaId, keycloakId, roles, false, nombre);
   }
 
@@ -193,6 +222,20 @@ public class PersonalClinicaService {
     if (!ROLES_DE_PERSONAL.containsAll(roles)) {
       throw new PersonalInvalidoException("Rol no permitido para el personal de la clínica");
     }
+  }
+
+  private static String validarCorreo(String correo) {
+    if (correo == null || correo.isBlank()) {
+      throw new PersonalInvalidoException("El correo es obligatorio");
+    }
+    return correo.strip().toLowerCase(Locale.ROOT);
+  }
+
+  private static String nombreLimpio(String nombre) {
+    if (nombre == null || nombre.isBlank()) {
+      throw new PersonalInvalidoException("El nombre es obligatorio");
+    }
+    return nombre.strip();
   }
 
   /** Sobre sí mismo solo se pueden quitar roles: los que queden deben estar ya activos. */
