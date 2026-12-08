@@ -4,9 +4,11 @@ import com.vetcat.plataforma.repository.MigracionTenantRepository;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
+import java.util.Arrays;
 import java.util.regex.Pattern;
 import javax.sql.DataSource;
 import org.flywaydb.core.Flyway;
+import org.flywaydb.core.api.MigrationInfoService;
 import org.flywaydb.core.api.MigrationVersion;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -75,10 +77,19 @@ public class MigradorTenant {
               .schemas(esquema, "ext")
               .defaultSchema(esquema)
               .locations(ubicacion)
+              // Por defecto Flyway solo avisa si la ruta no existe, y el esquema quedaría vacío
+              // pero marcado como aplicado (#572).
+              .failOnMissingLocations(true)
               .load();
       flyway.migrate();
-      MigrationVersion version =
-          flyway.info().current() == null ? null : flyway.info().current().getVersion();
+      MigrationInfoService info = flyway.info();
+      // Una carpeta vacía tampoco hace fallar a Flyway. La marca de creación del esquema es
+      // sintética: si no hay ninguna migración real aplicada, el esquema no sirve (#572).
+      if (Arrays.stream(info.applied()).allMatch(m -> m.getType().isSynthetic())) {
+        throw new IllegalStateException(
+            "No se aplicó ninguna migración de tenant desde " + ubicacion);
+      }
+      MigrationVersion version = info.current() == null ? null : info.current().getVersion();
       estados.marcarAplicada(esquema, version == null ? null : version.getVersion());
     } catch (RuntimeException e) {
       LOG.warn("Falló la migración de un esquema de clínica", e);
