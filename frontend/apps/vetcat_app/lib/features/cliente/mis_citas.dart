@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:vetcat_core/vetcat_core.dart';
 import 'package:vetcat_ui/vetcat_ui.dart';
 
+import '../expediente/compartidor_de_pdf.dart';
 import 'pedir_cita.dart';
 import 'repositorio_del_portal.dart';
 import 'textos_del_portal.dart';
@@ -26,6 +27,28 @@ class PantallaMisCitas extends ConsumerStatefulWidget {
 
 class _Estado extends ConsumerState<PantallaMisCitas> {
   bool _proximas = true;
+
+  /// Citas cuyo comprobante se está descargando: el botón no se repite.
+  final _descargando = <int>{};
+
+  /// Descarga el comprobante (AGE-015) y lo entrega a la hoja de compartir
+  /// del sistema; no se guarda en el dispositivo.
+  Future<void> _compartirComprobante(CitaPortalResponse cita) async {
+    final mensajes = ScaffoldMessenger.of(context);
+    setState(() => _descargando.add(cita.id));
+    try {
+      final pdf = await ref
+          .read(repositorioDelPortalProvider)
+          .comprobante(cita.id);
+      await ref
+          .read(compartidorDePdfProvider)
+          .compartir(pdf, 'cita-${cita.id}.pdf');
+    } on Object catch (e) {
+      mensajes.showSnackBar(SnackBar(content: Text(textoDelPortal(e))));
+    } finally {
+      if (mounted) setState(() => _descargando.remove(cita.id));
+    }
+  }
 
   /// Pide el motivo y manda la solicitud. La cita no cambia de estado: la
   /// decide el veterinario. El backend valida las 5 horas y su mensaje se
@@ -102,6 +125,9 @@ class _Estado extends ConsumerState<PantallaMisCitas> {
                         _Tarjeta(
                           c,
                           alPedirCancelacion: () => _pedirCancelacion(c),
+                          alCompartir: _descargando.contains(c.id)
+                              ? null
+                              : () => _compartirComprobante(c),
                         ),
                     ],
                   ),
@@ -113,10 +139,17 @@ class _Estado extends ConsumerState<PantallaMisCitas> {
 }
 
 class _Tarjeta extends StatelessWidget {
-  const _Tarjeta(this.cita, {required this.alPedirCancelacion});
+  const _Tarjeta(
+    this.cita, {
+    required this.alPedirCancelacion,
+    required this.alCompartir,
+  });
 
   final CitaPortalResponse cita;
   final VoidCallback alPedirCancelacion;
+
+  /// `null` mientras se descarga.
+  final VoidCallback? alCompartir;
 
   @override
   Widget build(BuildContext context) {
@@ -146,15 +179,28 @@ class _Tarjeta extends StatelessWidget {
                 color: _colorDelEstado(cita.estado),
               ),
             ),
-            if (cita.estado == EstadoDeCita.pendiente ||
-                cita.estado == EstadoDeCita.confirmada)
-              Align(
-                alignment: Alignment.centerRight,
-                child: TextButton(
-                  onPressed: alPedirCancelacion,
-                  child: const Text('Pedir cancelación'),
-                ),
+            // El comprobante existe para cualquier estado; el de una
+            // cancelada lleva la marca.
+            Align(
+              alignment: Alignment.centerRight,
+              child: Wrap(
+                alignment: WrapAlignment.end,
+                spacing: VetcatEspaciado.s,
+                children: [
+                  TextButton.icon(
+                    onPressed: alCompartir,
+                    icon: const Icon(Icons.picture_as_pdf_outlined),
+                    label: const Text('Comprobante'),
+                  ),
+                  if (cita.estado == EstadoDeCita.pendiente ||
+                      cita.estado == EstadoDeCita.confirmada)
+                    TextButton(
+                      onPressed: alPedirCancelacion,
+                      child: const Text('Pedir cancelación'),
+                    ),
+                ],
               ),
+            ),
           ],
         ),
       ),

@@ -1,9 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vetcat_app/features/cliente/repositorio_del_portal.dart';
+import 'package:vetcat_app/features/expediente/compartidor_de_pdf.dart';
 import 'package:vetcat_core/vetcat_core.dart';
 
 import 'apoyo.dart';
+import 'apoyo_expediente.dart' show CompartidorFalso;
 import 'apoyo_portal.dart';
 
 CitaPortalResponse cita(
@@ -26,16 +30,20 @@ CitaPortalResponse cita(
 void main() {
   late Entorno e;
   late PortalFalso portal;
+  late CompartidorFalso compartidor;
 
   setUp(() {
     portal = PortalFalso();
+    compartidor = CompartidorFalso();
     e = Entorno();
     e.repositorio
       ..lista = [
         clinica(1, roles: const ['cliente']),
       ]
       ..alAbrir[1] = sesionDe(1, roles: const ['cliente']);
-    e.extra.add(repositorioDelPortalProvider.overrideWithValue(portal));
+    e.extra
+      ..add(repositorioDelPortalProvider.overrideWithValue(portal))
+      ..add(compartidorDePdfProvider.overrideWithValue(compartidor));
   });
 
   Future<void> irACitas(WidgetTester tester) async {
@@ -198,6 +206,73 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('Pedir cancelación'), findsNothing);
+      });
+    });
+
+    group('comprobante (AGE-015)', () {
+      testWidgets('descarga el PDF de la cita y lo comparte', (tester) async {
+        portal.citasDe = [cita(7, DateTime.utc(2026, 12, 20, 16))];
+        await irACitas(tester);
+
+        await tester.tap(find.text('Comprobante'));
+        await tester.pumpAndSettle();
+
+        expect(portal.comprobantesPedidos, [7]);
+        final compartido = compartidor.compartidos.single;
+        expect(compartido.nombre, 'cita-7.pdf');
+        expect(compartido.bytes, [37, 80, 68, 70, 7]);
+      });
+
+      testWidgets('una cita cancelada también tiene comprobante', (
+        tester,
+      ) async {
+        portal.citasDe = [
+          cita(
+            2,
+            DateTime.utc(2026, 11, 2, 16),
+            estado: EstadoDeCita.cancelada,
+          ),
+        ];
+        await irACitas(tester);
+        await tester.tap(find.text('Historial'));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('Comprobante'));
+        await tester.pumpAndSettle();
+
+        expect(portal.comprobantesPedidos, [2]);
+      });
+
+      testWidgets('si falla no enseña el texto del backend', (tester) async {
+        portal.citasDe = [cita(7, DateTime.utc(2026, 12, 20, 16))];
+        portal.errorDelComprobante = errorDeApi(500, 'NullPointerException');
+        await irACitas(tester);
+
+        await tester.tap(find.text('Comprobante'));
+        await tester.pumpAndSettle();
+
+        expect(find.textContaining('NullPointer'), findsNothing);
+        expect(find.byType(SnackBar), findsOneWidget);
+        expect(compartidor.compartidos, isEmpty);
+      });
+
+      testWidgets('mientras descarga no se puede pedir otra vez', (
+        tester,
+      ) async {
+        portal
+          ..citasDe = [cita(7, DateTime.utc(2026, 12, 20, 16))]
+          ..esperaDelComprobante = Completer<void>();
+        await irACitas(tester);
+
+        await tester.tap(find.text('Comprobante'));
+        await tester.pump();
+        await tester.tap(find.text('Comprobante'));
+        await tester.pump();
+        portal.esperaDelComprobante!.complete();
+        await tester.pumpAndSettle();
+
+        expect(portal.comprobantesPedidos, [7]);
+        expect(compartidor.compartidos, hasLength(1));
       });
     });
   });
