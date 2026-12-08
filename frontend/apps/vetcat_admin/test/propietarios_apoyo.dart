@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:vetcat_admin/app.dart';
 import 'package:vetcat_admin/datos/repositorio_de_mascotas.dart';
 import 'package:vetcat_admin/datos/repositorio_de_propietarios.dart';
+import 'package:vetcat_admin/datos/repositorio_del_portal.dart';
 import 'package:vetcat_core/vetcat_core.dart';
 
 import 'apoyo.dart';
@@ -103,6 +104,9 @@ class RepositorioDePropietariosFalso implements RepositorioDePropietarios {
 
   /// El falso de mascotas que comparte estos datos.
   late final RepositorioDeMascotasFalso mascotas;
+
+  /// El falso de la invitación al portal.
+  final portal = RepositorioDelPortalFalso();
 
   Map<int, PropietarioResponse> get _datos =>
       porClinica.putIfAbsent(_clinicaActiva(), () => {});
@@ -288,6 +292,27 @@ class RepositorioDeMascotasFalso implements RepositorioDeMascotas {
   }
 }
 
+/// `('invitar' | 'codigo', propietarioId)`.
+class RepositorioDelPortalFalso implements RepositorioDelPortal {
+  final List<(String, int)> pedidos = [];
+  final List<Object> errores = [];
+  DateTime expiraEn = DateTime.utc(2026, 12, 10, 18, 30);
+
+  @override
+  Future<DateTime> invitar(int propietarioId) async {
+    pedidos.add(('invitar', propietarioId));
+    if (errores.isNotEmpty) throw errores.removeAt(0);
+    return expiraEn;
+  }
+
+  @override
+  Future<CodigoDeVinculacion> generarCodigo(int propietarioId) async {
+    pedidos.add(('codigo', propietarioId));
+    if (errores.isNotEmpty) throw errores.removeAt(0);
+    return (codigo: 'K7P2-9QXM', expiraEn: expiraEn);
+  }
+}
+
 /// Arranca la consola con sesión en [clinicas] (entra en la primera si es la
 /// única) y abre Propietarios si el menú lo ofrece.
 Future<RepositorioDePropietariosFalso> abrirPropietarios(
@@ -316,6 +341,7 @@ Future<RepositorioDePropietariosFalso> abrirPropietarios(
         ...e.overrides,
         repositorioDePropietariosProvider.overrideWithValue(repositorio),
         repositorioDeMascotasProvider.overrideWithValue(mascotas),
+        repositorioDelPortalProvider.overrideWithValue(repositorio.portal),
       ],
       child: const VetcatAdmin(),
     ),
