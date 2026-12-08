@@ -7,6 +7,8 @@ import '../../navegacion/permisos.dart';
 import '../../navegacion/sin_permiso.dart';
 import '../../navegacion/sin_portal.dart';
 import '../../sesion/pantallas_de_sesion.dart';
+import '../notificaciones/bandeja_de_notificaciones.dart';
+import '../notificaciones/repositorio_de_notificaciones.dart';
 import 'controlador_de_clinica.dart';
 import 'funciones.dart';
 import 'menu_de_sesion.dart';
@@ -92,7 +94,15 @@ class _AreaDeClinicaState extends ConsumerState<AreaDeClinica> {
     return Scaffold(
       appBar: AppBar(
         title: Text(widget.estado.sesion.nombre),
-        actions: [MenuDeSesion(estado: widget.estado)],
+        actions: [
+          if (recibeNotificaciones(widget.estado.sesion.roles))
+            CampanaDeNotificaciones(
+              ruta: destino == Rutas.veterinario
+                  ? Rutas.notificacionesDelPersonal
+                  : Rutas.notificacionesDelCliente,
+            ),
+          MenuDeSesion(estado: widget.estado),
+        ],
       ),
       body: sinPortal
           ? const PantallaSinPortal()

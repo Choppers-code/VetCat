@@ -39,7 +39,7 @@ void main() {
     );
   });
 
-  test('«Mi plan» exige clínica abierta y rol clinica_admin', () {
+  test('«Mi plan» y Personal exigen clínica abierta y rol clinica_admin', () {
     final sinClinica = ConSesion(
       identidad: SesionFalsa(),
       clinicas: [clinica(1)],
@@ -58,5 +58,81 @@ void main() {
     expect(redirigir(sinClinica, Uri.parse(Rutas.miPlan)), Rutas.clinicas);
     expect(redirigir(conClinica, Uri.parse(Rutas.miPlan)), isNull);
     expect(redirigir(otroRol, Uri.parse(Rutas.miPlan)), Rutas.sinPermiso);
+    expect(redirigir(sinClinica, Uri.parse(Rutas.personal)), Rutas.clinicas);
+    expect(redirigir(conClinica, Uri.parse(Rutas.personal)), isNull);
+    expect(redirigir(otroRol, Uri.parse(Rutas.personal)), Rutas.sinPermiso);
+    expect(redirigir(sinClinica, Uri.parse(Rutas.configuracion)), Rutas.clinicas);
+    expect(redirigir(conClinica, Uri.parse(Rutas.configuracion)), isNull);
+    expect(
+      redirigir(otroRol, Uri.parse(Rutas.configuracion)),
+      Rutas.sinPermiso,
+    );
+  });
+
+  test('«Inventario» exige clínica abierta y rol admin o recepcionista', () {
+    final sinClinica = ConSesion(
+      identidad: SesionFalsa(),
+      clinicas: [clinica(1)],
+    );
+    final admin = ConSesion(
+      identidad: SesionFalsa(),
+      clinicas: [clinica(1)],
+      clinica: sesionDe(1, funciones: ['ventas', 'inventario']),
+    );
+    final recepcion = ConSesion(
+      identidad: SesionFalsa(),
+      clinicas: [clinica(1)],
+      clinica: sesionDe(
+        1,
+        roles: ['recepcionista'],
+        funciones: ['ventas', 'inventario'],
+      ),
+    );
+    final veterinario = ConSesion(
+      identidad: SesionFalsa(),
+      clinicas: [clinica(1)],
+      clinica: sesionDe(1, roles: ['veterinario']),
+    );
+
+    expect(redirigir(sinClinica, Uri.parse(Rutas.inventario)), Rutas.clinicas);
+    expect(redirigir(admin, Uri.parse(Rutas.inventario)), isNull);
+    expect(redirigir(recepcion, Uri.parse(Rutas.inventario)), isNull);
+    expect(
+      redirigir(veterinario, Uri.parse(Rutas.inventario)),
+      Rutas.sinPermiso,
+    );
+  });
+
+  test('«Inventario» se cierra si el plan no lo incluye', () {
+    final sinFuncion = ConSesion(
+      identidad: SesionFalsa(),
+      clinicas: [clinica(1)],
+      clinica: sesionDe(1),
+    );
+
+    expect(
+      redirigir(sinFuncion, Uri.parse(Rutas.inventario)),
+      Rutas.sinPermiso,
+    );
+  });
+
+  test('la caja la usan administrador y recepción, no el veterinario', () {
+    ConSesion conRol(List<String> roles) => ConSesion(
+      identidad: SesionFalsa(),
+      clinicas: [clinica(1)],
+      clinica: sesionDe(1, roles: roles),
+    );
+    final sinClinica = ConSesion(
+      identidad: SesionFalsa(),
+      clinicas: [clinica(1)],
+    );
+
+    expect(redirigir(conRol(['clinica_admin']), Uri.parse(Rutas.caja)), isNull);
+    expect(redirigir(conRol(['recepcionista']), Uri.parse(Rutas.caja)), isNull);
+    expect(
+      redirigir(conRol(['veterinario']), Uri.parse(Rutas.caja)),
+      Rutas.sinPermiso,
+    );
+    expect(redirigir(sinClinica, Uri.parse(Rutas.caja)), Rutas.clinicas);
   });
 }

@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:vetcat_app/features/veterinario/inicio.dart';
 import 'package:vetcat_app/navegacion/destinos.dart';
 import 'package:vetcat_app/navegacion/router.dart';
 import 'package:vetcat_ui/vetcat_ui.dart';
@@ -38,14 +39,14 @@ void main() {
     testWidgets('arranca en la vista de veterinario', (tester) async {
       await abrirRouter(tester, crearRouter());
 
-      expect(find.text('Vista profesional'), findsOneWidget);
+      expect(find.byType(MarcoDeVeterinario), findsOneWidget);
     });
 
     testWidgets('el árbol de cliente abre su inicio', (tester) async {
       await abrirRouter(tester, crearRouter(rutaInicial: Rutas.cliente));
 
       expect(find.text('Próximas citas'), findsOneWidget);
-      expect(find.text('Vista profesional'), findsNothing);
+      expect(find.byType(MarcoDeVeterinario), findsNothing);
     });
 
     testWidgets('se pasa de un árbol a otro sin dejar el anterior', (
@@ -61,7 +62,7 @@ void main() {
 
       router.go(Rutas.veterinario);
       await tester.pumpAndSettle();
-      expect(find.text('Vista profesional'), findsOneWidget);
+      expect(find.byType(MarcoDeVeterinario), findsOneWidget);
     });
 
     testWidgets('respeta la redirección que se le pase', (tester) async {
@@ -88,7 +89,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Próximas citas'), findsOneWidget);
-      expect(find.text('Vista profesional'), findsNothing);
+      expect(find.byType(MarcoDeVeterinario), findsNothing);
     });
 
     testWidgets('una ruta de la otra vista devuelve a la actual', (
@@ -97,7 +98,7 @@ void main() {
       dosRoles();
       await e.entrar(tester);
 
-      GoRouter.of(tester.element(find.text('Vista profesional')))
+      GoRouter.of(tester.element(find.byType(MarcoDeVeterinario)))
           .go(Rutas.cliente);
       await tester.pumpAndSettle();
 
@@ -114,7 +115,7 @@ void main() {
       await tester.tap(find.text('Iniciar sesión'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Vista profesional'), findsOneWidget);
+      expect(find.byType(MarcoDeVeterinario), findsOneWidget);
       expect(ubicacion(tester), Rutas.veterinario);
     });
 

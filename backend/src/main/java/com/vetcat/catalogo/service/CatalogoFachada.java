@@ -8,8 +8,10 @@ import java.time.ZoneId;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -51,6 +53,15 @@ public class CatalogoFachada {
         ZoneId.of(clinica.getZonaHoraria()));
   }
 
+  /** Clínicas activas: las que recorre la limpieza de retención de notificaciones (NOT-006). */
+  @Transactional(value = "catalogoTransactionManager", readOnly = true)
+  public List<Long> clinicasActivas() {
+    return clinicas.findAll().stream()
+        .filter(clinica -> "ACTIVA".equals(clinica.getEstado()))
+        .map(Clinica::getId)
+        .toList();
+  }
+
   /**
    * Personas de personal activas: el uso del límite \`usuarios\` (PLA-003). Los roles llegan del
    * módulo que los define, para que el uso y el límite cuenten lo mismo.
@@ -83,6 +94,21 @@ public class CatalogoFachada {
         .filter(m -> m.getClinicaId() == clinicaId && "veterinario".equals(m.getRol()))
         .map(UsuarioClinica::getNombre)
         .filter(nombre -> nombre != null && !nombre.isBlank());
+  }
+
+  /** Nombres visibles de miembros de la clínica por id de membresía; nunca llama a Keycloak. */
+  @Transactional(value = "catalogoTransactionManager", readOnly = true)
+  public Map<Long, String> nombresDeMiembros(long clinicaId, Collection<Long> ids) {
+    if (ids == null || ids.isEmpty()) {
+      return Map.of();
+    }
+    return membresias.findAllById(ids).stream()
+        .filter(membresia -> membresia.getClinicaId() == clinicaId)
+        .collect(
+            Collectors.toMap(
+                UsuarioClinica::getId,
+                membresia -> membresia.getNombre() == null ? "" : membresia.getNombre(),
+                (primero, segundo) -> primero));
   }
 
   @Transactional(value = "catalogoTransactionManager", readOnly = true)

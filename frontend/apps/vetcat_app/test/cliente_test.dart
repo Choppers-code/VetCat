@@ -105,7 +105,7 @@ void main() {
     expect(salidas, 1);
   });
 
-  testWidgets('la vista profesional no muestra esa barra', (tester) async {
+  testWidgets('la vista profesional no muestra esas secciones', (tester) async {
     e.repositorio
       ..lista = [
         clinica(1, roles: const ['veterinario']),
@@ -114,6 +114,7 @@ void main() {
 
     await e.entrar(tester);
 
-    expect(find.byType(NavigationBar), findsNothing);
+    expect(find.text('Perfil'), findsNothing);
+    expect(find.text('Mascotas'), findsNothing);
   });
 }

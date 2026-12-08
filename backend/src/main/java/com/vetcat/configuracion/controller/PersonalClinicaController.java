@@ -27,8 +27,7 @@ import org.springframework.web.bind.annotation.RestController;
  * Personal de la clínica del token (CON-002 a CON-004). Solo el {@code clinica_admin}.
  *
  * <p>La clínica sale del token y quien hace el cambio, de su {@code sub}; ninguno viene en la
- * petición. La persona se identifica por su identificador de Keycloak: crear la cuenta por correo
- * depende de la integración con Keycloak y no está aquí.
+ * petición. El alta identifica a la persona por su correo y crea o reutiliza su cuenta de Keycloak.
  */
 @RestController
 @RequestMapping("/api/v1/clinica/personal")
@@ -51,8 +50,7 @@ public class PersonalClinicaController {
   public Sobre<MiembroResponse> agregar(
       @Valid @RequestBody PersonalRequest datos, @AuthenticationPrincipal Jwt jwt) {
     return Sobre.ok(
-        personal.agregar(
-            clinicaId(), actor(jwt), datos.keycloakId(), datos.roles(), datos.nombre()));
+        personal.alta(clinicaId(), actor(jwt), datos.correo(), datos.nombre(), datos.roles()));
   }
 
   @PutMapping("/{keycloakId}/roles")

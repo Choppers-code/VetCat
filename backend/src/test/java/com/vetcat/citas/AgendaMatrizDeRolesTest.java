@@ -122,6 +122,10 @@ class AgendaMatrizDeRolesTest {
       {"consultorioId":1,"esCierre":false,"activo":true,"diaSemana":2,\
       "horaInicio":"09:00","horaFin":"17:00"}""";
 
+  private static final String HORARIO_VETERINARIO =
+      """
+      {"veterinarioId":{vet},"diaSemana":2,"horaInicio":"09:00","horaFin":"17:00"}""";
+
   private static final List<Operacion> MATRIZ =
       List.of(
           new Operacion(
@@ -229,6 +233,24 @@ class AgendaMatrizDeRolesTest {
           new Operacion("POST /api/v1/horarios", "POST", "/api/v1/horarios", HORARIO, ADMIN),
           new Operacion("PUT /api/v1/horarios/{id}", "PUT", "/api/v1/horarios/1", HORARIO, ADMIN),
           new Operacion(
+              "GET /api/v1/horarios-veterinario",
+              "GET",
+              "/api/v1/horarios-veterinario?veterinarioId={vet}",
+              null,
+              PERSONAL),
+          new Operacion(
+              "POST /api/v1/horarios-veterinario",
+              "POST",
+              "/api/v1/horarios-veterinario",
+              HORARIO_VETERINARIO,
+              ADMIN),
+          new Operacion(
+              "PUT /api/v1/horarios-veterinario/{id}",
+              "PUT",
+              "/api/v1/horarios-veterinario/1",
+              HORARIO_VETERINARIO,
+              ADMIN),
+          new Operacion(
               "GET /api/v1/disponibilidad",
               "GET",
               "/api/v1/disponibilidad?fecha="
@@ -307,8 +329,9 @@ class AgendaMatrizDeRolesTest {
     for (String esquema : List.of(esquemaA, esquemaB)) {
       ejecuta(
           ("TRUNCATE %1$s.solicitud_cancelacion_cita, %1$s.cita, %1$s.bloqueo_agenda,"
-                  + " %1$s.horario_consultorio, %1$s.consultorio, %1$s.vinculacion_portal,"
-                  + " %1$s.mascota, %1$s.propietario RESTART IDENTITY CASCADE")
+                  + " %1$s.horario_veterinario, %1$s.horario_consultorio, %1$s.consultorio,"
+                  + " %1$s.vinculacion_portal, %1$s.mascota, %1$s.propietario"
+                  + " RESTART IDENTITY CASCADE")
               .formatted(esquema));
     }
     ejecuta("DELETE FROM catalogo.usuario_clinica");
@@ -412,6 +435,10 @@ class AgendaMatrizDeRolesTest {
                 + " INSERT INTO %1$s.horario_consultorio (consultorio_id, dia_semana, inicio, fin)"
                 + " VALUES (1, 1, '09:00', '17:00')")
             .formatted(esquema));
+    ejecuta(
+        ("INSERT INTO %1$s.horario_veterinario (veterinario_id, dia_semana, inicio, fin)"
+                + " SELECT %2$d, d, '00:00', '23:59' FROM generate_series(1, 7) d")
+            .formatted(esquema, veterinario));
     for (int i = 0; i < citas; i++) {
       String hora = "%02d".formatted(9 + i);
       ejecuta(

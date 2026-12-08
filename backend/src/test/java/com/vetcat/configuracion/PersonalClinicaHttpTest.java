@@ -9,20 +9,26 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.vetcat.plataforma.dto.AltaClinicaRequest;
 import com.vetcat.plataforma.dto.ClinicaResponse;
+import com.vetcat.plataforma.service.AdministradorNoDisponibleException;
 import com.vetcat.plataforma.service.AprovisionamientoClinicaService;
 import com.vetcat.plataforma.service.RegistroAdministrador;
+import com.vetcat.plataforma.service.RegistroDePersonal;
 import com.vetcat.security.TokenTenantService;
+import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -65,13 +71,37 @@ class PersonalClinicaHttpTest {
   @Container
   static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:17.11-alpine");
 
-  /** Las pruebas no dependen de Keycloak. */
+  /** Las pruebas no dependen de Keycloak: id estable por correo y fallo conmutable. */
   @TestConfiguration
-  static class AdministradorDePrueba {
+  static class KeycloakDePrueba {
+    static final Map<String, UUID> IDS = new ConcurrentHashMap<>();
+    static final AtomicBoolean FALLA = new AtomicBoolean();
+
+    static UUID idDe(String correo) {
+      return IDS.computeIfAbsent(
+          correo, c -> UUID.nameUUIDFromBytes(c.getBytes(StandardCharsets.UTF_8)));
+    }
+
+    static void reinicia() {
+      IDS.clear();
+      FALLA.set(false);
+    }
+
     @Bean
     @Primary
     RegistroAdministrador registroAdministrador() {
       return (clinicaId, nombre, correo) -> UUID.randomUUID();
+    }
+
+    @Bean
+    @Primary
+    RegistroDePersonal registroDePersonal() {
+      return (clinicaId, nombre, correo, roles) -> {
+        if (FALLA.get()) {
+          throw new AdministradorNoDisponibleException();
+        }
+        return idDe(correo);
+      };
     }
   }
 
@@ -102,6 +132,7 @@ class PersonalClinicaHttpTest {
   private static final UUID VETERINARIA = UUID.randomUUID();
   private static final UUID ADMIN_DE_B = UUID.randomUUID();
   private static final UUID NUEVA = UUID.randomUUID();
+  private static final String CORREO_NUEVA = "nueva@vetcat.dev";
 
   @Autowired MockMvc mockMvc;
   @Autowired TokenTenantService tokens;
@@ -113,6 +144,8 @@ class PersonalClinicaHttpTest {
    */
   @BeforeEach
   void preparaDosClinicas() throws SQLException {
+    KeycloakDePrueba.reinicia();
+    KeycloakDePrueba.IDS.put(CORREO_NUEVA, NUEVA);
     if (clinicaA == null) {
       clinicaA = aprovisionamiento.aprovisionar(alta("Clínica A", "a@vetcat.dev"));
       clinicaB = aprovisionamiento.aprovisionar(alta("Clínica B", "b@vetcat.dev"));
@@ -187,20 +220,89 @@ class PersonalClinicaHttpTest {
   }
 
   @Test
-  void agrega_a_una_persona_solo_en_la_clinica_del_token_y_no_dos_veces() throws Exception {
+  void da_de_alta_por_correo_solo_en_la_clinica_del_token_y_es_idempotente() throws Exception {
     String cuerpo =
         """
-        {"keycloakId": "%s", "roles": ["recepcionista"]}"""
-            .formatted(NUEVA);
+        {"correo": "%s", "nombre": "Dra. Nueva", "roles": ["recepcionista"]}"""
+            .formatted(CORREO_NUEVA);
 
     admin(conCuerpo(post(RUTA), cuerpo))
         .andExpect(status().isCreated())
         .andExpect(jsonPath("$.data.roles[0]").value("recepcionista"))
-        .andExpect(jsonPath("$.data.estado").value("ACTIVO"));
+        .andExpect(jsonPath("$.data.estado").value("ACTIVO"))
+        .andExpect(jsonPath("$.data.nombre").value("Dra. Nueva"));
     assertThat(filas(NUEVA, clinicaA)).isEqualTo("recepcionista:ACTIVO");
     assertThat(filas(NUEVA, clinicaB)).as("la otra clínica no cambia").isEmpty();
 
-    admin(conCuerpo(post(RUTA), cuerpo)).andExpect(status().isConflict());
+    admin(
+            conCuerpo(
+                post(RUTA),
+                """
+                {"correo": "%s", "nombre": "Dra. Reciente",
+                 "roles": ["veterinario", "recepcionista"]}"""
+                    .formatted(CORREO_NUEVA)))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.data.roles.length()").value(2))
+        .andExpect(jsonPath("$.data.nombre").value("Dra. Reciente"));
+    assertThat(filas(NUEVA, clinicaA)).isEqualTo("recepcionista:ACTIVO,veterinario:ACTIVO");
+  }
+
+  @Test
+  void reutiliza_la_cuenta_que_ya_existe_y_la_anade_a_otra_clinica() throws Exception {
+    UUID existente = UUID.randomUUID();
+    KeycloakDePrueba.IDS.put("compartida@vetcat.dev", existente);
+    fila(existente, clinicaB, "recepcionista");
+
+    admin(
+            conCuerpo(
+                post(RUTA),
+                """
+                {"correo": "compartida@vetcat.dev", "nombre": "Compartida",
+                 "roles": ["veterinario"]}"""))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.data.keycloakId").value(existente.toString()));
+
+    assertThat(filas(existente, clinicaA)).isEqualTo("veterinario:ACTIVO");
+    assertThat(filas(existente, clinicaB)).isEqualTo("recepcionista:ACTIVO");
+  }
+
+  @Test
+  void si_keycloak_no_responde_responde_503_y_no_crea_pertenencia() throws Exception {
+    KeycloakDePrueba.FALLA.set(true);
+
+    admin(
+            conCuerpo(
+                post(RUTA),
+                """
+                {"correo": "sin-keycloak@vetcat.dev", "nombre": "Sin Keycloak",
+                 "roles": ["veterinario"]}"""))
+        .andExpect(status().isServiceUnavailable())
+        .andExpect(jsonPath("$.success").value(false))
+        .andExpect(
+            jsonPath("$.message")
+                .value("El alta de personal no está disponible: Keycloak no respondió"));
+
+    UUID id = UUID.nameUUIDFromBytes("sin-keycloak@vetcat.dev".getBytes(StandardCharsets.UTF_8));
+    assertThat(filas(id, clinicaA)).isEmpty();
+  }
+
+  @Test
+  void el_alta_no_deja_a_la_clinica_sin_administrador() throws Exception {
+    fila(ADMIN_DE_B, clinicaB, "veterinario");
+    KeycloakDePrueba.IDS.put("admin-b@vetcat.dev", ADMIN_DE_B);
+
+    como(
+            ADMIN_DE_B,
+            "clinica_admin",
+            clinicaB,
+            conCuerpo(
+                post(RUTA),
+                """
+                {"correo": "admin-b@vetcat.dev", "nombre": "Admin B",
+                 "roles": ["veterinario"]}"""))
+        .andExpect(status().isConflict());
+
+    assertThat(filas(ADMIN_DE_B, clinicaB)).isEqualTo("clinica_admin:ACTIVO,veterinario:ACTIVO");
   }
 
   @Test
@@ -208,11 +310,23 @@ class PersonalClinicaHttpTest {
     for (String roles : List.of("[\"cliente\"]", "[\"super_admin\"]")) {
       admin(
               conCuerpo(
-                  post(RUTA), "{\"keycloakId\": \"%s\", \"roles\": %s}".formatted(NUEVA, roles)))
+                  post(RUTA),
+                  "{\"correo\": \"%s\", \"nombre\": \"Nueva\", \"roles\": %s}"
+                      .formatted(CORREO_NUEVA, roles)))
           .andExpect(status().is(422))
           .andExpect(jsonPath("$.success").value(false));
     }
-    admin(conCuerpo(post(RUTA), "{\"keycloakId\": \"%s\", \"roles\": []}".formatted(NUEVA)))
+    admin(
+            conCuerpo(
+                post(RUTA),
+                "{\"correo\": \"%s\", \"nombre\": \"Nueva\", \"roles\": []}"
+                    .formatted(CORREO_NUEVA)))
+        .andExpect(status().is(422));
+    admin(
+            conCuerpo(
+                post(RUTA),
+                "{\"correo\": \"no-es-correo\", \"nombre\": \"Nueva\","
+                    + " \"roles\": [\"veterinario\"]}"))
         .andExpect(status().is(422));
     assertThat(filas(NUEVA, clinicaA)).isEmpty();
   }
@@ -319,7 +433,8 @@ class PersonalClinicaHttpTest {
             clinicaA,
             conCuerpo(
                 post(RUTA),
-                "{\"keycloakId\": \"%s\", \"roles\": [\"recepcionista\"]}".formatted(NUEVA)))
+                "{\"correo\": \"%s\", \"nombre\": \"Nueva\",".formatted(CORREO_NUEVA)
+                    + " \"roles\": [\"recepcionista\"]}"))
         .andExpect(status().isForbidden());
     como(persona, rol, clinicaA, conCuerpo(put(RUTA + "/" + VETERINARIA + "/roles"), roles))
         .andExpect(status().isForbidden());

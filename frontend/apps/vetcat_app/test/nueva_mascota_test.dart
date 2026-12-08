@@ -55,7 +55,7 @@ void main() {
     tester.view.physicalSize = const Size(800, 2000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    await e.entrar(tester);
+    await e.entrarAPacientes(tester);
     await tester.enterText(find.byType(TextField), 'luna');
     await tester.testTextInput.receiveAction(TextInputAction.search);
     await tester.pumpAndSettle();

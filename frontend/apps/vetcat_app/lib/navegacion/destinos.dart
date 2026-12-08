@@ -6,15 +6,18 @@ abstract final class Rutas {
   static const clienteMascotas = '$cliente/mascotas';
   static const clienteCitas = '$cliente/citas';
   static const clientePerfil = '$cliente/perfil';
+  static const propietarios = '$veterinario/propietarios';
   static const agenda = '$veterinario/agenda';
   static const nuevaCita = '$agenda/nueva';
   static const vacunas = '$veterinario/vacunas';
   static const solicitudes = '$veterinario/solicitudes';
   static const cancelaciones = '$veterinario/cancelaciones';
+  static const notificacionesDelPersonal = '$veterinario/notificaciones';
+  static const notificacionesDelCliente = '$cliente/notificaciones';
 
   static String clienteMascota(int id) => '$clienteMascotas/$id';
 
-  static String mascota(int id) => '$veterinario/mascotas/$id';
+  static String mascota(int id) => '$propietarios/mascotas/$id';
 
   static String consulta(int id) => '$veterinario/consultas/$id';
 

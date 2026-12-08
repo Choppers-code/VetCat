@@ -1,6 +1,7 @@
 import 'package:go_router/go_router.dart';
 
 import '../../navegacion/destinos.dart';
+import '../notificaciones/bandeja_de_notificaciones.dart';
 import 'inicio.dart';
 import 'mis_citas.dart';
 import 'mis_mascotas.dart';
@@ -34,6 +35,11 @@ final rutasDeCliente = ShellRoute(
     GoRoute(
       path: Rutas.clientePerfil,
       builder: (context, state) => const PerfilDeCliente(),
+    ),
+    GoRoute(
+      path: Rutas.notificacionesDelCliente,
+      builder: (context, state) =>
+          const PantallaDeNotificaciones(deCliente: true),
     ),
   ],
 );

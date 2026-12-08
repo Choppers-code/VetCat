@@ -76,6 +76,36 @@ class ApiCliente {
     required T Function(Object? datos) convertir,
   }) => solicitar('PUT', ruta, cuerpo: cuerpo, convertir: convertir);
 
+  /// PUT de bytes con su tipo, sin cuerpo JSON (por ejemplo el logo de la
+  /// clínica, CON-010). El sobre de la respuesta se ignora.
+  Future<void> enviarBytes(
+    String ruta, {
+    required List<int> bytes,
+    required String tipo,
+  }) async {
+    try {
+      await _dio.put<void>(
+        ruta,
+        data: Stream<List<int>>.value(bytes),
+        options: Options(
+          contentType: tipo,
+          headers: {Headers.contentLengthHeader: bytes.length},
+        ),
+      );
+    } on DioException catch (e) {
+      throw _traducirError(e);
+    }
+  }
+
+  /// DELETE que no espera cuerpo (204), como quitar el logo (CON-010).
+  Future<void> borrar(String ruta) async {
+    try {
+      await _dio.delete<void>(ruta);
+    } on DioException catch (e) {
+      throw _traducirError(e);
+    }
+  }
+
   /// GET de un archivo binario (por ejemplo la receta en PDF, EXP-009).
   /// Devuelve los bytes tal cual llegan; en 4xx/5xx lanza [ErrorDeApi] con el
   /// mensaje del sobre, que el backend manda como JSON aunque el éxito sea

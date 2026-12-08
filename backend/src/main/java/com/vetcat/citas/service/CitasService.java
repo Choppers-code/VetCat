@@ -12,14 +12,17 @@ import com.vetcat.citas.entity.BloqueoAgenda;
 import com.vetcat.citas.entity.Cita;
 import com.vetcat.citas.entity.Consultorio;
 import com.vetcat.citas.entity.HorarioConsultorio;
+import com.vetcat.citas.entity.HorarioVeterinario;
 import com.vetcat.citas.entity.SolicitudCancelacionCita;
 import com.vetcat.citas.repository.BloqueoAgendaRepository;
 import com.vetcat.citas.repository.CitaRepository;
 import com.vetcat.citas.repository.ConsultorioRepository;
 import com.vetcat.citas.repository.HorarioConsultorioRepository;
+import com.vetcat.citas.repository.HorarioVeterinarioRepository;
 import com.vetcat.citas.repository.SolicitudCancelacionCitaRepository;
 import com.vetcat.mascotas.dto.MascotaResponse;
 import com.vetcat.mascotas.service.MascotaFachada;
+import com.vetcat.notificaciones.service.EventoAviso;
 import com.vetcat.planes.service.VerificadorDePlan;
 import com.vetcat.propietarios.service.PropietarioFachada;
 import com.vetcat.shared.AgendaException;
@@ -63,11 +66,13 @@ public class CitasService {
   private final CitaRepository citas;
   private final ConsultorioRepository consultorios;
   private final HorarioConsultorioRepository horarios;
+  private final HorarioVeterinarioRepository horariosVeterinario;
   private final BloqueoAgendaRepository bloqueos;
   private final CatalogoFachada catalogo;
   private final MascotaFachada mascotas;
   private final PropietarioFachada propietarios;
   private final SolicitudCancelacionCitaRepository solicitudesCancelacion;
+  private final AvisosDeAgenda avisos;
   private final VerificadorDePlan planes;
   private final Clock reloj;
 
@@ -75,21 +80,25 @@ public class CitasService {
       CitaRepository citas,
       ConsultorioRepository consultorios,
       HorarioConsultorioRepository horarios,
+      HorarioVeterinarioRepository horariosVeterinario,
       BloqueoAgendaRepository bloqueos,
       CatalogoFachada catalogo,
       MascotaFachada mascotas,
       PropietarioFachada propietarios,
       SolicitudCancelacionCitaRepository solicitudesCancelacion,
+      AvisosDeAgenda avisos,
       VerificadorDePlan planes,
       Clock reloj) {
     this.citas = citas;
     this.consultorios = consultorios;
     this.horarios = horarios;
+    this.horariosVeterinario = horariosVeterinario;
     this.bloqueos = bloqueos;
     this.catalogo = catalogo;
     this.mascotas = mascotas;
     this.propietarios = propietarios;
     this.solicitudesCancelacion = solicitudesCancelacion;
+    this.avisos = avisos;
     this.planes = planes;
     this.reloj = reloj;
   }
@@ -173,7 +182,13 @@ public class CitasService {
 
   @PreAuthorize("hasAnyRole('clinica_admin', 'recepcionista', 'veterinario', 'cliente')")
   public CitaResponse crear(CitaRequest request, Jwt identidad) {
-    return respuesta(guardarNueva(request, identidad, null));
+    Cita cita = guardarNueva(request, identidad, null);
+    if ("PERSONAL".equals(cita.getOrigen())) {
+      avisos.cita(cita, EventoAviso.CITA_REGISTRADA);
+    } else {
+      avisos.citaSolicitada(cita);
+    }
+    return respuesta(cita);
   }
 
   @PreAuthorize("hasRole('veterinario')")
@@ -182,6 +197,7 @@ public class CitasService {
     validarEstado(cita, "PENDIENTE");
     cita.cambiarEstado("CONFIRMADA");
     citas.registrarCambio(id, "CITA_CONFIRMADA", uuidIdentidad(identidad.getSubject()));
+    avisos.cita(cita, EventoAviso.CITA_CONFIRMADA);
     return respuesta(cita);
   }
 
@@ -237,6 +253,7 @@ public class CitasService {
     }
     Cita nueva = guardarNueva(request, identidad, id);
     citas.registrarCambio(nueva.getId(), "CITA_CREADA_POR_REPROGRAMACION", actor);
+    avisos.cita(nueva, EventoAviso.CITA_REPROGRAMADA);
     return respuesta(nueva);
   }
 
@@ -318,6 +335,7 @@ public class CitasService {
     } else {
       throw error(HttpStatus.UNPROCESSABLE_CONTENT, "Tipo de cita no válido");
     }
+    validarHorarioVeterinario(request.veterinarioId(), inicio, fin, zona);
 
     try {
       Cita cita =
@@ -372,6 +390,8 @@ public class CitasService {
         solicitudesCancelacion.findByCitaIdAndEstado(citaId, "PENDIENTE");
     if (existente.isPresent()) {
       SolicitudCancelacionCita solicitud = existente.get();
+      // Un reintento no duplica el aviso: la clave de deduplicación es la solicitud.
+      avisos.solicitudPendiente(cita, solicitud);
       return respuestaSolicitud(solicitud);
     }
     if (!"PENDIENTE".equals(cita.getEstado()) && !"CONFIRMADA".equals(cita.getEstado())) {
@@ -381,6 +401,7 @@ public class CitasService {
         solicitudesCancelacion.saveAndFlush(
             new SolicitudCancelacionCita(
                 citaId, cliente, opcional(request == null ? null : request.motivo())));
+    avisos.solicitudPendiente(cita, solicitud);
     return respuestaSolicitud(solicitud);
   }
 
@@ -406,6 +427,7 @@ public class CitasService {
     cita.cancelar(miembroId, request.motivo().strip());
     citas.save(cita);
     citas.registrarCambio(id, "CITA_CANCELADA", actor);
+    avisos.cita(cita, EventoAviso.CITA_CANCELADA);
     solicitudesCancelacion
         .findByCitaIdAndEstado(id, "PENDIENTE")
         .ifPresent(
@@ -413,6 +435,7 @@ public class CitasService {
               solicitud.resolver(
                   "APROBADA", miembroId, "La clínica canceló la cita", reloj.instant());
               solicitudesCancelacion.save(solicitud);
+              avisos.solicitudResuelta(solicitud);
             });
     return respuesta(cita);
   }
@@ -503,6 +526,7 @@ public class CitasService {
       solicitud.resolver("RECHAZADA", resueltaPor, motivo, ahora);
     }
     solicitudesCancelacion.save(solicitud);
+    avisos.solicitudResuelta(solicitud);
     return respuestaSolicitud(solicitud);
   }
 
@@ -566,6 +590,27 @@ public class CitasService {
       throw error(
           HttpStatus.UNPROCESSABLE_CONTENT,
           "La cita cae dentro de un bloqueo " + destino + ": " + bloqueo.getMotivo());
+    }
+  }
+
+  /** Misma regla que /disponibilidad: sin franja del veterinario no hay cita posible (CON-006). */
+  private void validarHorarioVeterinario(
+      Long veterinarioId, Instant inicio, Instant fin, ZoneId zona) {
+    var inicioLocal = inicio.atZone(zona);
+    var finLocal = fin.atZone(zona);
+    List<HorarioVeterinario> efectivos =
+        HorarioAgenda.efectivosVeterinario(
+            horariosVeterinario.findByVeterinarioIdOrderById(veterinarioId),
+            inicioLocal.toLocalDate());
+    if (efectivos.isEmpty()) {
+      throw error(
+          HttpStatus.UNPROCESSABLE_CONTENT,
+          "El veterinario no tiene horario laboral definido para esa fecha");
+    }
+    if (!HorarioAgenda.contieneVeterinario(efectivos, inicioLocal, finLocal)) {
+      throw error(
+          HttpStatus.UNPROCESSABLE_CONTENT,
+          "La cita está fuera del horario laboral del veterinario");
     }
   }
 

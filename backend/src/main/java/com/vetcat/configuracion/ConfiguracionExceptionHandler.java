@@ -2,9 +2,9 @@ package com.vetcat.configuracion;
 
 import com.vetcat.configuracion.service.AutoasignacionDeRolesException;
 import com.vetcat.configuracion.service.LogoInvalidoException;
-import com.vetcat.configuracion.service.MiembroExistenteException;
 import com.vetcat.configuracion.service.MiembroNoEncontradoException;
 import com.vetcat.configuracion.service.PersonalInvalidoException;
+import com.vetcat.configuracion.service.PersonalNoDisponibleException;
 import com.vetcat.configuracion.service.UltimoAdministradorException;
 import com.vetcat.shared.Sobre;
 import org.springframework.http.HttpStatus;
@@ -19,12 +19,6 @@ public class ConfiguracionExceptionHandler {
   @ExceptionHandler(AutoasignacionDeRolesException.class)
   @ResponseStatus(HttpStatus.FORBIDDEN)
   public Sobre<Void> autoasignacion(AutoasignacionDeRolesException excepcion) {
-    return Sobre.error(excepcion.getMessage());
-  }
-
-  @ExceptionHandler(MiembroExistenteException.class)
-  @ResponseStatus(HttpStatus.CONFLICT)
-  public Sobre<Void> miembroExistente(MiembroExistenteException excepcion) {
     return Sobre.error(excepcion.getMessage());
   }
 
@@ -49,6 +43,12 @@ public class ConfiguracionExceptionHandler {
   @ExceptionHandler(LogoInvalidoException.class)
   @ResponseStatus(HttpStatus.UNPROCESSABLE_CONTENT)
   public Sobre<Void> logoInvalido(LogoInvalidoException excepcion) {
+    return Sobre.error(excepcion.getMessage());
+  }
+
+  @ExceptionHandler(PersonalNoDisponibleException.class)
+  @ResponseStatus(HttpStatus.SERVICE_UNAVAILABLE)
+  public Sobre<Void> personalNoDisponible(PersonalNoDisponibleException excepcion) {
     return Sobre.error(excepcion.getMessage());
   }
 }

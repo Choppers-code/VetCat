@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:vetcat_app/features/veterinario/inicio.dart';
 import 'package:vetcat_app/features/propietarios/repositorio_de_propietarios.dart';
 import 'package:vetcat_app/features/sesion/funciones.dart';
 import 'package:vetcat_app/navegacion/permisos.dart';
@@ -64,7 +65,7 @@ void main() {
       conSesion(['veterinario'], []);
       await e.entrar(tester);
 
-      expect(find.text('Vista profesional'), findsOneWidget);
+      expect(find.byType(MarcoDeVeterinario), findsOneWidget);
       expect(find.text(mensajeSinPortal), findsNothing);
     });
 
