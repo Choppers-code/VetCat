@@ -8,6 +8,7 @@ import com.vetcat.plataforma.service.MigradorTenant;
 import com.vetcat.plataforma.service.ReconciliacionTenantService;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
+import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -24,6 +25,7 @@ import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -162,6 +164,33 @@ class MigradorTenantTest {
     String esquema = clinicaPendiente();
 
     assertThatThrownBy(() -> migrador(ROTAS).aplicar(esquema)).isInstanceOf(RuntimeException.class);
+
+    assertThat(estados.estadoDe(esquema)).contains("fallida");
+  }
+
+  @Test
+  void una_ubicacion_que_no_existe_deja_el_esquema_fallido(@TempDir Path carpeta)
+      throws SQLException {
+    String esquema = clinicaPendiente();
+    String ubicacion = "filesystem:" + carpeta.resolve("no-existe").toAbsolutePath();
+
+    // Sin failOnMissingLocations, Flyway solo avisaba y el esquema quedaba vacío pero
+    // aplicado (#572).
+    assertThatThrownBy(() -> migrador(ubicacion).aplicar(esquema))
+        .isInstanceOf(RuntimeException.class);
+
+    assertThat(estados.estadoDe(esquema)).contains("fallida");
+    assertThat(texto("SELECT to_regclass('" + esquema + ".mascota')::text")).isNull();
+  }
+
+  @Test
+  void una_ubicacion_vacia_deja_el_esquema_fallido(@TempDir Path carpeta) throws SQLException {
+    String esquema = clinicaPendiente();
+    String ubicacion = "filesystem:" + carpeta.toAbsolutePath();
+
+    assertThatThrownBy(() -> migrador(ubicacion).aplicar(esquema))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("ninguna migración de tenant");
 
     assertThat(estados.estadoDe(esquema)).contains("fallida");
   }
