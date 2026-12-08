@@ -125,7 +125,7 @@ if (-not $Destino) { $Destino = [IO.Path]::GetTempPath() }
 $destinoRaiz = [IO.Path]::GetFullPath($Destino)
 $tempSistema = [IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd('\')
 $dentroDeTemp = $destinoRaiz.TrimEnd('\').Equals($tempSistema, [StringComparison]::OrdinalIgnoreCase) -or
-    $destinoRaiz.StartsWith($tempSistema + '', [StringComparison]::OrdinalIgnoreCase)
+    $destinoRaiz.StartsWith($tempSistema + '\', [StringComparison]::OrdinalIgnoreCase)
 $hojaDestino = Split-Path -Leaf $destinoRaiz
 if (-not $dentroDeTemp -and $hojaDestino -notmatch '(?i)(prueba|test|tmp|temp)') {
     throw "El destino $destinoRaiz no parece de prueba: usa una carpeta temporal o una que se llame *prueba*, *test* o *tmp* (o no pases -Destino)."

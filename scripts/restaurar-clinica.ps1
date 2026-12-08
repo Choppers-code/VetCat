@@ -334,7 +334,7 @@ COMMIT;
     if ($tablas -ne [int]$manifiesto.tablas_esquema) {
         throw "El esquema no coincide: $tablas tablas, el respaldo tenía $($manifiesto.tablas_esquema)."
     }
-    $version = @(Invoke-Psql "SELECT coalesce(max(version), '0') FROM $esquema.flyway_schema_history WHERE success;" $usuarioVetcat $baseVetcat)[0]
+    $version = @(Invoke-Psql "SELECT coalesce((SELECT version FROM $esquema.flyway_schema_history WHERE success AND version IS NOT NULL ORDER BY string_to_array(version, '.')::int[] DESC LIMIT 1), '0');" $usuarioVetcat $baseVetcat)[0]
 
     $otrasDespues = @(Invoke-Psql "SELECT md5(coalesce(string_agg(c::text, '|' ORDER BY c.id), '')) FROM catalogo.clinica c WHERE c.id <> $idClinica;" $usuarioVetcat $baseVetcat)[0]
     $pertenenciaDespues = @(Invoke-Psql "SELECT md5(coalesce(string_agg(u::text, '|' ORDER BY u.id), '')) FROM catalogo.usuario_clinica u WHERE u.clinica_id <> $idClinica;" $usuarioVetcat $baseVetcat)[0]
