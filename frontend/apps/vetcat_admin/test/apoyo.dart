@@ -2,9 +2,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vetcat_admin/app.dart';
+import 'package:vetcat_admin/datos/modelos_de_configuracion.dart';
 import 'package:vetcat_admin/datos/modelos_de_plan.dart';
 import 'package:vetcat_admin/datos/modelos_de_plataforma.dart';
 import 'package:vetcat_admin/datos/proveedores.dart';
+import 'package:vetcat_admin/datos/repositorio_de_configuracion.dart';
 import 'package:vetcat_admin/datos/repositorio_de_plan_de_clinica.dart';
 import 'package:vetcat_admin/datos/repositorio_de_plataforma.dart';
 import 'package:vetcat_admin/datos/repositorio_de_sesion.dart';
@@ -185,6 +187,38 @@ class RepositorioDePlanDeClinicaFalso implements RepositorioDePlanDeClinica {
   }
 }
 
+class RepositorioDeConfiguracionFalso implements RepositorioDeConfiguracion {
+  DatosDeClinica actuales = const DatosDeClinica(
+    nombre: 'Clínica Uno',
+    direccion: 'Av. Siempre Viva 742',
+    telefono: '555 123 4567',
+    zonaHoraria: 'America/Mexico_City',
+  );
+  Object? errorAlLeer;
+  Object? errorAlGuardar;
+  final List<DatosDeClinicaRequest> guardados = [];
+
+  @override
+  Future<DatosDeClinica> datos() async {
+    if (errorAlLeer != null) throw errorAlLeer!;
+    return actuales;
+  }
+
+  @override
+  Future<DatosDeClinica> guardarDatos(DatosDeClinicaRequest datos) async {
+    guardados.add(datos);
+    if (errorAlGuardar != null) throw errorAlGuardar!;
+    return actuales = DatosDeClinica(
+      nombre: datos.nombre,
+      direccion: datos.direccion,
+      telefono: datos.telefono,
+      correo: datos.correo,
+      horarioAtencion: datos.horarioAtencion,
+      zonaHoraria: actuales.zonaHoraria,
+    );
+  }
+}
+
 ClinicaDelUsuario clinica(
   int id, {
   String estado = 'ACTIVA',
@@ -272,12 +306,14 @@ class Entorno {
   final sesiones = RepositorioDeSesionFalso();
   final plataforma = RepositorioDePlataformaFalso();
   final plan = RepositorioDePlanDeClinicaFalso();
+  final configuracion = RepositorioDeConfiguracionFalso();
 
   List<Override> get overrides => [
     autenticadorProvider.overrideWithValue(auth),
     repositorioDeSesionProvider.overrideWithValue(sesiones),
     repositorioDePlataformaProvider.overrideWithValue(plataforma),
     repositorioDePlanDeClinicaProvider.overrideWithValue(plan),
+    repositorioDeConfiguracionProvider.overrideWithValue(configuracion),
   ];
 
   Future<void> abrir(WidgetTester tester) async {

@@ -58,5 +58,14 @@ void main() {
     expect(redirigir(sinClinica, Uri.parse(Rutas.miPlan)), Rutas.clinicas);
     expect(redirigir(conClinica, Uri.parse(Rutas.miPlan)), isNull);
     expect(redirigir(otroRol, Uri.parse(Rutas.miPlan)), Rutas.sinPermiso);
+    expect(
+      redirigir(sinClinica, Uri.parse(Rutas.configuracion)),
+      Rutas.clinicas,
+    );
+    expect(redirigir(conClinica, Uri.parse(Rutas.configuracion)), isNull);
+    expect(
+      redirigir(otroRol, Uri.parse(Rutas.configuracion)),
+      Rutas.sinPermiso,
+    );
   });
 }

@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../features/sesion/acceso.dart';
+import '../features/clinica/configuracion.dart';
 import '../features/clinica/mi_plan.dart';
 import '../features/sesion/elegir_clinica.dart';
 import '../features/sesion/espera.dart';
@@ -55,6 +56,10 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: Rutas.miPlan,
             builder: (_, _) => const PantallaMiPlan(),
+          ),
+          GoRoute(
+            path: Rutas.configuracion,
+            builder: (_, _) => const PantallaDeConfiguracion(),
           ),
         ],
       ),

@@ -3,8 +3,10 @@ import 'package:vetcat_core/vetcat_core.dart';
 
 import '../sesion/controlador_de_sesion.dart';
 import '../sesion/token_en_memoria.dart';
+import 'modelos_de_configuracion.dart';
 import 'modelos_de_plan.dart';
 import 'modelos_de_plataforma.dart';
+import 'repositorio_de_configuracion.dart';
 import 'repositorio_de_plan_de_clinica.dart';
 import 'repositorio_de_plataforma.dart';
 import 'repositorio_de_sesion.dart';
@@ -27,6 +29,10 @@ final repositorioDePlanDeClinicaProvider = Provider<RepositorioDePlanDeClinica>(
   (ref) => RepositorioDePlanDeClinica(ref.watch(apiProvider)),
 );
 
+final repositorioDeConfiguracionProvider = Provider<RepositorioDeConfiguracion>(
+  (ref) => RepositorioDeConfiguracion(ref.watch(apiProvider)),
+);
+
 /// Clínica activa; todo provider con datos de una clínica lo observa para no
 /// heredar los de otra.
 final clinicaActivaProvider = Provider<int?>((ref) {
@@ -47,4 +53,11 @@ final clinicasDePlataformaProvider =
 final miPlanProvider = FutureProvider.autoDispose<PlanDeClinica>((ref) {
   ref.watch(clinicaActivaProvider);
   return ref.watch(repositorioDePlanDeClinicaProvider).miPlan();
+});
+
+final datosDeClinicaProvider = FutureProvider.autoDispose<DatosDeClinica>((
+  ref,
+) {
+  ref.watch(clinicaActivaProvider);
+  return ref.watch(repositorioDeConfiguracionProvider).datos();
 });
