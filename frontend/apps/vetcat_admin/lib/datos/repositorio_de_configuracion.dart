@@ -1,6 +1,7 @@
 import 'package:vetcat_core/vetcat_core.dart';
 
 import 'modelos_de_configuracion.dart';
+import 'zona_de_la_clinica.dart';
 
 /// Configuración de la clínica activa (CON). Solo `clinica_admin`; el backend
 /// lo vuelve a comprobar con el token de la clínica.
@@ -125,13 +126,16 @@ class RepositorioDeConfiguracion {
     convertir: (datos) => _lista(datos, Veterinario.desdeJson),
   );
 
-  Future<List<Bloqueo>> bloqueos(DateTime desde, DateTime hasta) =>
-      _api.obtener(
-        '/bloqueos',
-        parametros: {
-          'desde': isoConDesplazamiento(desde),
-          'hasta': isoConDesplazamiento(hasta),
-        },
+  Future<List<Bloqueo>> bloqueos(
+    DateTime desde,
+    DateTime hasta, {
+    String? zona,
+  }) => _api.obtener(
+    '/bloqueos',
+    parametros: {
+      'desde': isoConDesfase(desde, desfaseDeZona(zona, desde)),
+      'hasta': isoConDesfase(hasta, desfaseDeZona(zona, hasta)),
+    },
         convertir: (datos) => _lista(datos, Bloqueo.desdeJson),
       );
 
@@ -172,20 +176,6 @@ class RepositorioDeConfiguracion {
     for (final elemento in datos! as List)
       convertir(elemento as Map<String, Object?>),
   ];
-}
-
-/// Fecha local con su desplazamiento, como la espera la API en `/bloqueos`
-/// (OffsetDateTime). Se asume que quien usa la consola está en la zona de su
-/// clínica, igual que `InstanteEnHoraLocal` en la app móvil.
-String isoConDesplazamiento(DateTime fecha) {
-  final d = fecha.toLocal();
-  final offset = d.timeZoneOffset;
-  final signo = offset.isNegative ? '-' : '+';
-  final abs = offset.abs();
-  String dos(int n) => n.toString().padLeft(2, '0');
-  return '${d.year}-${dos(d.month)}-${dos(d.day)}'
-      'T${dos(d.hour)}:${dos(d.minute)}:${dos(d.second)}$signo'
-      '${dos(abs.inHours)}:${dos(abs.inMinutes % 60)}';
 }
 
 /// Tipo de la imagen por su firma: PNG o JPG (CON-010).

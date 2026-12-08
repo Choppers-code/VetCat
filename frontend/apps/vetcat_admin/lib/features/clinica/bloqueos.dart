@@ -5,14 +5,21 @@ import 'package:vetcat_ui/vetcat_ui.dart';
 import '../../datos/errores.dart';
 import '../../datos/modelos_de_configuracion.dart';
 import '../../datos/proveedores.dart';
-import '../../datos/repositorio_de_configuracion.dart';
+import '../../datos/zona_de_la_clinica.dart';
 
 String _fechaTexto(DateTime fecha) =>
     '${fecha.year}-${fecha.month.toString().padLeft(2, '0')}-'
     '${fecha.day.toString().padLeft(2, '0')}';
 
-/// Bloqueos de agenda (CON-007 a CON-009): se crean por veterinario o
-/// consultorio, con motivo, y antes de confirmar se listan las citas afectadas.
+String _horaTexto(DateTime fecha) =>
+    '${fecha.hour.toString().padLeft(2, '0')}:'
+    '${fecha.minute.toString().padLeft(2, '0')}';
+
+/// Fecha y hora de pared como las espera `GET /citas` (sin desplazamiento).
+String _fechaHoraTexto(DateTime fecha) =>
+    '${_fechaTexto(fecha)}T${_horaTexto(fecha)}:00';
+
+/// Bloqueos de agenda (CON-007 a CON-009).
 class SeccionBloqueos extends ConsumerWidget {
   const SeccionBloqueos({super.key});
 
@@ -139,6 +146,7 @@ class _ListaDeBloqueos extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final consultorios = ref.watch(consultoriosProvider).value ?? const [];
     final veterinarios = ref.watch(veterinariosProvider).value ?? const [];
+    final zona = ref.watch(datosDeClinicaProvider).value?.zonaHoraria;
     final (desde, hasta) = ref.watch(rangoDeBloqueosProvider);
     return ListView(
       children: [
@@ -183,8 +191,8 @@ class _ListaDeBloqueos extends ConsumerWidget {
               child: ListTile(
                 title: Text(bloqueo.motivo),
                 subtitle: Text(
-                  '${fechaHoraLocal(bloqueo.inicio)} a '
-                  '${fechaHoraLocal(bloqueo.fin)}\n'
+                  '${fechaHoraEnZona(bloqueo.inicio, zona)} a '
+                  '${fechaHoraEnZona(bloqueo.fin, zona)}\n'
                   '${_destino(bloqueo, consultorios, veterinarios)}'
                   '${bloqueo.autorNombre == null ? '' : ' · por ${bloqueo.autorNombre}'}'
                   '${bloqueo.citasCanceladas > 0 ? ' · ${bloqueo.citasCanceladas} citas canceladas' : ''}',
@@ -262,10 +270,9 @@ class _EstadoDelBloqueo extends ConsumerState<_DialogoDeBloqueo> {
   late String _destinoTipo = widget.veterinarios.isNotEmpty
       ? 'veterinario'
       : 'consultorio';
-  late int _destinoId = _destinoTipo == 'veterinario'
-      ? widget.veterinarios.first.id
-      : widget.consultorios.first.id;
+  late int? _destinoId = _primeroDe(_destinoTipo);
   late final _fecha = TextEditingController(text: _fechaTexto(DateTime.now()));
+  late final _repetirHasta = TextEditingController();
   late final _inicio = TextEditingController(text: '09:00');
   late final _fin = TextEditingController(text: '10:00');
   final _motivo = TextEditingController();
@@ -273,17 +280,22 @@ class _EstadoDelBloqueo extends ConsumerState<_DialogoDeBloqueo> {
   bool _ocupado = false;
   String? _error;
 
+  int? _primeroDe(String tipo) => tipo == 'veterinario'
+      ? (widget.veterinarios.isEmpty ? null : widget.veterinarios.first.id)
+      : (widget.consultorios.isEmpty ? null : widget.consultorios.first.id);
+
   @override
   void dispose() {
     _fecha.dispose();
+    _repetirHasta.dispose();
     _inicio.dispose();
     _fin.dispose();
     _motivo.dispose();
     super.dispose();
   }
 
-  DateTime? _rango([bool inicio = true]) {
-    final fecha = DateTime.tryParse(_fecha.text.trim());
+  DateTime? _rango([bool inicio = true, DateTime? dia]) {
+    final fecha = dia ?? DateTime.tryParse(_fecha.text.trim());
     if (fecha == null) return null;
     if (_todoElDia) {
       return inicio
@@ -298,7 +310,26 @@ class _EstadoDelBloqueo extends ConsumerState<_DialogoDeBloqueo> {
     return DateTime(fecha.year, fecha.month, fecha.day, hora, minuto);
   }
 
+  /// Días del bloqueo: el de la fecha y, si se indicó, hasta la de repetición.
+  List<DateTime>? _dias() {
+    final primera = DateTime.tryParse(_fecha.text.trim());
+    if (primera == null) return null;
+    final texto = _repetirHasta.text.trim();
+    final ultima = texto.isEmpty ? primera : DateTime.tryParse(texto);
+    if (ultima == null || ultima.isBefore(primera)) return null;
+    final dias = <DateTime>[];
+    for (
+      var dia = DateTime(primera.year, primera.month, primera.day);
+      !dia.isAfter(ultima);
+      dia = dia.add(const Duration(days: 1))
+    ) {
+      dias.add(dia);
+    }
+    return dias;
+  }
+
   String? _validar() {
+    if (_destinoId == null) return 'Elige el destino del bloqueo.';
     if (_motivo.text.trim().isEmpty) return 'Escribe el motivo del bloqueo.';
     final desde = _rango();
     final hasta = _rango(false);
@@ -306,6 +337,9 @@ class _EstadoDelBloqueo extends ConsumerState<_DialogoDeBloqueo> {
       return 'Revisa la fecha (AAAA-MM-DD) y las horas (HH:MM).';
     }
     if (!hasta.isAfter(desde)) return 'El fin debe ser mayor que el inicio.';
+    if (_dias() == null) {
+      return 'La fecha de repetición debe ser igual o posterior.';
+    }
     return null;
   }
 
@@ -315,8 +349,9 @@ class _EstadoDelBloqueo extends ConsumerState<_DialogoDeBloqueo> {
       setState(() => _error = problema);
       return;
     }
-    final desde = _rango()!;
-    final hasta = _rango(false)!;
+    final destino = _destinoId!;
+    final dias = _dias()!;
+    final zona = ref.read(datosDeClinicaProvider).value?.zonaHoraria;
     setState(() {
       _ocupado = true;
       _error = null;
@@ -325,23 +360,20 @@ class _EstadoDelBloqueo extends ConsumerState<_DialogoDeBloqueo> {
     final navegador = Navigator.of(context);
     try {
       final repositorio = ref.read(repositorioDeConfiguracionProvider);
+      final primero = dias.first;
+      final ultimo = dias.last;
       final citas = await repositorio.citasDeAgenda(
-        desde: _fechaTexto(desde),
-        hasta: _fechaTexto(desde.add(const Duration(days: 1))),
-        veterinarioId: _destinoTipo == 'veterinario' ? _destinoId : null,
-        consultorioId: _destinoTipo == 'consultorio' ? _destinoId : null,
+        desde: _fechaHoraTexto(primero),
+        hasta: _fechaHoraTexto(ultimo.add(const Duration(days: 1))),
+        veterinarioId: _destinoTipo == 'veterinario' ? destino : null,
+        consultorioId: _destinoTipo == 'consultorio' ? destino : null,
       );
-      final afectadas = citas.where((cita) {
-        if (cita.estado != 'PENDIENTE' && cita.estado != 'CONFIRMADA') {
-          return false;
-        }
-        final inicio = DateTime.tryParse(cita.inicio);
-        final fin = DateTime.tryParse(cita.fin);
-        return inicio != null &&
-            fin != null &&
-            inicio.isBefore(hasta) &&
-            fin.isAfter(desde);
-      }).toList();
+      final afectadas = <int, CitaDeAgenda>{
+        for (final cita in citas)
+          if ((cita.estado == 'PENDIENTE' || cita.estado == 'CONFIRMADA') &&
+              _seSolapa(cita, dias, zona))
+            cita.id: cita,
+      }.values.toList();
       if (afectadas.isNotEmpty && mounted) {
         final seguir = await showDialog<bool>(
           context: context,
@@ -353,19 +385,27 @@ class _EstadoDelBloqueo extends ConsumerState<_DialogoDeBloqueo> {
           return;
         }
       }
-      final bloqueo = await repositorio.crearBloqueo(
-        BloqueoRequest(
-          veterinarioId: _destinoTipo == 'veterinario' ? _destinoId : null,
-          consultorioId: _destinoTipo == 'consultorio' ? _destinoId : null,
-          inicio: isoConDesplazamiento(desde),
-          fin: isoConDesplazamiento(hasta),
-          motivo: _motivo.text.trim(),
-        ),
-      );
+      var canceladas = 0;
+      for (final dia in dias) {
+        final desde = _rango(true, dia)!;
+        final hasta = _rango(false, dia)!;
+        final bloqueo = await repositorio.crearBloqueo(
+          BloqueoRequest(
+            veterinarioId: _destinoTipo == 'veterinario' ? destino : null,
+            consultorioId: _destinoTipo == 'consultorio' ? destino : null,
+            inicio: isoConDesfase(desde, desfaseDeZona(zona, desde)),
+            fin: isoConDesfase(hasta, desfaseDeZona(zona, hasta)),
+            motivo: _motivo.text.trim(),
+          ),
+        );
+        canceladas += bloqueo.citasCanceladas;
+      }
       ref.invalidate(bloqueosProvider);
       navegador.pop(
-        bloqueo.citasCanceladas > 0
-            ? 'Bloqueo guardado; se cancelaron ${bloqueo.citasCanceladas} citas'
+        dias.length > 1
+            ? 'Bloqueo guardado en ${dias.length} días'
+            : canceladas > 0
+            ? 'Bloqueo guardado; se cancelaron $canceladas citas'
             : 'Bloqueo guardado',
       );
       mensajero.showSnackBar(const SnackBar(content: Text('Bloqueo guardado')));
@@ -379,10 +419,33 @@ class _EstadoDelBloqueo extends ConsumerState<_DialogoDeBloqueo> {
     }
   }
 
+  bool _seSolapa(CitaDeAgenda cita, List<DateTime> dias, String? zona) {
+    final inicio = DateTime.tryParse(cita.inicio);
+    final fin = DateTime.tryParse(cita.fin);
+    if (inicio == null || fin == null) return false;
+    return dias.any((dia) {
+      final desde = _instante(_rango(true, dia)!, zona);
+      final hasta = _instante(_rango(false, dia)!, zona);
+      return inicio.isBefore(hasta) && fin.isAfter(desde);
+    });
+  }
+
+  /// Instante UTC de una hora de pared de la clínica.
+  DateTime _instante(DateTime pared, String? zona) => DateTime.utc(
+    pared.year,
+    pared.month,
+    pared.day,
+    pared.hour,
+    pared.minute,
+  ).subtract(desfaseDeZona(zona, pared));
+
   @override
   Widget build(BuildContext context) {
     final destinos = _destinoTipo == 'veterinario'
-        ? [for (final v in widget.veterinarios) (v.id, v.nombre)]
+        ? [
+            for (final v in widget.veterinarios)
+              (v.id, v.nombre ?? 'Veterinario #${v.id}'),
+          ]
         : [for (final c in widget.consultorios) (c.id, c.nombre)];
     return AlertDialog(
       title: const Text('Nuevo bloqueo'),
@@ -395,37 +458,43 @@ class _EstadoDelBloqueo extends ConsumerState<_DialogoDeBloqueo> {
               DropdownButtonFormField<String>(
                 initialValue: _destinoTipo,
                 decoration: const InputDecoration(labelText: 'Bloquear'),
-                items: const [
-                  DropdownMenuItem(
-                    value: 'veterinario',
-                    child: Text('Veterinario'),
-                  ),
-                  DropdownMenuItem(
-                    value: 'consultorio',
-                    child: Text('Consultorio'),
-                  ),
+                items: [
+                  if (widget.veterinarios.isNotEmpty)
+                    const DropdownMenuItem(
+                      value: 'veterinario',
+                      child: Text('Veterinario'),
+                    ),
+                  if (widget.consultorios.isNotEmpty)
+                    const DropdownMenuItem(
+                      value: 'consultorio',
+                      child: Text('Consultorio'),
+                    ),
                 ],
                 onChanged: _ocupado
                     ? null
                     : (valor) => setState(() {
                         _destinoTipo = valor!;
-                        _destinoId = valor == 'veterinario'
-                            ? widget.veterinarios.first.id
-                            : widget.consultorios.first.id;
+                        _destinoId = _primeroDe(valor);
                       }),
               ),
               const SizedBox(height: VetcatEspaciado.s),
-              DropdownButtonFormField<int>(
-                initialValue: _destinoId,
-                decoration: const InputDecoration(labelText: 'Destino'),
-                items: [
-                  for (final (id, nombre) in destinos)
-                    DropdownMenuItem(value: id, child: Text(nombre)),
-                ],
-                onChanged: _ocupado
-                    ? null
-                    : (valor) => setState(() => _destinoId = valor!),
-              ),
+              if (destinos.isEmpty)
+                const InputDecorator(
+                  decoration: InputDecoration(labelText: 'Destino'),
+                  child: Text('No hay destinos disponibles.'),
+                )
+              else
+                DropdownButtonFormField<int>(
+                  initialValue: _destinoId,
+                  decoration: const InputDecoration(labelText: 'Destino'),
+                  items: [
+                    for (final (id, nombre) in destinos)
+                      DropdownMenuItem(value: id, child: Text(nombre)),
+                  ],
+                  onChanged: _ocupado
+                      ? null
+                      : (valor) => setState(() => _destinoId = valor),
+                ),
               const SizedBox(height: VetcatEspaciado.s),
               TextField(
                 controller: _fecha,
@@ -433,6 +502,16 @@ class _EstadoDelBloqueo extends ConsumerState<_DialogoDeBloqueo> {
                 decoration: const InputDecoration(
                   labelText: 'Fecha',
                   hintText: 'AAAA-MM-DD',
+                ),
+              ),
+              TextField(
+                controller: _repetirHasta,
+                enabled: !_ocupado,
+                decoration: const InputDecoration(
+                  labelText: 'Repetir hasta (opcional)',
+                  hintText: 'AAAA-MM-DD',
+                  helperText:
+                      'Se crea un bloqueo por cada día del rango, uno por uno.',
                 ),
               ),
               SwitchListTile(

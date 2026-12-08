@@ -715,9 +715,14 @@ class RepositorioDeConfiguracionFalso implements RepositorioDeConfiguracion {
   Object? errorAlEliminarBloqueo;
   final List<BloqueoRequest> bloqueosCreados = [];
   final List<int> bloqueosEliminados = [];
+  final List<(String, String)> rangosDeAgenda = [];
 
   @override
-  Future<List<Bloqueo>> bloqueos(DateTime desde, DateTime hasta) async {
+  Future<List<Bloqueo>> bloqueos(
+    DateTime desde,
+    DateTime hasta, {
+    String? zona,
+  }) async {
     if (errorAlListar != null) throw errorAlListar!;
     return listaDeBloqueos;
   }
@@ -753,6 +758,7 @@ class RepositorioDeConfiguracionFalso implements RepositorioDeConfiguracion {
     int? consultorioId,
   }) async {
     if (errorAlListar != null) throw errorAlListar!;
+    rangosDeAgenda.add((desde, hasta));
     return agenda;
   }
 }

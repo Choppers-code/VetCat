@@ -125,6 +125,76 @@ void main() {
     expect(e.configuracion.bloqueosEliminados, [3]);
   });
 
+  testWidgets('pide las citas con fecha y hora de pared', (tester) async {
+    await abrirConfiguracion(tester, e, pestana: 'Bloqueos');
+
+    await tester.tap(find.text('Nuevo bloqueo'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Motivo'),
+      'Mantenimiento',
+    );
+    await tester.tap(find.text('Revisar y bloquear'));
+    await tester.pumpAndSettle();
+
+    final (desde, hasta) = e.configuracion.rangosDeAgenda.single;
+    final formato = RegExp(r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$');
+    expect(desde, matches(formato));
+    expect(hasta, matches(formato));
+  });
+
+  testWidgets('sin destinos no abre el diálogo', (tester) async {
+    e.configuracion.listaDeVeterinarios = [];
+    e.configuracion.listaDeConsultorios = [];
+    await abrirConfiguracion(tester, e, pestana: 'Bloqueos');
+
+    await tester.tap(find.text('Nuevo bloqueo'));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('No hay consultorios ni veterinarios para bloquear.'),
+      findsOneWidget,
+    );
+    expect(find.byType(AlertDialog), findsNothing);
+  });
+
+  testWidgets('sin veterinarios solo ofrece consultorios', (tester) async {
+    e.configuracion.listaDeVeterinarios = [];
+    await abrirConfiguracion(tester, e, pestana: 'Bloqueos');
+
+    await tester.tap(find.text('Nuevo bloqueo'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(AlertDialog), findsOneWidget);
+    expect(find.text('Veterinario'), findsNothing);
+  });
+
+  testWidgets('repite el bloqueo en varios días', (tester) async {
+    final hoy = DateTime.now();
+    final manana = hoy.add(const Duration(days: 1));
+    await abrirConfiguracion(tester, e, pestana: 'Bloqueos');
+
+    await tester.tap(find.text('Nuevo bloqueo'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Motivo'),
+      'Vacaciones',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Repetir hasta (opcional)'),
+      _fecha(manana),
+    );
+    await tester.tap(find.text('Revisar y bloquear'));
+    await tester.pumpAndSettle();
+    expect(e.configuracion.bloqueosCreados, hasLength(2));
+    expect(
+      e.configuracion.bloqueosCreados
+          .map((bloqueo) => bloqueo.inicio.substring(0, 10))
+          .toSet(),
+      {_fecha(hoy), _fecha(manana)},
+    );
+  });
+
   testWidgets('un 403 muestra el texto fijo', (tester) async {
     e.configuracion.errorAlListar = errorDeApi(403, 'Forbidden interno');
     await abrirConfiguracion(tester, e, pestana: 'Bloqueos');

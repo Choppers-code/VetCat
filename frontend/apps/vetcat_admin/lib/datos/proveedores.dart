@@ -131,10 +131,11 @@ final rangoDeBloqueosProvider =
 
 final bloqueosProvider = FutureProvider.autoDispose<List<Bloqueo>>((ref) {
   ref.watch(clinicaActivaProvider);
+  final zona = ref.watch(datosDeClinicaProvider).value?.zonaHoraria;
   final (desde, hasta) = ref.watch(rangoDeBloqueosProvider);
   return ref
       .watch(repositorioDeConfiguracionProvider)
-      .bloqueos(desde, hasta.add(const Duration(days: 1)));
+      .bloqueos(desde, hasta.add(const Duration(days: 1)), zona: zona);
 });
 
 /// Personal de la clínica activa; otra clínica no hereda la lista.
