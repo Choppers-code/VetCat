@@ -461,6 +461,48 @@ void main() {
     });
   });
 
+  group('envío binario y borrado', () {
+    test('enviarBytes manda los bytes con su tipo', () async {
+      red.responder(200, exito(true));
+
+      await api.enviarBytes(
+        '/clinica/logo',
+        bytes: utf8.encode('PNG'),
+        tipo: 'image/png',
+      );
+
+      final peticion = red.peticiones.single;
+      expect(peticion.method, 'PUT');
+      expect(peticion.contentType, 'image/png');
+      expect(peticion.data, isA<Stream<List<int>>>());
+    });
+
+    test('borrar tolera un 204 sin sobre', () async {
+      red.responder(204, {});
+
+      await api.borrar('/clinica/logo');
+
+      expect(red.peticiones.single.method, 'DELETE');
+    });
+
+    test('borrar traduce el 403', () async {
+      red.responder(403, fallo('No puedes quitar el logo'));
+
+      await expectLater(
+        api.borrar('/clinica/logo'),
+        throwsA(
+          isA<ErrorDeApi>()
+              .having((e) => e.tipo, 'tipo', TipoDeError.prohibido)
+              .having(
+                (e) => e.mensaje,
+                'mensaje',
+                'No puedes quitar el logo',
+              ),
+        ),
+      );
+    });
+  });
+
   test('desdeEntorno exige la variable API_BASE_URL', () {
     expect(
       () => ApiCliente.desdeEntorno(tokens: tokens),

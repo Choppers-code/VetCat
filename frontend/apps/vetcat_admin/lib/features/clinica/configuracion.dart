@@ -5,6 +5,10 @@ import 'package:vetcat_ui/vetcat_ui.dart';
 import '../../datos/errores.dart';
 import '../../datos/modelos_de_configuracion.dart';
 import '../../datos/proveedores.dart';
+import 'bloqueos.dart';
+import 'consultorios.dart';
+import 'horarios.dart';
+import 'logo_de_la_clinica.dart';
 
 /// Correo con forma mínima: algo, «@», algo, punto, algo. El backend lo
 /// valida de nuevo.
@@ -20,11 +24,46 @@ String? Function(String?) _maximo(int largo) =>
     ? 'Máximo $largo caracteres.'
     : null;
 
-/// Configuración de la clínica activa, empezando por sus datos generales
-/// (CON-001). Solo la ve `clinica_admin`: la guarda del router y el backend lo
-/// deciden.
-class PantallaDeConfiguracion extends ConsumerWidget {
+/// Configuración de la clínica activa: datos, logo, consultorios, horarios y
+/// bloqueos (CON-001 a CON-010). Solo la ve `clinica_admin`: la guarda del
+/// router y el backend lo deciden.
+class PantallaDeConfiguracion extends StatelessWidget {
   const PantallaDeConfiguracion({super.key});
+
+  @override
+  Widget build(BuildContext context) => const DefaultTabController(
+    length: 5,
+    child: Column(
+      children: [
+        TabBar(
+          isScrollable: true,
+          tabs: [
+            Tab(text: 'Datos'),
+            Tab(text: 'Logo'),
+            Tab(text: 'Consultorios'),
+            Tab(text: 'Horarios'),
+            Tab(text: 'Bloqueos'),
+          ],
+        ),
+        Expanded(
+          child: TabBarView(
+            children: [
+              _DatosDeLaClinica(),
+              SeccionLogo(),
+              SeccionConsultorios(),
+              SeccionHorarios(),
+              SeccionBloqueos(),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+/// Datos generales de la clínica (CON-001).
+class _DatosDeLaClinica extends ConsumerWidget {
+  const _DatosDeLaClinica();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => Padding(
