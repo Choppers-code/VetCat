@@ -1,6 +1,9 @@
 import '../sesion/controlador_de_sesion.dart';
 import 'destinos.dart';
 
+/// Roles que ven la agenda de la clínica.
+const rolesDeAgenda = {'clinica_admin', 'recepcionista', 'veterinario'};
+
 /// Guarda del router: a dónde ir desde [ubicacion] con [estado].
 ///
 /// Es comodidad, no autorización: el backend vuelve a decidir con el token.
@@ -39,6 +42,15 @@ String? redirigir(EstadoDeSesion estado, Uri ubicacion) {
       return Rutas.sinPermiso;
     }
     return null;
+  }
+  // La agenda la ven el administrador, recepción y los veterinarios, como
+  // `GET /citas` (AGE-012).
+  if (Rutas.pertenece(ruta, Rutas.agenda)) {
+    if (estado.clinica == null) {
+      return estado.clinicas.isEmpty ? Rutas.sinPermiso : Rutas.clinicas;
+    }
+    final roles = estado.clinica!.roles;
+    return rolesDeAgenda.any(roles.contains) ? null : Rutas.sinPermiso;
   }
   // Todo el área de la clínica es de su administrador, salvo la caja, que
   // también usa recepción (WEB-CLI).

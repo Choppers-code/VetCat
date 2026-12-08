@@ -7,6 +7,7 @@ import 'package:vetcat_ui/vetcat_ui.dart';
 import '../datos/proveedores.dart';
 import '../sesion/controlador_de_sesion.dart';
 import 'destinos.dart';
+import 'permisos.dart';
 
 /// Marco de las pantallas con sesión: barra lateral con lo que cada rol
 /// puede usar y salida de la sesión.
@@ -44,6 +45,8 @@ class MarcoDeConsola extends ConsumerWidget {
           Rutas.plataformaPlanes,
         ),
       ],
+      if (sesion?.clinica?.roles.any(rolesDeAgenda.contains) ?? false)
+        const _Destino('Agenda', Icons.calendar_month_outlined, Rutas.agenda),
       if (sesion != null &&
           (sesion.esAdminDeClinica || sesion.esRecepcionistaDeClinica))
         const _Destino(
