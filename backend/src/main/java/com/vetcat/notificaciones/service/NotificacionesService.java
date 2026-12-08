@@ -1,10 +1,10 @@
 package com.vetcat.notificaciones.service;
 
+import com.vetcat.notificaciones.NotificacionesProperties;
 import com.vetcat.notificaciones.dto.NotificacionDtos.BandejaResponse;
 import com.vetcat.notificaciones.dto.NotificacionDtos.ContadorResponse;
 import com.vetcat.notificaciones.repository.NotificacionRepository;
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
@@ -19,16 +19,14 @@ import org.springframework.transaction.annotation.Transactional;
 @PreAuthorize("hasAnyRole('cliente', 'veterinario')")
 public class NotificacionesService {
 
-  /** Retención de la bandeja: 90 días (NOT-006). */
-  public static final Duration RETENCION = Duration.ofDays(90);
-
-  private static final int LIMITE_MAXIMO = 100;
-
   private final NotificacionRepository notificaciones;
+  private final NotificacionesProperties propiedades;
   private final Clock reloj;
 
-  public NotificacionesService(NotificacionRepository notificaciones, Clock reloj) {
+  public NotificacionesService(
+      NotificacionRepository notificaciones, NotificacionesProperties propiedades, Clock reloj) {
     this.notificaciones = notificaciones;
+    this.propiedades = propiedades;
     this.reloj = reloj;
   }
 
@@ -37,7 +35,7 @@ public class NotificacionesService {
     UUID usuario = usuario(identidad);
     Instant desde = limiteDeRetencion();
     return new BandejaResponse(
-        notificaciones.listar(usuario, desde, Math.clamp(limite, 1, LIMITE_MAXIMO)),
+        notificaciones.listar(usuario, desde, limite),
         notificaciones.contarNoLeidas(usuario, desde));
   }
 
@@ -48,7 +46,7 @@ public class NotificacionesService {
   }
 
   public void marcarLeida(long id, Jwt identidad) {
-    if (!notificaciones.marcarLeida(id, usuario(identidad), reloj.instant())) {
+    if (!notificaciones.marcarLeida(id, usuario(identidad), limiteDeRetencion(), reloj.instant())) {
       throw new NotificacionException(HttpStatus.NOT_FOUND, "El aviso no existe en tu bandeja");
     }
   }
@@ -59,7 +57,7 @@ public class NotificacionesService {
   }
 
   private Instant limiteDeRetencion() {
-    return reloj.instant().minus(RETENCION);
+    return reloj.instant().minus(propiedades.retencion());
   }
 
   private static UUID usuario(Jwt identidad) {

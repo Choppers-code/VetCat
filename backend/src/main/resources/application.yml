@@ -32,6 +32,10 @@ vetcat:
   vacunas:
     dias-alerta: ${VETCAT_VACUNAS_DIAS_ALERTA:30}
 
+  # Notificaciones: días que se conserva un aviso en la bandeja (NOT-006).
+  notificaciones:
+    retencion-dias: ${VETCAT_NOTIFICACIONES_RETENCION_DIAS:90}
+
   # Token de identidad: lo emite Keycloak y solo abre sesión y plataforma.
   identidad:
     emisor: ${VETCAT_KEYCLOAK_EMISOR:http://localhost:8080/realms/vetcat}

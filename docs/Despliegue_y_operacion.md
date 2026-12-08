@@ -59,6 +59,7 @@ Un cambio no se considera terminado si solo se probó en local. La Definition of
 | `VETCAT_APP_REDIRECT_URI` | `vetcat://callback` | `redirect_uri` del cliente `vetcat-app` |
 | `VETCAT_ADMIN_ORIGIN` | `http://localhost:8081` | Origen del cliente `vetcat-admin`: Web Origin y base de su `redirect_uri` |
 | `VETCAT_VACUNAS_DIAS_ALERTA` | `30` | Días hacia delante que entran en la lista de alertas de vacunas (VAC-007) |
+| `VETCAT_NOTIFICACIONES_RETENCION_DIAS` | `90` | Días que se conserva un aviso en la bandeja de notificaciones (NOT-006) |
 | `VETCAT_TOKEN_CLAVE` | valor local de 32+ bytes | Clave HMAC del token de tenant; la API no arranca sin ella |
 | `VETCAT_TOKEN_KID` | `dev-1` | Identificador de la clave actual; para rotar por entorno, en minúsculas y sin guiones (ver abajo) |
 | `VETCAT_DB_URL` | `jdbc:postgresql://localhost:5432/vetcat_db` | URL JDBC de la API; su puerto es el de `POSTGRES_PORT` |

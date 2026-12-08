@@ -4,8 +4,11 @@ import com.vetcat.notificaciones.dto.NotificacionDtos.BandejaResponse;
 import com.vetcat.notificaciones.dto.NotificacionDtos.ContadorResponse;
 import com.vetcat.notificaciones.service.NotificacionesService;
 import com.vetcat.shared.Sobre;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -14,6 +17,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /** Bandeja de avisos del usuario en la clínica del token (NOT-005). */
+@Validated
 @RestController
 @RequestMapping("/api/v1/notificaciones")
 public class NotificacionesController {
@@ -26,7 +30,8 @@ public class NotificacionesController {
 
   @GetMapping
   public Sobre<BandejaResponse> bandeja(
-      @RequestParam(defaultValue = "50") int limite, @AuthenticationPrincipal Jwt identidad) {
+      @RequestParam(defaultValue = "50") @Min(1) @Max(100) int limite,
+      @AuthenticationPrincipal Jwt identidad) {
     return Sobre.ok(notificaciones.bandeja(identidad, limite));
   }
 

@@ -56,15 +56,19 @@ public class NotificacionRepository {
     return total.longValue();
   }
 
-  /** Idempotente: si ya estaba leída conserva su fecha y la operación sigue siendo válida. */
-  public boolean marcarLeida(long id, UUID usuario, Instant ahora) {
+  /**
+   * Idempotente: si ya estaba leída conserva su fecha. Aplica la misma ventana de retención que el
+   * listado: un aviso vencido no se puede marcar.
+   */
+  public boolean marcarLeida(long id, UUID usuario, Instant desde, Instant ahora) {
     return entityManager
             .createNativeQuery(
                 """
                 UPDATE notificacion SET leida_en = COALESCE(leida_en, :ahora)
-                WHERE id = :id AND usuario_keycloak_id = :usuario
+                WHERE id = :id AND usuario_keycloak_id = :usuario AND creada_en >= :desde
                 """)
             .setParameter("ahora", ahora)
+            .setParameter("desde", desde)
             .setParameter("id", id)
             .setParameter("usuario", usuario)
             .executeUpdate()

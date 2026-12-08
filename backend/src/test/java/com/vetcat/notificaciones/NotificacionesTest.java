@@ -16,6 +16,12 @@ import com.vetcat.security.TokenTenantService;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
 import org.flywaydb.core.Flyway;
@@ -64,6 +70,13 @@ class NotificacionesTest {
     RegistroAdministrador registroAdministrador() {
       return (clinicaId, nombre, correo) -> UUID.randomUUID();
     }
+
+    /** Reloj fijo para probar el borde exacto de la retención sin depender de milisegundos. */
+    @Bean
+    @Primary
+    Clock relojFijo() {
+      return Clock.fixed(Instant.now().truncatedTo(ChronoUnit.SECONDS), ZoneOffset.UTC);
+    }
   }
 
   @DynamicPropertySource
@@ -99,6 +112,7 @@ class NotificacionesTest {
   @Autowired TokenTenantService tokens;
   @Autowired JdbcTemplate jdbc;
   @Autowired LimpiezaProgramada limpieza;
+  @Autowired Clock reloj;
 
   @BeforeEach
   void prepara() {
@@ -136,6 +150,19 @@ class NotificacionesTest {
 
   private long aviso(ClinicaResponse clinica, UUID usuario, String titulo) {
     return aviso(clinica, usuario, titulo, "0 minutes");
+  }
+
+  /** Inserta un aviso con la fecha exacta indicada, para probar el borde de la retención. */
+  private long avisoEn(ClinicaResponse clinica, UUID usuario, String titulo, Instant creadaEn) {
+    return jdbc.queryForObject(
+        "INSERT INTO "
+            + clinica.esquema()
+            + ".notificacion (usuario_keycloak_id, tipo, titulo, texto, creada_en)"
+            + " VALUES (?, 'CITA', ?, 'Texto general', ?) RETURNING id",
+        Long.class,
+        usuario,
+        titulo,
+        OffsetDateTime.ofInstant(creadaEn, ZoneOffset.UTC));
   }
 
   private boolean existe(ClinicaResponse clinica, long id) {
@@ -205,6 +232,8 @@ class NotificacionesTest {
     @Test
     void sin_jwt_responde_401() throws Exception {
       mockMvc.perform(get("/api/v1/notificaciones")).andExpect(status().isUnauthorized());
+      mockMvc.perform(put("/api/v1/notificaciones/1/leida")).andExpect(status().isUnauthorized());
+      mockMvc.perform(put("/api/v1/notificaciones/leidas")).andExpect(status().isUnauthorized());
     }
 
     @Test
@@ -255,6 +284,20 @@ class NotificacionesTest {
           .perform(
               get("/api/v1/notificaciones").param("limite", "2").header("Authorization", token))
           .andExpect(jsonPath("$.data.notificaciones.length()").value(2));
+    }
+
+    @Test
+    void rechaza_un_limite_fuera_de_rango_en_vez_de_recortarlo() throws Exception {
+      String token = como(clinicaA, "veterinario", VETERINARIO);
+      for (int limite : new int[] {0, 101}) {
+        mockMvc
+            .perform(
+                get("/api/v1/notificaciones")
+                    .param("limite", String.valueOf(limite))
+                    .header("Authorization", token))
+            .andExpect(status().is(422))
+            .andExpect(jsonPath("$.success").value(false));
+      }
     }
 
     @Test
@@ -324,16 +367,64 @@ class NotificacionesTest {
     }
 
     @Test
+    void el_borde_exacto_de_90_dias_se_conserva_y_un_segundo_mas_se_descarta() throws Exception {
+      Instant ahora = reloj.instant();
+      avisoEn(clinicaA, VETERINARIO, "exacto", ahora.minus(Duration.ofDays(90)));
+      avisoEn(
+          clinicaA,
+          VETERINARIO,
+          "un-segundo-mas",
+          ahora.minus(Duration.ofDays(90)).minusSeconds(1));
+
+      mockMvc
+          .perform(
+              get("/api/v1/notificaciones")
+                  .header("Authorization", como(clinicaA, "veterinario", VETERINARIO)))
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.data.notificaciones.length()").value(1))
+          .andExpect(jsonPath("$.data.notificaciones[0].titulo").value("exacto"))
+          .andExpect(jsonPath("$.data.noLeidas").value(1));
+    }
+
+    @Test
+    void un_aviso_vencido_no_se_marca_como_leido() throws Exception {
+      long vencida = aviso(clinicaA, VETERINARIO, "vencida", "91 days");
+
+      mockMvc
+          .perform(
+              put("/api/v1/notificaciones/" + vencida + "/leida")
+                  .header("Authorization", como(clinicaA, "veterinario", VETERINARIO)))
+          .andExpect(status().isNotFound());
+
+      assertThat(leida(clinicaA, vencida)).isFalse();
+    }
+
+    @Test
     void la_limpieza_borra_solo_el_tenant_indicado() {
       long vencidaA = aviso(clinicaA, VETERINARIO, "vencida", "91 days");
       long vigenteA = aviso(clinicaA, VETERINARIO, "vigente", "89 days");
+      long bordeA =
+          avisoEn(clinicaA, VETERINARIO, "borde", reloj.instant().minus(Duration.ofDays(90)));
       long vencidaB = aviso(clinicaB, VETERINARIO, "vencida", "91 days");
 
       assertThat(limpieza.limpiar(clinicaA.id())).isEqualTo(1);
 
       assertThat(existe(clinicaA, vencidaA)).isFalse();
       assertThat(existe(clinicaA, vigenteA)).isTrue();
+      assertThat(existe(clinicaA, bordeA)).isTrue();
       assertThat(existe(clinicaB, vencidaB)).isTrue();
+    }
+
+    @Test
+    void una_clinica_rota_no_impide_limpiar_las_demas() {
+      ClinicaResponse rota = aprovisionamiento.aprovisionar(alta("Clínica rota"));
+      ClinicaResponse sana = aprovisionamiento.aprovisionar(alta("Clínica sana"));
+      long vencidaSana = aviso(sana, VETERINARIO, "vencida", "91 days");
+      jdbc.execute("DROP SCHEMA " + rota.esquema() + " CASCADE");
+
+      limpieza.corre();
+
+      assertThat(existe(sana, vencidaSana)).isFalse();
     }
   }
 
