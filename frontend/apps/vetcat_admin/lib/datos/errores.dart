@@ -27,3 +27,15 @@ String fechaCorta(String? fecha) {
   if (partes.length != 3) return fecha;
   return '${partes[2]}/${partes[1]}/${partes[0]}';
 }
+
+/// Hora de pared tal como la manda la API (citas afectadas, ya en la zona de la
+/// clínica): no se convierte a la del navegador.
+String fechaHoraDePared(String? iso) {
+  if (iso == null || iso.isEmpty) return 'sin fecha';
+  final partes = iso.split('T');
+  if (partes.length != 2) return iso;
+  final fecha = partes[0].split('-');
+  if (fecha.length != 3) return iso;
+  final hora = partes[1].length >= 5 ? partes[1].substring(0, 5) : partes[1];
+  return '${fecha[2]}/${fecha[1]}/${fecha[0]} $hora';
+}

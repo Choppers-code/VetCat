@@ -87,6 +87,13 @@ final logoDeClinicaProvider = FutureProvider.autoDispose<LogoDeClinica?>((ref) {
   return ref.watch(repositorioDeConfiguracionProvider).logo();
 });
 
+final consultoriosProvider = FutureProvider.autoDispose<List<Consultorio>>((
+  ref,
+) {
+  ref.watch(clinicaActivaProvider);
+  return ref.watch(repositorioDeConfiguracionProvider).consultorios();
+});
+
 /// Personal de la clínica activa; otra clínica no hereda la lista.
 final personalProvider = FutureProvider.autoDispose<List<MiembroDelPersonal>>((
   ref,

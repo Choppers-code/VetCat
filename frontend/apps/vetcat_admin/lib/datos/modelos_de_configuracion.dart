@@ -60,3 +60,47 @@ class LogoDeClinica {
   final List<int> bytes;
   final String tipo;
 }
+/// Consultorio de la clínica (`/consultorios`, CON-005).
+class Consultorio {
+  const Consultorio({
+    required this.id,
+    required this.nombre,
+    required this.activo,
+  });
+
+  factory Consultorio.desdeJson(Map<String, Object?> json) => Consultorio(
+    id: json['id']! as int,
+    nombre: json['nombre']! as String,
+    activo: json['activo']! as bool,
+  );
+
+  final int id;
+  final String nombre;
+  final bool activo;
+}
+
+/// Cita futura afectada por desactivar un consultorio o cambiar un horario
+/// (`/consultorios/{id}/citas-afectadas`).
+class CitaAfectada {
+  const CitaAfectada({
+    required this.id,
+    required this.mascotaId,
+    required this.inicio,
+    required this.fin,
+    required this.estado,
+  });
+
+  factory CitaAfectada.desdeJson(Map<String, Object?> json) => CitaAfectada(
+    id: json['id']! as int,
+    mascotaId: json['mascotaId']! as int,
+    inicio: json['inicio']! as String,
+    fin: json['fin']! as String,
+    estado: json['estado']! as String,
+  );
+
+  final int id;
+  final int mascotaId;
+  final String inicio;
+  final String fin;
+  final String estado;
+}

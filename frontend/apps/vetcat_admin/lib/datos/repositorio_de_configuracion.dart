@@ -38,6 +38,43 @@ class RepositorioDeConfiguracion {
       _api.enviarBytes('/clinica/logo', bytes: bytes, tipo: tipo);
 
   Future<void> quitarLogo() => _api.borrar('/clinica/logo');
+
+  Future<List<Consultorio>> consultorios() => _api.obtener(
+    '/consultorios',
+    convertir: (datos) => _lista(datos, Consultorio.desdeJson),
+  );
+
+  Future<Consultorio> crearConsultorio(String nombre) => _api.enviar(
+    '/consultorios',
+    cuerpo: {'nombre': nombre},
+    convertir: (datos) =>
+        Consultorio.desdeJson(datos! as Map<String, Object?>),
+  );
+
+  Future<Consultorio> editarConsultorio(
+    int id,
+    String nombre,
+    bool activo,
+  ) => _api.actualizar(
+    '/consultorios/$id',
+    cuerpo: {'nombre': nombre, 'activo': activo},
+    convertir: (datos) =>
+        Consultorio.desdeJson(datos! as Map<String, Object?>),
+  );
+
+  Future<List<CitaAfectada>> citasAfectadasDeConsultorio(int consultorioId) =>
+      _api.obtener(
+        '/consultorios/$consultorioId/citas-afectadas',
+        convertir: (datos) => _lista(datos, CitaAfectada.desdeJson),
+      );
+
+  static List<T> _lista<T>(
+    Object? datos,
+    T Function(Map<String, Object?> json) convertir,
+  ) => [
+    for (final elemento in datos! as List)
+      convertir(elemento as Map<String, Object?>),
+  ];
 }
 
 /// Tipo de la imagen por su firma: PNG o JPG (CON-010).

@@ -562,6 +562,61 @@ class RepositorioDeConfiguracionFalso implements RepositorioDeConfiguracion {
     logosQuitados++;
     logoActual = null;
   }
+
+  List<Consultorio> listaDeConsultorios = [
+    const Consultorio(id: 1, nombre: 'Consultorio 1', activo: true),
+  ];
+  List<CitaAfectada> afectadas = [];
+  Object? errorAlListar;
+  Object? errorAlGuardarConsultorio;
+  final List<String> consultoriosCreados = [];
+  final List<(int, String, bool)> consultoriosEditados = [];
+
+  @override
+  Future<List<Consultorio>> consultorios() async {
+    if (errorAlListar != null) throw errorAlListar!;
+    return listaDeConsultorios;
+  }
+
+  @override
+  Future<Consultorio> crearConsultorio(String nombre) async {
+    if (errorAlGuardarConsultorio != null) throw errorAlGuardarConsultorio!;
+    consultoriosCreados.add(nombre);
+    final nuevo = Consultorio(
+      id: listaDeConsultorios.length + 1,
+      nombre: nombre,
+      activo: true,
+    );
+    listaDeConsultorios = [...listaDeConsultorios, nuevo];
+    return nuevo;
+  }
+
+  @override
+  Future<Consultorio> editarConsultorio(
+    int id,
+    String nombre,
+    bool activo,
+  ) async {
+    if (errorAlGuardarConsultorio != null) throw errorAlGuardarConsultorio!;
+    consultoriosEditados.add((id, nombre, activo));
+    listaDeConsultorios = [
+      for (final c in listaDeConsultorios)
+        if (c.id == id)
+          Consultorio(id: id, nombre: nombre, activo: activo)
+        else
+          c,
+    ];
+    return listaDeConsultorios.firstWhere((c) => c.id == id);
+  }
+
+  @override
+  Future<List<CitaAfectada>> citasAfectadasDeConsultorio(
+    int consultorioId,
+  ) async {
+    if (errorAlListar != null) throw errorAlListar!;
+    return afectadas;
+  }
+
 }
 
 /// Todo lo que una prueba necesita, ya conectado y sin red.
