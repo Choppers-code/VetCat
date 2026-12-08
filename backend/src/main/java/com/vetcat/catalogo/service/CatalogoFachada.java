@@ -51,6 +51,15 @@ public class CatalogoFachada {
         ZoneId.of(clinica.getZonaHoraria()));
   }
 
+  /** Clínicas activas: las que recorre la limpieza de retención de notificaciones (NOT-006). */
+  @Transactional(value = "catalogoTransactionManager", readOnly = true)
+  public List<Long> clinicasActivas() {
+    return clinicas.findAll().stream()
+        .filter(clinica -> "ACTIVA".equals(clinica.getEstado()))
+        .map(Clinica::getId)
+        .toList();
+  }
+
   /**
    * Personas de personal activas: el uso del límite \`usuarios\` (PLA-003). Los roles llegan del
    * módulo que los define, para que el uso y el límite cuenten lo mismo.
