@@ -87,7 +87,8 @@ class _AccionesDeCitaState extends ConsumerState<AccionesDeCita> {
   Widget build(BuildContext context) {
     final cita = widget.cita;
     if (!esMiCita(ref, cita)) return const SizedBox.shrink();
-    final empezo = !cita.inicio.isAfter(ref.watch(ahoraProvider));
+    // La hora de la cita es de pared con etiqueta UTC; `ahora` es local.
+    final empezo = !cita.inicio.isAfter(horaDePared(ref.watch(ahoraProvider)));
     final reprogramable =
         cita.estado == EstadoDeCita.pendiente ||
         cita.estado == EstadoDeCita.confirmada ||
