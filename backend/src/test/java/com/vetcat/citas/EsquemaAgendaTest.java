@@ -164,6 +164,8 @@ class EsquemaAgendaTest {
     ejecuta(
         "TRUNCATE "
             + esquema
+            + ".horario_veterinario, "
+            + esquema
             + ".horario_consultorio, "
             + esquema
             + ".bloqueo_agenda, "
@@ -177,6 +179,8 @@ class EsquemaAgendaTest {
             + ".propietario RESTART IDENTITY CASCADE");
     ejecuta(
         "TRUNCATE "
+            + otroEsquema
+            + ".horario_veterinario, "
             + otroEsquema
             + ".horario_consultorio, "
             + otroEsquema
@@ -257,7 +261,8 @@ class EsquemaAgendaTest {
                               null,
                               Instant.parse("2026-12-01T10:00:00Z"),
                               Instant.parse("2026-12-01T11:00:00Z"),
-                              "Capacitación"));
+                              "Capacitación",
+                              301L));
                       tenantEm.persist(
                           new Cita(
                               1L,
@@ -1016,6 +1021,234 @@ class EsquemaAgendaTest {
   }
 
   @Test
+  void el_horario_del_veterinario_se_gestiona_por_clinica_y_limita_la_disponibilidad()
+      throws Exception {
+    EscenarioCita escenario = escenarioCita();
+    String tokenAdmin = tokenAdmin();
+    String tokenRecepcion = tokens.emitir("recepcion", clinicaId, List.of("recepcionista"));
+    String tokenVeterinario =
+        tokens.emitir(VETERINARIO_UUID.toString(), clinicaId, List.of("veterinario"));
+    String tokenOtraClinica = tokens.emitir("admin-b", otraClinicaId, List.of("clinica_admin"));
+    short dia = (short) escenario.fecha().getDayOfWeek().getValue();
+
+    mockMvc.perform(get("/api/v1/horarios-veterinario")).andExpect(status().isUnauthorized());
+    mockMvc
+        .perform(
+            post("/api/v1/horarios-veterinario")
+                .header("Authorization", "Bearer " + tokenVeterinario)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(horarioVeterinario(veterinarioId, dia, "10:00:00", "12:00:00")))
+        .andExpect(status().isForbidden());
+    mockMvc
+        .perform(
+            post("/api/v1/horarios-veterinario")
+                .header("Authorization", "Bearer " + tokenAdmin)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(horarioVeterinario(veterinarioId, dia, "12:00:00", "10:00:00")))
+        .andExpect(status().isUnprocessableEntity());
+    mockMvc
+        .perform(
+            post("/api/v1/horarios-veterinario")
+                .header("Authorization", "Bearer " + tokenAdmin)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(horarioVeterinario(veterinarioOtraClinicaId, dia, "10:00:00", "12:00:00")))
+        .andExpect(status().isNotFound());
+
+    ejecuta("DELETE FROM " + esquema + ".horario_veterinario");
+    String sinHorario =
+        mockMvc
+            .perform(
+                get("/api/v1/disponibilidad")
+                    .param("fecha", escenario.fecha().toString())
+                    .param("veterinarioId", Long.toString(veterinarioId))
+                    .param("consultorioId", Long.toString(escenario.consultorioId()))
+                    .param("duracionMinutos", "30")
+                    .header("Authorization", "Bearer " + tokenAdmin))
+            .andExpect(status().isOk())
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+    assertThat(JsonPath.<List<String>>read(sinHorario, "$.data[*].inicio")).isEmpty();
+
+    String creado =
+        mockMvc
+            .perform(
+                post("/api/v1/horarios-veterinario")
+                    .header("Authorization", "Bearer " + tokenAdmin)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(horarioVeterinario(veterinarioId, dia, "10:00:00", "12:00:00")))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.data.veterinarioId").value(veterinarioId))
+            .andExpect(jsonPath("$.data.activo").value(true))
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+    long horarioId = ((Number) JsonPath.read(creado, "$.data.id")).longValue();
+
+    mockMvc
+        .perform(
+            post("/api/v1/horarios-veterinario")
+                .header("Authorization", "Bearer " + tokenAdmin)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(horarioVeterinario(veterinarioId, dia, "11:00:00", "13:00:00")))
+        .andExpect(status().isConflict());
+    mockMvc
+        .perform(
+            get("/api/v1/horarios-veterinario")
+                .param("veterinarioId", Long.toString(veterinarioId))
+                .header("Authorization", "Bearer " + tokenRecepcion))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.length()").value(1));
+    mockMvc
+        .perform(
+            get("/api/v1/horarios-veterinario")
+                .param("veterinarioId", Long.toString(veterinarioId))
+                .header("Authorization", "Bearer " + tokenOtraClinica))
+        .andExpect(status().isNotFound());
+    mockMvc
+        .perform(
+            get("/api/v1/horarios-veterinario")
+                .header("Authorization", "Bearer " + tokenOtraClinica))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.length()").value(0));
+
+    String disponible =
+        mockMvc
+            .perform(
+                get("/api/v1/disponibilidad")
+                    .param("fecha", escenario.fecha().toString())
+                    .param("veterinarioId", Long.toString(veterinarioId))
+                    .param("consultorioId", Long.toString(escenario.consultorioId()))
+                    .param("duracionMinutos", "30")
+                    .header("Authorization", "Bearer " + tokenAdmin))
+            .andExpect(status().isOk())
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+    List<String> inicios = JsonPath.read(disponible, "$.data[*].inicio");
+    assertThat(inicios).hasSize(4);
+    assertThat(inicios)
+        .allMatch(
+            inicio -> {
+              String hora = inicio.substring(11, 16);
+              return hora.compareTo("10:00") >= 0 && hora.compareTo("11:30") <= 0;
+            });
+
+    mockMvc
+        .perform(
+            put("/api/v1/horarios-veterinario/" + horarioId)
+                .header("Authorization", "Bearer " + tokenAdmin)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    "{\"veterinarioId\":"
+                        + veterinarioId
+                        + ",\"diaSemana\":"
+                        + dia
+                        + ",\"horaInicio\":\"10:00:00\",\"horaFin\":\"12:00:00\","
+                        + "\"activo\":false}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.activo").value(false));
+    String trasRetirar =
+        mockMvc
+            .perform(
+                get("/api/v1/disponibilidad")
+                    .param("fecha", escenario.fecha().toString())
+                    .param("veterinarioId", Long.toString(veterinarioId))
+                    .param("consultorioId", Long.toString(escenario.consultorioId()))
+                    .param("duracionMinutos", "30")
+                    .header("Authorization", "Bearer " + tokenAdmin))
+            .andExpect(status().isOk())
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+    assertThat(JsonPath.<List<String>>read(trasRetirar, "$.data[*].inicio")).isEmpty();
+  }
+
+  @Test
+  void el_bloqueo_expone_autor_y_citas_canceladas_aunque_se_elimine() throws Exception {
+    EscenarioCita escenario = escenarioCita();
+    String tokenAdmin = tokenAdmin();
+    String tokenOtraClinica = tokens.emitir("admin-b", otraClinicaId, List.of("clinica_admin"));
+    ejecuta(
+        "UPDATE catalogo.usuario_clinica SET nombre='Dra. Admin' WHERE keycloak_id='"
+            + ADMIN_UUID
+            + "' AND clinica_id="
+            + clinicaId);
+    long autorId =
+        Long.parseLong(
+            texto(
+                "SELECT id FROM catalogo.usuario_clinica WHERE keycloak_id='"
+                    + ADMIN_UUID
+                    + "' AND clinica_id="
+                    + clinicaId
+                    + " AND rol='clinica_admin'"));
+
+    mockMvc
+        .perform(
+            post("/api/v1/citas")
+                .header("Authorization", "Bearer " + tokenAdmin)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    solicitudCita(
+                        1, veterinarioId, escenario.consultorioId(), escenario.inicio(10, 0))))
+        .andExpect(status().isCreated());
+
+    String bloqueo =
+        mockMvc
+            .perform(
+                post("/api/v1/bloqueos")
+                    .header("Authorization", "Bearer " + tokenAdmin)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(
+                        solicitudBloqueo(
+                            veterinarioId,
+                            null,
+                            escenario.inicio(10, 0),
+                            escenario.inicio(10, 30),
+                            "Capacitación")))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.data.autorId").value(autorId))
+            .andExpect(jsonPath("$.data.autorNombre").value("Dra. Admin"))
+            .andExpect(jsonPath("$.data.citasCanceladas").value(1))
+            .andExpect(jsonPath("$.data.citas.length()").value(1))
+            .andExpect(jsonPath("$.data.citas[0].mascotaNombre").value("Luna"))
+            .andExpect(jsonPath("$.data.citas[0].propietarioNombre").value("Ana"))
+            .andExpect(jsonPath("$.data.citas[0].estado").value("CANCELADA"))
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+    long bloqueoId = ((Number) JsonPath.read(bloqueo, "$.data.id")).longValue();
+
+    mockMvc
+        .perform(
+            get("/api/v1/bloqueos")
+                .param("desde", escenario.inicio(9, 0).toOffsetDateTime().toString())
+                .param("hasta", escenario.inicio(13, 0).toOffsetDateTime().toString())
+                .header("Authorization", "Bearer " + tokenAdmin))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data[0].autorNombre").value("Dra. Admin"))
+        .andExpect(jsonPath("$.data[0].citasCanceladas").value(1))
+        .andExpect(jsonPath("$.data[0].citas[0].id").value(1));
+    mockMvc
+        .perform(
+            get("/api/v1/bloqueos")
+                .param("desde", escenario.inicio(9, 0).toOffsetDateTime().toString())
+                .param("hasta", escenario.inicio(13, 0).toOffsetDateTime().toString())
+                .header("Authorization", "Bearer " + tokenOtraClinica))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.length()").value(0));
+
+    mockMvc
+        .perform(
+            delete("/api/v1/bloqueos/" + bloqueoId).header("Authorization", "Bearer " + tokenAdmin))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.activo").value(false))
+        .andExpect(jsonPath("$.data.citas.length()").value(1));
+    assertThat(texto("SELECT estado FROM " + esquema + ".cita WHERE id = 1"))
+        .isEqualTo("CANCELADA");
+  }
+
+  @Test
   void veterinario_solo_crea_citas_para_si_mismo() throws Exception {
     EscenarioCita escenario = escenarioCita();
     String token = tokens.emitir(VETERINARIO_UUID.toString(), clinicaId, List.of("veterinario"));
@@ -1396,6 +1629,14 @@ class EsquemaAgendaTest {
             + ", "
             + fecha.getDayOfWeek().getValue()
             + ", '09:00', '17:00')");
+    ejecuta(
+        "INSERT INTO "
+            + esquema
+            + ".horario_veterinario (veterinario_id, dia_semana, inicio, fin) VALUES ("
+            + veterinarioId
+            + ", "
+            + fecha.getDayOfWeek().getValue()
+            + ", '09:00', '17:00')");
     return new EscenarioCita(consultorioId, fecha, zona);
   }
 
@@ -1423,6 +1664,14 @@ class EsquemaAgendaTest {
         {"mascotaId":%d,"veterinarioId":%d,"consultorioId":%d,"inicio":"%s","duracionMinutos":30}
         """
         .formatted(mascotaId, veterinarioId, consultorioId, inicio.toOffsetDateTime());
+  }
+
+  private static String horarioVeterinario(
+      long veterinarioId, short dia, String inicio, String fin) {
+    return """
+        {"veterinarioId":%d,"diaSemana":%d,"horaInicio":"%s","horaFin":"%s"}
+        """
+        .formatted(veterinarioId, dia, inicio, fin);
   }
 
   private static void insertaBloqueo(
