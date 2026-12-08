@@ -6,7 +6,6 @@ import '../../datos/errores.dart';
 import '../../datos/modelos_de_caja.dart';
 import '../../datos/proveedores.dart';
 import '../comunes.dart';
-import 'descarga.dart';
 
 /// Tickets de venta interna (FAC-002 a FAC-005 y FAC-008): listado con total,
 /// alta de borrador y detalle para cobrar, descartar o imprimir.
@@ -104,22 +103,13 @@ class PestanaDeTickets extends ConsumerWidget {
                         ),
                 ),
                 const Divider(),
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    vertical: VetcatEspaciado.s,
+                ListTile(
+                  title: const Text(
+                    'Total del periodo (sin cancelados ni borradores)',
                   ),
-                  child: Row(
-                    children: [
-                      const Expanded(
-                        child: Text(
-                          'Total del periodo (sin cancelados ni borradores)',
-                        ),
-                      ),
-                      Text(
-                        listado.total.formato,
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
-                    ],
+                  trailing: Text(
+                    listado.total.formato,
+                    style: Theme.of(context).textTheme.titleMedium,
                   ),
                 ),
               ],
@@ -168,7 +158,6 @@ class _LineaElegida {
 class _DialogoTicketState extends ConsumerState<DialogoTicket> {
   late final List<_LineaElegida> _lineas;
   final _propietario = TextEditingController();
-  final _mascota = TextEditingController();
   final _consulta = TextEditingController();
   final _cantidad = TextEditingController(text: '1');
   Concepto? _concepto;
@@ -188,14 +177,12 @@ class _DialogoTicketState extends ConsumerState<DialogoTicket> {
         ),
     ];
     _propietario.text = ticket?.propietarioId?.toString() ?? '';
-    _mascota.text = ticket?.mascotaId?.toString() ?? '';
     _consulta.text = ticket?.consultaId?.toString() ?? '';
   }
 
   @override
   void dispose() {
     _propietario.dispose();
-    _mascota.dispose();
     _consulta.dispose();
     _cantidad.dispose();
     super.dispose();
@@ -234,24 +221,38 @@ class _DialogoTicketState extends ConsumerState<DialogoTicket> {
       setState(() => _error = 'Un ticket necesita al menos una línea.');
       return;
     }
-    final leido = ref.read(conceptosDeCajaProvider(true));
-    final catalogo = leido is AsyncData<List<Concepto>> ? leido.value : null;
+    setState(() {
+      _guardando = true;
+      _error = null;
+    });
+    var catalogo = const <Concepto>[];
+    if (_lineas.any((linea) => linea.conceptoId == null)) {
+      try {
+        catalogo = await ref.read(conceptosDelCatalogoDeCajaProvider(true).future);
+      } on Object catch (error) {
+        if (!mounted) return;
+        setState(() {
+          _guardando = false;
+          _error = mensajeDeError(error);
+        });
+        return;
+      }
+    }
     final lineas = <LineaDeTicketRequest>[];
     for (final linea in _lineas) {
-      final coincidencias = catalogo?.where(
+      final coincidencias = catalogo.where(
         (concepto) =>
             concepto.nombre.toLowerCase() == linea.nombre.toLowerCase(),
       );
       final id =
           linea.conceptoId ??
-          (coincidencias == null || coincidencias.isEmpty
-              ? null
-              : coincidencias.first.id);
+          (coincidencias.isEmpty ? null : coincidencias.first.id);
       if (id == null) {
-        setState(
-          () => _error =
-              'El concepto «${linea.nombre}» ya no existe; quita esa línea.',
-        );
+        setState(() {
+          _guardando = false;
+          _error =
+              'El concepto «${linea.nombre}» ya no existe; quita esa línea.';
+        });
         return;
       }
       lineas.add(
@@ -261,13 +262,8 @@ class _DialogoTicketState extends ConsumerState<DialogoTicket> {
     final peticion = TicketRequest(
       lineas: lineas,
       propietarioId: int.tryParse(_propietario.text.trim()),
-      mascotaId: int.tryParse(_mascota.text.trim()),
       consultaId: int.tryParse(_consulta.text.trim()),
     );
-    setState(() {
-      _guardando = true;
-      _error = null;
-    });
     try {
       final repositorio = ref.read(repositorioDeCajaProvider);
       if (widget.ticket == null) {
@@ -288,7 +284,7 @@ class _DialogoTicketState extends ConsumerState<DialogoTicket> {
 
   @override
   Widget build(BuildContext context) {
-    final catalogo = ref.watch(conceptosDeCajaProvider(widget.ticket != null));
+    final catalogo = ref.watch(conceptosDelCatalogoDeCajaProvider(widget.ticket != null));
     return AlertDialog(
       title: Text(widget.ticket == null ? 'Nuevo ticket' : 'Editar borrador'),
       content: SizedBox(
@@ -396,8 +392,6 @@ class _DialogoTicketState extends ConsumerState<DialogoTicket> {
               Row(
                 children: [
                   Expanded(child: _campoId(_propietario, 'Propietario (id)')),
-                  const SizedBox(width: VetcatEspaciado.s),
-                  Expanded(child: _campoId(_mascota, 'Mascota (id)')),
                   const SizedBox(width: VetcatEspaciado.s),
                   Expanded(child: _campoId(_consulta, 'Consulta (id)')),
                 ],
@@ -535,15 +529,6 @@ class _DialogoTicketDetalleState extends ConsumerState<DialogoTicketDetalle> {
     );
   }
 
-  Future<void> _descargar(Ticket ticket) async {
-    await _ejecutar(() async {
-      final bytes = await ref
-          .read(repositorioDeCajaProvider)
-          .comprobante(ticket.id);
-      descargarArchivo(bytes, 'comprobante-${ticket.folio ?? ticket.id}.pdf');
-    }, aviso: 'Comprobante descargado.');
-  }
-
   @override
   Widget build(BuildContext context) {
     final ticket = ref.watch(ticketDeCajaProvider(widget.ticketId));
@@ -639,9 +624,27 @@ class _DialogoTicketDetalleState extends ConsumerState<DialogoTicketDetalle> {
                       ),
                     ],
                   ),
-                  _AyudaDeEfectivo(
-                    recibido: Dinero.intentar(_efectivo.text),
-                    total: ficha.total,
+                  Builder(
+                    builder: (context) {
+                      final recibido = Dinero.intentar(_efectivo.text);
+                      if (recibido == null) {
+                        return const Text(
+                          'Escribe el efectivo recibido para ver el cambio.',
+                        );
+                      }
+                      if (recibido.compareTo(ficha.total) < 0) {
+                        return Text(
+                          'Faltan ${(ficha.total - recibido).formato} para '
+                          'cubrir el total.',
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.error,
+                          ),
+                        );
+                      }
+                      return Text(
+                        'Cambio: ${(recibido - ficha.total).formato}',
+                      );
+                    },
                   ),
                   const SizedBox(height: VetcatEspaciado.s),
                   Wrap(
@@ -672,14 +675,6 @@ class _DialogoTicketDetalleState extends ConsumerState<DialogoTicketDetalle> {
                     ],
                   ),
                 ],
-                if (ficha.estado != 'BORRADOR') ...[
-                  const SizedBox(height: VetcatEspaciado.m),
-                  OutlinedButton.icon(
-                    onPressed: _trabajando ? null : () => _descargar(ficha),
-                    icon: const Icon(Icons.picture_as_pdf_outlined),
-                    label: const Text('Comprobante PDF'),
-                  ),
-                ],
                 if (_error != null)
                   Padding(
                     padding: const EdgeInsets.only(top: VetcatEspaciado.s),
@@ -702,27 +697,5 @@ class _DialogoTicketDetalleState extends ConsumerState<DialogoTicketDetalle> {
         ),
       ],
     );
-  }
-}
-
-class _AyudaDeEfectivo extends StatelessWidget {
-  const _AyudaDeEfectivo({required this.recibido, required this.total});
-
-  final Dinero? recibido;
-  final Dinero total;
-
-  @override
-  Widget build(BuildContext context) {
-    final efectivo = recibido;
-    if (efectivo == null) {
-      return const Text('Escribe el efectivo recibido para ver el cambio.');
-    }
-    if (efectivo.compareTo(total) < 0) {
-      return Text(
-        'Faltan ${(total - efectivo).formato} para cubrir el total.',
-        style: TextStyle(color: Theme.of(context).colorScheme.error),
-      );
-    }
-    return Text('Cambio: ${(efectivo - total).formato}');
   }
 }
