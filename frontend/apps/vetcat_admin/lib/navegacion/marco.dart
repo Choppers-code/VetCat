@@ -43,12 +43,14 @@ class MarcoDeConsola extends ConsumerWidget {
           Rutas.plataformaPlanes,
         ),
       ],
-      if (sesion?.esAdminDeClinica ?? false)
+      if (sesion?.esAdminDeClinica ?? false) ...[
         const _Destino(
           'Mi plan',
           Icons.workspace_premium_outlined,
           Rutas.miPlan,
         ),
+        const _Destino('Personal', Icons.groups_outlined, Rutas.personal),
+      ],
     ];
     final encontrado = destinos.indexWhere(
       (destino) => destino.ruta == ubicacion,

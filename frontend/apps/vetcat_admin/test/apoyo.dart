@@ -2,9 +2,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vetcat_admin/app.dart';
+import 'package:vetcat_admin/datos/modelos_de_personal.dart';
 import 'package:vetcat_admin/datos/modelos_de_plan.dart';
 import 'package:vetcat_admin/datos/modelos_de_plataforma.dart';
 import 'package:vetcat_admin/datos/proveedores.dart';
+import 'package:vetcat_admin/datos/repositorio_de_personal.dart';
 import 'package:vetcat_admin/datos/repositorio_de_plan_de_clinica.dart';
 import 'package:vetcat_admin/datos/repositorio_de_plataforma.dart';
 import 'package:vetcat_admin/datos/repositorio_de_sesion.dart';
@@ -185,6 +187,83 @@ class RepositorioDePlanDeClinicaFalso implements RepositorioDePlanDeClinica {
   }
 }
 
+/// Personal en memoria: aplica los cambios como el backend para que la lista
+/// refrescada los muestre. [error] hace fallar la siguiente operación.
+class RepositorioDePersonalFalso implements RepositorioDePersonal {
+  List<MiembroDelPersonal> lista = [
+    miembro('a', nombre: 'Ana Torres', roles: ['clinica_admin']),
+  ];
+  Object? errorAlListar;
+  Object? error;
+  int listados = 0;
+  final List<(String, RolesRequest)> cambios = [];
+  final List<String> desactivados = [];
+  final List<String> reactivados = [];
+
+  @override
+  Future<List<MiembroDelPersonal>> personal() async {
+    listados++;
+    if (errorAlListar != null) throw errorAlListar!;
+    return lista;
+  }
+
+  @override
+  Future<MiembroDelPersonal> cambiarRoles(String id, RolesRequest datos) async {
+    if (error != null) throw error!;
+    cambios.add((id, datos));
+    final actual = lista.firstWhere((m) => m.keycloakId == id);
+    final nombre = datos.aJson()['nombre'] as String?;
+    return _reemplazar(
+      miembro(
+        id,
+        nombre: nombre ?? actual.nombre,
+        roles: datos.roles,
+        activo: actual.activo,
+      ),
+    );
+  }
+
+  @override
+  Future<MiembroDelPersonal> desactivar(String id) async {
+    if (error != null) throw error!;
+    desactivados.add(id);
+    return _conEstado(id, activo: false);
+  }
+
+  @override
+  Future<MiembroDelPersonal> reactivar(String id) async {
+    if (error != null) throw error!;
+    reactivados.add(id);
+    return _conEstado(id, activo: true);
+  }
+
+  MiembroDelPersonal _conEstado(String id, {required bool activo}) {
+    final actual = lista.firstWhere((m) => m.keycloakId == id);
+    return _reemplazar(
+      miembro(id, nombre: actual.nombre, roles: actual.roles, activo: activo),
+    );
+  }
+
+  MiembroDelPersonal _reemplazar(MiembroDelPersonal nuevo) {
+    lista = [
+      for (final m in lista) m.keycloakId == nuevo.keycloakId ? nuevo : m,
+    ];
+    return nuevo;
+  }
+}
+
+MiembroDelPersonal miembro(
+  String id, {
+  String? nombre,
+  List<String> roles = const ['veterinario'],
+  bool activo = true,
+}) => MiembroDelPersonal(
+  keycloakId: id,
+  nombre: nombre,
+  roles: roles,
+  activo: activo,
+);
+
 ClinicaDelUsuario clinica(
   int id, {
   String estado = 'ACTIVA',
@@ -272,12 +351,14 @@ class Entorno {
   final sesiones = RepositorioDeSesionFalso();
   final plataforma = RepositorioDePlataformaFalso();
   final plan = RepositorioDePlanDeClinicaFalso();
+  final personal = RepositorioDePersonalFalso();
 
   List<Override> get overrides => [
     autenticadorProvider.overrideWithValue(auth),
     repositorioDeSesionProvider.overrideWithValue(sesiones),
     repositorioDePlataformaProvider.overrideWithValue(plataforma),
     repositorioDePlanDeClinicaProvider.overrideWithValue(plan),
+    repositorioDePersonalProvider.overrideWithValue(personal),
   ];
 
   Future<void> abrir(WidgetTester tester) async {
