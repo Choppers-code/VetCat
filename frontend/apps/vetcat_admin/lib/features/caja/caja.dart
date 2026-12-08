@@ -1,0 +1,67 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:vetcat_ui/vetcat_ui.dart';
+
+import '../../datos/errores.dart';
+import '../../datos/proveedores.dart';
+import 'conceptos.dart';
+
+/// Caja de la clínica (FAC-001 a FAC-010). El módulo solo existe si el plan
+/// incluye `ventas`; el turno, si incluye `turno_caja` (PLA-004). El backend
+/// lo vuelve a verificar en cada petición.
+class PantallaDeCaja extends ConsumerWidget {
+  const PantallaDeCaja({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final plan = ref.watch(miPlanProvider);
+    return Padding(
+      padding: const EdgeInsets.all(VetcatEspaciado.l),
+      child: plan.when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (error, _) => VetcatMensaje(
+          mensajeDeError(error),
+          alReintentar: () => ref.invalidate(miPlanProvider),
+        ),
+        data: (ficha) {
+          if (!ficha.funciones.contains('ventas')) {
+            return const VetcatMensaje(
+              'La caja no está incluida en el plan de tu clínica.',
+            );
+          }
+          return DefaultTabController(
+            length: 1,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Caja',
+                        style: Theme.of(context).textTheme.headlineMedium,
+                      ),
+                    ),
+                    Text(
+                      'Efectivo · comprobante interno',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: VetcatEspaciado.s),
+                const TabBar(
+                  isScrollable: true,
+                  tabs: [Tab(text: 'Conceptos')],
+                ),
+                const SizedBox(height: VetcatEspaciado.m),
+                const Expanded(
+                  child: TabBarView(children: [PestanaDeConceptos()]),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+}

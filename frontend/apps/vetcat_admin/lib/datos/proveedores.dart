@@ -3,10 +3,12 @@ import 'package:vetcat_core/vetcat_core.dart';
 
 import '../sesion/controlador_de_sesion.dart';
 import '../sesion/token_en_memoria.dart';
+import 'modelos_de_caja.dart';
 import 'modelos_de_inventario.dart';
 import 'modelos_de_personal.dart';
 import 'modelos_de_plan.dart';
 import 'modelos_de_plataforma.dart';
+import 'repositorio_de_caja.dart';
 import 'repositorio_de_inventario.dart';
 import 'repositorio_de_personal.dart';
 import 'repositorio_de_plan_de_clinica.dart';
@@ -33,6 +35,10 @@ final repositorioDePlanDeClinicaProvider = Provider<RepositorioDePlanDeClinica>(
 
 final repositorioDePersonalProvider = Provider<RepositorioDePersonal>(
   (ref) => RepositorioDePersonal(ref.watch(apiProvider)),
+);
+
+final repositorioDeCajaProvider = Provider<RepositorioDeCaja>(
+  (ref) => RepositorioDeCaja(ref.watch(apiProvider)),
 );
 
 /// Clínica activa; todo provider con datos de una clínica lo observa para no
@@ -103,3 +109,13 @@ void invalidarInventario(WidgetRef ref) {
   ref.invalidate(stockBajoProvider);
   ref.invalidate(caducidadesProvider);
 }
+
+/// Conceptos de cobro activos (o todos) de la clínica activa. No es el
+/// catálogo de inventario: ese es `conceptosDeCajaProvider`.
+final conceptosDelCatalogoDeCajaProvider = FutureProvider.autoDispose
+    .family<List<Concepto>, bool>((ref, inactivos) {
+      ref.watch(clinicaActivaProvider);
+      return ref
+          .watch(repositorioDeCajaProvider)
+          .conceptos(incluirInactivos: inactivos);
+    });

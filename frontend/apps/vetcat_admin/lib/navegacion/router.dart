@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../features/sesion/acceso.dart';
+import '../features/caja/caja.dart';
 import '../features/clinica/mi_plan.dart';
 import '../features/clinica/personal.dart';
 import '../features/clinica/reportes.dart';
@@ -71,6 +72,7 @@ final routerProvider = Provider<GoRouter>((ref) {
             path: Rutas.inventario,
             builder: (_, _) => const PantallaDeInventario(),
           ),
+          GoRoute(path: Rutas.caja, builder: (_, _) => const PantallaDeCaja()),
         ],
       ),
     ],

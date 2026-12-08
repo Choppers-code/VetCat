@@ -30,10 +30,15 @@ String? redirigir(EstadoDeSesion estado, Uri ubicacion) {
     if (!estado.funciones.contains('inventario')) return Rutas.sinPermiso;
     return null;
   }
-  // Todo el área de la clínica es de su administrador.
+  // Todo el área de la clínica es de su administrador, salvo la caja, que
+  // también usa recepción (WEB-CLI).
   if (Rutas.pertenece(ruta, Rutas.clinica)) {
     if (estado.clinica == null) {
       return estado.clinicas.isEmpty ? Rutas.sinPermiso : Rutas.clinicas;
+    }
+    if (Rutas.pertenece(ruta, Rutas.caja) &&
+        (estado.esAdminDeClinica || estado.esRecepcionistaDeClinica)) {
+      return null;
     }
     if (!estado.esAdminDeClinica) return Rutas.sinPermiso;
   }
