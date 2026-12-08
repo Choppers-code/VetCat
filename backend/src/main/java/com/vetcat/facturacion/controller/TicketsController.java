@@ -1,6 +1,7 @@
 package com.vetcat.facturacion.controller;
 
 import com.vetcat.facturacion.dto.CancelarTicketRequest;
+import com.vetcat.facturacion.dto.CargoPendienteResponse;
 import com.vetcat.facturacion.dto.EmitirTicketRequest;
 import com.vetcat.facturacion.dto.TicketListadoResponse;
 import com.vetcat.facturacion.dto.TicketRequest;
@@ -10,6 +11,7 @@ import com.vetcat.planes.web.RequiereFuncion;
 import com.vetcat.shared.Sobre;
 import jakarta.validation.Valid;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.CacheControl;
@@ -55,6 +57,14 @@ public class TicketsController {
       @RequestParam(required = false) String estado,
       @RequestParam(required = false) Long propietarioId) {
     return Sobre.ok(tickets.listar(desde, hasta, folio, estado, propietarioId));
+  }
+
+  /** Cargos en borrador pendientes de cobro para recepción (FAC-002 y VAC-006). */
+  @GetMapping("/pendientes")
+  public Sobre<List<CargoPendienteResponse>> pendientes(
+      @RequestParam(required = false) Long propietarioId,
+      @RequestParam(required = false) Long mascotaId) {
+    return Sobre.ok(tickets.pendientes(propietarioId, mascotaId));
   }
 
   @PostMapping

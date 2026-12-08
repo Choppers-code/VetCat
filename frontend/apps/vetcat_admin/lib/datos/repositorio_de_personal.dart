@@ -17,6 +17,12 @@ class RepositorioDePersonal {
     ],
   );
 
+  Future<MiembroDelPersonal> agregar(PersonalRequest datos) => _api.enviar(
+    '/clinica/personal',
+    cuerpo: datos.aJson(),
+    convertir: _miembro,
+  );
+
   Future<MiembroDelPersonal> cambiarRoles(
     String keycloakId,
     RolesRequest datos,

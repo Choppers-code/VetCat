@@ -1,7 +1,5 @@
 package com.vetcat.facturacion.service;
 
-import com.vetcat.facturacion.dto.TicketRequest;
-import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,13 +27,6 @@ public class CargosFachada {
    */
   @Transactional(value = "tenantTransactionManager", propagation = Propagation.MANDATORY)
   public long crearPendienteDeVacuna(long conceptoId, long mascotaId, long propietarioId) {
-    return tickets
-        .crear(
-            new TicketRequest(
-                List.of(new TicketRequest.LineaTicketRequest(conceptoId, 1)),
-                propietarioId,
-                null,
-                mascotaId))
-        .id();
+    return tickets.crearPendienteDeVacuna(conceptoId, mascotaId, propietarioId);
   }
 }

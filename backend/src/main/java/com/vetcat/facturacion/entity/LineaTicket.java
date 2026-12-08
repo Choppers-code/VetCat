@@ -48,6 +48,10 @@ public class LineaTicket {
     return id;
   }
 
+  public Long getTicketId() {
+    return ticketId;
+  }
+
   public String getNombre() {
     return nombre;
   }
