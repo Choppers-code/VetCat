@@ -7,7 +7,10 @@
 
       1. Carga en esta terminal las variables de infrastructure\docker\.env
          (VETCAT_TOKEN_CLAVE, VETCAT_DB_PASSWORD, VETCAT_DB_URL, ...). Si el .env
-         no trae VETCAT_DB_URL, la arma con POSTGRES_PORT.
+         no trae VETCAT_DB_URL, la arma con POSTGRES_PORT. Si no trae
+         VETCAT_MIGRACIONES_TENANT, la apunta a database\migrations\tenant del
+         repo con ruta absoluta: bootRun corre dentro de backend\ y la ruta
+         relativa por defecto no existiría (#572).
       2. Fija SERVER_PORT (8090 por defecto): Keycloak ya ocupa el 8080 y la app
          espera la API en el 8090 (adb reverse tcp:8090 tcp:8090).
       3. Comprueba que el puerto esté libre y que la clave del token tenga 32
@@ -87,7 +90,15 @@ if (-not $entorno['VETCAT_DB_URL']) {
     $env:VETCAT_DB_URL = "jdbc:postgresql://localhost:$puertoDb/$base"
     Write-Aviso "El .env no trae VETCAT_DB_URL; uso $env:VETCAT_DB_URL"
 }
-Write-Host ("   {0} variables cargadas." -f $entorno.Count)
+# La API migra el esquema de cada clínica nueva desde VETCAT_MIGRACIONES_TENANT. Su valor
+# por defecto es relativo al directorio de trabajo, y bootRun corre dentro de backend\,
+# donde database\migrations\tenant no existe: el alta fallaría (#572).
+if (-not $env:VETCAT_MIGRACIONES_TENANT) {
+    $tenant = [IO.Path]::Combine($raiz, 'database', 'migrations', 'tenant')
+    if (-not (Test-Path $tenant)) { Stop-Script "No encuentro las migraciones de tenant en $tenant." }
+    $env:VETCAT_MIGRACIONES_TENANT = 'filesystem:' + $tenant.Replace('\', '/')
+}
+Write-Host ("   {0} variables cargadas. Migraciones de tenant: {1}" -f $entorno.Count, $env:VETCAT_MIGRACIONES_TENANT)
 
 # --- 2 y 3. Puerto y clave --------------------------------------------------------
 $env:SERVER_PORT = "$Puerto"
