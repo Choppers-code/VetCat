@@ -14,6 +14,11 @@ void main() {
     List<String> funciones = const ['ventas', 'inventario'],
     List<String> funcionesDelPlan = const ['ventas', 'inventario'],
   }) async {
+    // Superficie de escritorio, como Caja: en 800×600, con la entrada de
+    // Propietarios en el menú, el botón del formulario ya no recibe el toque.
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     e.auth.alProcesar = SesionFalsa(rolesDePrueba: roles.toSet());
     e.sesiones.lista = [clinica(1, roles: roles)];
     e.sesiones.alAbrir[1] = sesionDe(1, roles: roles, funciones: funciones);

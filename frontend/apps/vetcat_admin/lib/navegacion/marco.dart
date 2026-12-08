@@ -45,6 +45,13 @@ class MarcoDeConsola extends ConsumerWidget {
         ),
       ],
       if (sesion != null &&
+          (sesion.esAdminDeClinica || sesion.esRecepcionistaDeClinica))
+        const _Destino(
+          'Propietarios',
+          Icons.people_alt_outlined,
+          Rutas.propietarios,
+        ),
+      if (sesion != null &&
           sesion.funciones.contains('inventario') &&
           (sesion.esAdminDeClinica || sesion.esRecepcionistaDeClinica))
         const _Destino(

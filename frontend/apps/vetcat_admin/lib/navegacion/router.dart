@@ -8,6 +8,7 @@ import '../features/clinica/mi_plan.dart';
 import '../features/clinica/personal.dart';
 import '../features/clinica/reportes.dart';
 import '../features/inventario/inventario.dart';
+import '../features/propietarios/propietarios.dart';
 import '../features/sesion/elegir_clinica.dart';
 import '../features/sesion/espera.dart';
 import '../features/inicio/inicio.dart';
@@ -77,6 +78,19 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: Rutas.configuracion,
             builder: (_, _) => const PantallaDeConfiguracion(),
+          ),
+          GoRoute(
+            path: Rutas.propietarios,
+            builder: (_, _) => const PantallaDePropietarios(),
+            routes: [
+              GoRoute(
+                path: ':id',
+                builder: (_, estado) => PantallaDeFichaDePropietario(
+                  propietarioId:
+                      int.tryParse(estado.pathParameters['id']!) ?? 0,
+                ),
+              ),
+            ],
           ),
         ],
       ),
