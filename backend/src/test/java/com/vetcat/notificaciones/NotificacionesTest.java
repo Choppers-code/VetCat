@@ -287,6 +287,39 @@ class NotificacionesTest {
     }
 
     @Test
+    void recorre_la_bandeja_por_paginas_sin_repetir_ni_ver_avisos_ajenos() throws Exception {
+      Instant ayer = reloj.instant().minus(1, ChronoUnit.DAYS);
+      aviso(clinicaA, VETERINARIO, "antigua", "2 days");
+      // Dos con la misma fecha: el id desempata y ninguna se pierde entre páginas.
+      avisoEn(clinicaA, VETERINARIO, "gemela-1", ayer);
+      long cursor = avisoEn(clinicaA, VETERINARIO, "gemela-2", ayer);
+      long ajeno = aviso(clinicaA, CLIENTE, "de-otro-usuario");
+      String token = como(clinicaA, "veterinario", VETERINARIO);
+
+      mockMvc
+          .perform(
+              get("/api/v1/notificaciones").param("limite", "1").header("Authorization", token))
+          .andExpect(jsonPath("$.data.notificaciones[0].id").value((int) cursor))
+          .andExpect(jsonPath("$.data.hayMas").value(true));
+      mockMvc
+          .perform(
+              get("/api/v1/notificaciones")
+                  .param("limite", "2")
+                  .param("antesDe", String.valueOf(cursor))
+                  .header("Authorization", token))
+          .andExpect(jsonPath("$.data.notificaciones[0].titulo").value("gemela-1"))
+          .andExpect(jsonPath("$.data.notificaciones[1].titulo").value("antigua"))
+          .andExpect(jsonPath("$.data.hayMas").value(false));
+      mockMvc
+          .perform(
+              get("/api/v1/notificaciones")
+                  .param("antesDe", String.valueOf(ajeno))
+                  .header("Authorization", token))
+          .andExpect(jsonPath("$.data.notificaciones.length()").value(0))
+          .andExpect(jsonPath("$.data.hayMas").value(false));
+    }
+
+    @Test
     void rechaza_un_limite_fuera_de_rango_en_vez_de_recortarlo() throws Exception {
       String token = como(clinicaA, "veterinario", VETERINARIO);
       for (int limite : new int[] {0, 101}) {

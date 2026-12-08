@@ -31,8 +31,9 @@ public class NotificacionesController {
   @GetMapping
   public Sobre<BandejaResponse> bandeja(
       @RequestParam(defaultValue = "50") @Min(1) @Max(100) int limite,
+      @RequestParam(required = false) Long antesDe,
       @AuthenticationPrincipal Jwt identidad) {
-    return Sobre.ok(notificaciones.bandeja(identidad, limite));
+    return Sobre.ok(notificaciones.bandeja(identidad, limite, antesDe));
   }
 
   @GetMapping("/contador")
