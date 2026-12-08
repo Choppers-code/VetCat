@@ -66,6 +66,21 @@ class RepositorioDeInventario {
         convertir: (datos) => _lista(datos, MovimientoDeInventario.desdeJson),
       );
 
+  Future<List<AlertaDeStockBajo>> stockBajo() => _api.obtener(
+    '/inventario/alertas/stock-bajo',
+    convertir: (datos) => _lista(datos, AlertaDeStockBajo.desdeJson),
+  );
+
+  Future<List<AlertaDeCaducidad>> caducidades() => _api.obtener(
+    '/inventario/alertas/caducidades',
+    convertir: (datos) => _lista(datos, AlertaDeCaducidad.desdeJson),
+  );
+
+  Future<void> retirarEntrada(int entradaId) => _api.enviar<void>(
+    '/inventario/entradas/$entradaId/retiro',
+    convertir: (_) {},
+  );
+
   static List<T> _lista<T>(
     Object? datos,
     T Function(Map<String, Object?>) convertir,

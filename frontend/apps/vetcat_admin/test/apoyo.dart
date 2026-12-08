@@ -207,11 +207,14 @@ class RepositorioDeInventarioFalso implements RepositorioDeInventario {
     ),
   ];
   List<MovimientoDeInventario> historial = [];
+  List<AlertaDeStockBajo> alertasDeStock = [];
+  List<AlertaDeCaducidad> alertasDeCaducidad = [];
   Object? errorAlRegistrarEntrada;
 
   final List<(int, String, int, bool)> configurados = [];
   final List<(int, int, String?)> entradas = [];
   final List<(int, int, String)> ajustes = [];
+  final List<int> retiradas = [];
   int consultasDeProductos = 0;
 
   @override
@@ -242,6 +245,15 @@ class RepositorioDeInventarioFalso implements RepositorioDeInventario {
   @override
   Future<List<MovimientoDeInventario>> movimientos(int productoId) async =>
       historial;
+
+  @override
+  Future<List<AlertaDeStockBajo>> stockBajo() async => alertasDeStock;
+
+  @override
+  Future<List<AlertaDeCaducidad>> caducidades() async => alertasDeCaducidad;
+
+  @override
+  Future<void> retirarEntrada(int entradaId) async => retiradas.add(entradaId);
 
   @override
   Future<void> registrarEntrada(

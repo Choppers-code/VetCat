@@ -88,8 +88,18 @@ final movimientosDeProductoProvider = FutureProvider.autoDispose
           ref.watch(repositorioDeInventarioProvider).movimientos(productoId),
     );
 
+final stockBajoProvider = FutureProvider.autoDispose<List<AlertaDeStockBajo>>(
+  (ref) => ref.watch(repositorioDeInventarioProvider).stockBajo(),
+);
+
+final caducidadesProvider = FutureProvider.autoDispose<List<AlertaDeCaducidad>>(
+  (ref) => ref.watch(repositorioDeInventarioProvider).caducidades(),
+);
+
 /// Descarta lo leído del inventario tras una escritura.
 void invalidarInventario(WidgetRef ref) {
   ref.invalidate(productosDeInventarioProvider);
   ref.invalidate(movimientosDeProductoProvider);
+  ref.invalidate(stockBajoProvider);
+  ref.invalidate(caducidadesProvider);
 }
