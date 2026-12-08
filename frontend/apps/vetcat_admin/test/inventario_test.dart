@@ -153,4 +153,40 @@ void main() {
     expect(find.textContaining('Saldo: 10 dosis'), findsOneWidget);
     expect(find.textContaining('Motivo: Merma'), findsOneWidget);
   });
+
+  testWidgets('muestra alertas y retira lo caducado', (tester) async {
+    e.inventario.alertasDeStock = [
+      const AlertaDeStockBajo(productoId: 1, existencia: 2, stockMinimo: 5),
+    ];
+    e.inventario.alertasDeCaducidad = [
+      const AlertaDeCaducidad(
+        productoId: 1,
+        entradaId: 7,
+        fechaCaducidad: '2099-12-10',
+        restante: 3,
+        diasRestantes: 3,
+      ),
+      const AlertaDeCaducidad(
+        productoId: 1,
+        entradaId: 8,
+        fechaCaducidad: '2020-01-01',
+        restante: 1,
+        diasRestantes: -6,
+      ),
+    ];
+    await abrir(tester);
+    await tester.tap(find.text('Alertas'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Existencia: 2 dosis'), findsOneWidget);
+    expect(find.textContaining('Vence en 3 día(s)'), findsOneWidget);
+    expect(find.textContaining('Caducada hace 6 día(s)'), findsOneWidget);
+
+    await tester.tap(find.text('Retirar'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Retirar existencias'));
+    await tester.pumpAndSettle();
+
+    expect(e.inventario.retiradas, [8]);
+  });
 }
