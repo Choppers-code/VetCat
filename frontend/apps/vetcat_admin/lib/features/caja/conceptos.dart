@@ -58,8 +58,9 @@ class _PestanaDeConceptosState extends ConsumerState<PestanaDeConceptos> {
             loading: () => const Center(child: CircularProgressIndicator()),
             error: (error, _) => VetcatMensaje(
               mensajeDeError(error),
-              alReintentar: () =>
-                  ref.invalidate(conceptosDelCatalogoDeCajaProvider(_inactivos)),
+              alReintentar: () => ref.invalidate(
+                conceptosDelCatalogoDeCajaProvider(_inactivos),
+              ),
             ),
             data: (lista) => lista.isEmpty
                 ? const Center(

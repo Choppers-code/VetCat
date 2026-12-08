@@ -4,6 +4,7 @@ import 'package:vetcat_ui/vetcat_ui.dart';
 
 import '../../datos/errores.dart';
 import '../../datos/proveedores.dart';
+import '../../sesion/controlador_de_sesion.dart';
 import 'conceptos.dart';
 
 /// Caja de la clínica (FAC-001 a FAC-010). El módulo solo existe si el plan
@@ -14,7 +15,20 @@ class PantallaDeCaja extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final plan = ref.watch(miPlanProvider);
+    final sesion = ref.watch(sesionProvider);
+    final esAdmin = sesion is ConSesion && sesion.esAdminDeClinica;
+    // GET /clinica/plan es solo del administrador: recepción no lo llama y usa
+    // las funciones que ya trae su sesión; el backend decide el resto.
+    final plan = esAdmin ? ref.watch(miPlanProvider) : null;
+    if (plan == null) {
+      final funciones = sesion is ConSesion
+          ? sesion.funciones
+          : const <String>[];
+      return _ContenidoDeCaja(
+        funciones: funciones,
+        funcionesConocidas: funciones.isNotEmpty,
+      );
+    }
     return Padding(
       padding: const EdgeInsets.all(VetcatEspaciado.l),
       child: plan.when(
@@ -23,44 +37,64 @@ class PantallaDeCaja extends ConsumerWidget {
           mensajeDeError(error),
           alReintentar: () => ref.invalidate(miPlanProvider),
         ),
-        data: (ficha) {
-          if (!ficha.funciones.contains('ventas')) {
-            return const VetcatMensaje(
-              'La caja no está incluida en el plan de tu clínica.',
-            );
-          }
-          return DefaultTabController(
-            length: 1,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+        data: (ficha) => _ContenidoDeCaja(
+          funciones: ficha.funciones,
+          funcionesConocidas: true,
+        ),
+      ),
+    );
+  }
+}
+
+class _ContenidoDeCaja extends StatelessWidget {
+  const _ContenidoDeCaja({
+    required this.funciones,
+    required this.funcionesConocidas,
+  });
+
+  final List<String> funciones;
+
+  /// `false` cuando la sesión no trae funciones (token viejo): se muestra la
+  /// caja y el backend autoriza.
+  final bool funcionesConocidas;
+
+  @override
+  Widget build(BuildContext context) {
+    if (funcionesConocidas && !funciones.contains('ventas')) {
+      return const Padding(
+        padding: EdgeInsets.all(VetcatEspaciado.l),
+        child: VetcatMensaje(
+          'La caja no está incluida en el plan de tu clínica.',
+        ),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.all(VetcatEspaciado.l),
+      child: DefaultTabController(
+        length: 1,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
               children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        'Caja',
-                        style: Theme.of(context).textTheme.headlineMedium,
-                      ),
-                    ),
-                    Text(
-                      'Efectivo · comprobante interno',
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                  ],
+                Expanded(
+                  child: Text(
+                    'Caja',
+                    style: Theme.of(context).textTheme.headlineMedium,
+                  ),
                 ),
-                const SizedBox(height: VetcatEspaciado.s),
-                const TabBar(
-                  isScrollable: true,
-                  tabs: [Tab(text: 'Conceptos')],
-                ),
-                const SizedBox(height: VetcatEspaciado.m),
-                const Expanded(
-                  child: TabBarView(children: [PestanaDeConceptos()]),
+                Text(
+                  'Efectivo · comprobante interno',
+                  style: Theme.of(context).textTheme.bodySmall,
                 ),
               ],
             ),
-          );
-        },
+            const SizedBox(height: VetcatEspaciado.s),
+            const TabBar(isScrollable: true, tabs: [Tab(text: 'Conceptos')]),
+            const SizedBox(height: VetcatEspaciado.m),
+            const Expanded(child: TabBarView(children: [PestanaDeConceptos()])),
+          ],
+        ),
       ),
     );
   }
