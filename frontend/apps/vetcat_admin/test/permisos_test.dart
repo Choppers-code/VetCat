@@ -109,4 +109,24 @@ void main() {
       Rutas.sinPermiso,
     );
   });
+
+  test('la caja la usan administrador y recepción, no el veterinario', () {
+    ConSesion conRol(List<String> roles) => ConSesion(
+      identidad: SesionFalsa(),
+      clinicas: [clinica(1)],
+      clinica: sesionDe(1, roles: roles),
+    );
+    final sinClinica = ConSesion(
+      identidad: SesionFalsa(),
+      clinicas: [clinica(1)],
+    );
+
+    expect(redirigir(conRol(['clinica_admin']), Uri.parse(Rutas.caja)), isNull);
+    expect(redirigir(conRol(['recepcionista']), Uri.parse(Rutas.caja)), isNull);
+    expect(
+      redirigir(conRol(['veterinario']), Uri.parse(Rutas.caja)),
+      Rutas.sinPermiso,
+    );
+    expect(redirigir(sinClinica, Uri.parse(Rutas.caja)), Rutas.clinicas);
+  });
 }
