@@ -1500,14 +1500,17 @@ paths:
         '403':
           $ref: '#/components/responses/Prohibido'
     post:
-      summary: Agregar a una persona al personal (CON-002).
+      summary: Dar de alta a una persona en el personal por su correo (CON-002).
       description: >-
-        Solo clinica_admin. La persona se identifica por su identificador de
-        Keycloak; crear la cuenta por correo depende de la integración con
-        Keycloak y no está en este endpoint. 409 si ya es del personal; 403 si
-        el administrador se asigna a sí mismo roles que no tiene; 422 si un rol
-        no es de personal (`super_admin` y `cliente` no se asignan) o si el alta
-        supera el límite del plan.
+        Solo clinica_admin. Crea o reutiliza la cuenta de Keycloak del correo,
+        le asigna los roles de clínica y le envía el correo para fijar su
+        contraseña. Es idempotente por correo: si la cuenta o la pertenencia ya
+        existen, actualiza nombre y roles sin duplicar, y la misma persona puede
+        pertenecer a varias clínicas. 403 si el administrador se asigna a sí
+        mismo roles que no tiene; 409 si la clínica se quedaría sin
+        administrador activo; 422 si un rol no es de personal (`super_admin` y
+        `cliente` no se asignan) o si el alta supera el límite del plan; 503 si
+        Keycloak no responde y entonces no se crea la pertenencia.
       operationId: agregarPersonal
       requestBody:
         required: true
@@ -1517,7 +1520,7 @@ paths:
               $ref: '#/components/schemas/PersonalRequest'
       responses:
         '201':
-          description: Persona agregada.
+          description: Persona agregada o actualizada en el personal.
           content:
             application/json:
               schema:
@@ -1535,6 +1538,8 @@ paths:
           $ref: '#/components/responses/Conflicto'
         '422':
           $ref: '#/components/responses/EntradaInvalida'
+        '503':
+          $ref: '#/components/responses/ServicioNoDisponible'
 
   /clinica/personal/{keycloakId}/roles:
     parameters:
@@ -3050,16 +3055,16 @@ components:
 
     PersonalRequest:
       type: object
-      required: [keycloakId, roles]
+      required: [correo, nombre, roles]
       properties:
-        keycloakId: {type: string, format: uuid}
+        correo: {type: string, format: email, maxLength: 255}
+        nombre: {type: string, maxLength: 120}
         roles:
           type: array
           minItems: 1
           items:
             type: string
             enum: [clinica_admin, veterinario, recepcionista]
-        nombre: {type: string, maxLength: 120}
 
     RolesRequest:
       type: object
@@ -5063,8 +5068,8 @@ components:
               - {type: object, properties: {data: {$ref: '#/components/schemas/ClinicaDetalleResponse'}}}
     ServicioNoDisponible:
       description: >-
-        Keycloak no responde o rechaza el registro del administrador (CLI-002); la
-        operación se deshace y no queda nada creado.
+        Keycloak no responde o rechaza el registro de la persona; la operación
+        no queda a medias: no se crea la clínica ni la pertenencia al personal.
       content:
         application/json:
           schema:

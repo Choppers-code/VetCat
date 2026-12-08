@@ -60,6 +60,12 @@ Un cambio no se considera terminado si solo se probó en local. La Definition of
 | `VETCAT_ADMIN_ORIGIN` | `http://localhost:8081` | Origen del cliente `vetcat-admin`: Web Origin y base de su `redirect_uri` |
 | `VETCAT_VACUNAS_DIAS_ALERTA` | `30` | Días hacia delante que entran en la lista de alertas de vacunas (VAC-007) |
 | `VETCAT_NOTIFICACIONES_RETENCION_DIAS` | `90` | Días que se conserva un aviso en la bandeja de notificaciones (NOT-006) |
+| `VETCAT_SMTP_HOST` | `localhost` | Servidor SMTP de la API para las invitaciones al portal; en local, Mailpit |
+| `VETCAT_SMTP_PUERTO` | `1025` | Puerto SMTP; en local, el de Mailpit |
+| `VETCAT_SMTP_USUARIO` | vacío | Usuario del SMTP; vacío con Mailpit |
+| `VETCAT_SMTP_CLAVE` | vacío | Contraseña del SMTP; en nube va en el gestor de secretos |
+| `VETCAT_SMTP_DESDE` | `no-reply@vetcat.dev` | Remitente de las invitaciones al portal |
+| `VETCAT_SMTP_SEGURIDAD` | `NINGUNA` | `STARTTLS`, `SSL` o `NINGUNA` (solo local con Mailpit) |
 | `VETCAT_TOKEN_CLAVE` | valor local de 32+ bytes | Clave HMAC del token de tenant; la API no arranca sin ella |
 | `VETCAT_TOKEN_KID` | `dev-1` | Identificador de la clave actual; para rotar por entorno, en minúsculas y sin guiones (ver abajo) |
 | `VETCAT_DB_URL` | `jdbc:postgresql://localhost:5432/vetcat_db` | URL JDBC de la API; su puerto es el de `POSTGRES_PORT` |
@@ -69,6 +75,8 @@ Un cambio no se considera terminado si solo se probó en local. La Definition of
 | `PGADMIN_DEFAULT_PASSWORD` | valor local | Contraseña de pgAdmin |
 
 **Admin API para el alta de clínicas (#465).** El backend crea al administrador de cada clínica llamando a la Admin API de Keycloak con `VETCAT_KEYCLOAK_URL` y `VETCAT_KEYCLOAK_REALM`. Con `VETCAT_KEYCLOAK_ADMIN_SECRETO` usa la cuenta de servicio de un cliente confidencial (`client_credentials` contra el realm `vetcat`); sin secreto usa `VETCAT_KEYCLOAK_ADMIN_USUARIO`/`VETCAT_KEYCLOAK_ADMIN_CLAVE` contra `admin-cli` del realm maestro, igual que los scripts locales. Es idempotente por correo: si la persona ya existe se reutiliza y solo se le asegura el rol `clinica_admin`. Al usuario se le envían las acciones `VERIFY_EMAIL` y `UPDATE_PASSWORD`; el enlace de administrador dura los 2 días de `actionTokenGeneratedByAdminLifespan` y el correo sale por el SMTP del realm (Mailpit en local). Si Keycloak no responde, el alta responde `503` y no deja clínica ni esquema. **En nube el modo obligatorio es la cuenta de servicio**: un cliente confidencial del realm `vetcat` con secreto (`VETCAT_KEYCLOAK_ADMIN_SECRETO`), y `VETCAT_KEYCLOAK_ADMIN_USUARIO`/`VETCAT_KEYCLOAK_ADMIN_CLAVE` vacíos. El usuario administrador del realm maestro (`admin-cli`) es solo para local o emergencia: son las credenciales de máxima autoridad del servidor y no deben ser el camino de un servicio en producción. **Cliente de la cuenta de servicio (#496).** No va en el export del realm (§12): lo crea o corrige `scripts\cliente-admin-keycloak.ps1`, que se puede repetir. Deja `vetcat-backend-admin` confidencial, con cuenta de servicio y sin flujos de navegador ni de contraseña; le pone el scope `kc-admin-api` por defecto, porque desde Keycloak 26.8 la Admin API responde `401` a un token sin esa audiencia; y deja a la cuenta de servicio exactamente `manage-users` y `view-realm` de `realm-management`, con *Full scope allowed* apagado y esos dos roles como *scope mappings*. `manage-users` cubre búsqueda, alta, asignación del rol y correo; `view-realm` hace falta para leer el rol `clinica_admin` (sin él, `403` en el paso ROL). El secreto lo genera Keycloak. En local, `.\scripts\cliente-admin-keycloak.ps1 -ActualizarEnv` lo escribe en el `.env` junto con `VETCAT_KEYCLOAK_ADMIN_CLIENTE=vetcat-backend-admin`; en nube, `-KeycloakUrl <url> -AdminUsuario <usuario>` lo imprime una vez para guardarlo en el gestor de secretos. `-RegenerarSecreto` lo rota. Con secreto, `VETCAT_KEYCLOAK_ADMIN_CLIENTE` tiene que ser ese cliente: con `admin-cli`, que es público, el token falla.
+
+**Correo de la API para invitaciones al portal (#529).** La API envía la invitación al portal con su propio SMTP (`VETCAT_SMTP_*`), no con el de Keycloak: el correo de recuperación de contraseña y el de las acciones de administrador siguen saliendo del SMTP del realm. En local apunta a Mailpit (`localhost:1025`, sin TLS ni credenciales; el compose publica su UI, así que para probar desde el host hay que publicar también el 1025). En nube se configura el servidor real con `STARTTLS` o `SSL` y las credenciales en el gestor de secretos. Si falta configuración o el SMTP falla, la invitación responde `503` y el código manual de vinculación (IDA-008) sigue funcionando: no se registran direcciones, cuerpos ni secretos.
 
 **Realm de Keycloak.** `--import-realm` solo importa `realm-vetcat.json` si el realm `vetcat` todavía no existe. Quien ya levantó el stack antes de un cambio en ese archivo no lo recibe con `up -d`: hay que borrar el realm desde la consola de Keycloak (*Realm settings → Action → Delete*) y reiniciar el servicio con `docker compose -f infrastructure\docker\compose.yaml restart keycloak`. Se pierden los usuarios de prueba de ese realm, nada más.
 
@@ -168,11 +176,42 @@ Ya no hay objetos de almacenamiento que respaldar: el logo vive en la base y los
 
 | Entorno | Mecanismo |
 |---|---|
-| Local | `pg_dump` de `vetcat_db` y de `keycloak_db`, a una carpeta fuera del repo |
+| Local | `scripts\respaldar.ps1`: `pg_dump` de `vetcat_db` y `keycloak_db` (o de una clínica), cifrado, a una carpeta fuera del repo |
 | Nube | Base backup + archivado de WAL para desastre total; dump lógico por esquema para exportar o restaurar una clínica |
 
+### Scripts (issue #514)
+
+| Script | Qué hace |
+|---|---|
+| `scripts\respaldar.ps1` | Por defecto respalda todo el stack; con `-Clinica <id, esquema o nombre>` respalda una clínica |
+| `scripts\restaurar-clinica.ps1` | Restaura una clínica desde su `.vetcatbk` y verifica esquema, catálogo y pertenencia, con tiempos |
+| `scripts\probar-respaldo-clinica.ps1` | Prueba local de punta a punta: crea una clínica, respalda, borra, restaura y compara una huella de todo su contenido |
+
+Con el stack levantado (`docker compose up -d`) y el catálogo migrado:
+
+```powershell
+$env:VETCAT_RESPALDO_CLAVE = '<frase larga>'   # o los scripts la piden sin mostrarla
+.\scripts\respaldar.ps1                        # todo: vetcat_db y keycloak_db
+.\scripts\respaldar.ps1 -Clinica clinica_003   # una clínica
+.\scripts\restaurar-clinica.ps1 -Respaldo "$env:USERPROFILE\VetCat-respaldos\vetcat-clinica_003-<fecha>.vetcatbk"
+.\scripts\probar-respaldo-clinica.ps1          # prueba completa contra el compose
+```
+
+Usan el `pg_dump` del contenedor `postgres`: no hace falta instalarlo en la máquina. `-EnvFile` y `-ComposeFile` permiten apuntar a otro entorno; por defecto usan `infrastructure\docker`.
+
+### Cifrado
+
+Cada respaldo es un archivo `.vetcatbk`: AES-256-CBC con HMAC-SHA256 (encrypt-then-MAC) y clave derivada de la contraseña con PBKDF2-SHA256 (200 000 iteraciones). Se hace con .NET desde PowerShell, sin dependencias nuevas. La contraseña no se guarda: llega por `VETCAT_RESPALDO_CLAVE`, `-Clave` o la pregunta interactiva. El destino por defecto es `%USERPROFILE%\VetCat-respaldos`, y el script se niega a escribir dentro del repositorio.
+
+### Qué cubre la restauración y qué queda manual
+
+- **Respaldo completo:** `vetcat_db` y `keycloak_db` en formato personalizado. Restaurar el stack entero es manual con `pg_restore`; `restaurar-clinica.ps1` solo automatiza una clínica.
+- **Respaldo de una clínica:** esquema `clinica_xxx`, filas de `catalogo.clinica` y `catalogo.usuario_clinica`, y la lista de usuarios de Keycloak (id, correo y estado; nunca credenciales). La restauración cubre el esquema y las dos tablas de catálogo.
+- **Manual:** crear o invitar en Keycloak los usuarios que falten y restablecer sus contraseñas, y registrar el esquema en `catalogo.migracion_tenant` con `scripts\migrar-esquemas.ps1`.
+- La restauración filtra todo por el id de la clínica y lo comprueba: si otra clínica cambia durante el proceso, falla.
+
 - Los respaldos se cifran y no se guardan en el mismo host que la base.
-- La restauración se ensaya al menos una vez por trimestre, con tiempo medido.
+- La restauración se ensaya al menos una vez por trimestre, con tiempo medido. `probar-respaldo-clinica.ps1` imprime el tiempo de respaldo, el de restauración y el total; el criterio del issue es restaurar una clínica en menos de una hora.
 - RPO y RTO se fijan cuando exista producción; mientras tanto, el criterio es "restaurar una clínica en menos de una hora".
 
 ## 8. Monitoreo y alertas
@@ -199,7 +238,7 @@ Ya no hay objetos de almacenamiento que respaldar: el logo vive en la base y los
 - [ ] Registro de imágenes con tags inmutables por SHA.
 - [ ] Migraciones como job y política de roll-forward documentada.
 - [ ] Horarios de los veterinarios sembrados antes de desplegar (CON-006).
-- [ ] Respaldos cifrados y una restauración ensayada.
+- [ ] Respaldos cifrados con `scripts\respaldar.ps1` y una restauración de clínica ensayada con `scripts\probar-respaldo-clinica.ps1`, con tiempo medido.
 - [ ] Monitoreo y alertas activos.
 - [ ] Límites de tasa en login y búsquedas.
 - [ ] Límite de tamaño y tipo del logo de la clínica (PNG o JPG, hasta 500 KB).

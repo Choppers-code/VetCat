@@ -9,29 +9,39 @@ import com.vetcat.catalogo.repository.ClinicaRepository;
 import com.vetcat.catalogo.repository.UsuarioClinicaRepository;
 import com.vetcat.configuracion.dto.MiembroResponse;
 import com.vetcat.configuracion.service.AutoasignacionDeRolesException;
-import com.vetcat.configuracion.service.MiembroExistenteException;
 import com.vetcat.configuracion.service.MiembroNoEncontradoException;
 import com.vetcat.configuracion.service.PersonalClinicaService;
 import com.vetcat.configuracion.service.PersonalInvalidoException;
+import com.vetcat.configuracion.service.PersonalNoDisponibleException;
 import com.vetcat.configuracion.service.UltimoAdministradorException;
 import com.vetcat.planes.service.LimiteDePlanException;
+import com.vetcat.plataforma.service.AdministradorNoDisponibleException;
+import com.vetcat.plataforma.service.RegistroDePersonal;
 import com.vetcat.sesion.SinAccesoALaClinicaException;
+import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -52,6 +62,36 @@ class PersonalClinicaTest {
 
   @Container
   static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:17.11-alpine");
+
+  /** Doble del puerto de Keycloak: id estable por correo y fallo conmutable. */
+  static final class KeycloakDePrueba {
+    static final Map<String, UUID> IDS = new ConcurrentHashMap<>();
+    static final AtomicBoolean FALLA = new AtomicBoolean();
+
+    static UUID idDe(String correo) {
+      return IDS.computeIfAbsent(
+          correo, c -> UUID.nameUUIDFromBytes(c.getBytes(StandardCharsets.UTF_8)));
+    }
+
+    static void reinicia() {
+      IDS.clear();
+      FALLA.set(false);
+    }
+  }
+
+  @TestConfiguration
+  static class KeycloakFalso {
+    @Bean
+    @Primary
+    RegistroDePersonal registroDePersonal() {
+      return (clinicaId, nombre, correo, roles) -> {
+        if (KeycloakDePrueba.FALLA.get()) {
+          throw new AdministradorNoDisponibleException();
+        }
+        return KeycloakDePrueba.idDe(correo);
+      };
+    }
+  }
 
   @DynamicPropertySource
   static void conexion(DynamicPropertyRegistry registro) {
@@ -79,6 +119,15 @@ class PersonalClinicaTest {
   @Autowired ClinicaRepository clinicas;
   @Autowired UsuarioClinicaRepository membresias;
   @Autowired JdbcTemplate jdbc;
+
+  @BeforeEach
+  void limpiaElDobleDeKeycloak() {
+    KeycloakDePrueba.reinicia();
+  }
+
+  private MiembroResponse alta(long clinica, UUID actor, String correo, Set<String> roles) {
+    return personal.alta(clinica, actor, correo, "Nombre " + correo, roles);
+  }
 
   private long nuevaClinica() {
     return clinicas.save(new Clinica("Clínica", "UTC")).getId();
@@ -251,17 +300,51 @@ class PersonalClinicaTest {
   }
 
   @Test
-  void agregar_a_quien_ya_es_del_personal_da_conflicto_y_no_cambia_sus_roles() {
+  void el_alta_por_correo_es_idempotente_y_actualiza_nombre_y_roles() {
     long clinica = nuevaClinica();
-    UUID vet = UUID.randomUUID();
-    personal.agregar(clinica, ACTOR, vet, Set.of("veterinario"));
+    MiembroResponse primera = alta(clinica, ACTOR, "Ana@vetcat.dev", Set.of("veterinario"));
 
-    assertThatThrownBy(() -> personal.agregar(clinica, ACTOR, vet, Set.of("recepcionista")))
-        .isInstanceOf(MiembroExistenteException.class);
+    MiembroResponse segunda =
+        personal.alta(clinica, ACTOR, "ana@vetcat.dev", "Dra. Ana", Set.of("recepcionista"));
 
+    assertThat(segunda.keycloakId()).isEqualTo(primera.keycloakId());
+    assertThat(segunda.roles()).containsExactly("recepcionista");
+    assertThat(segunda.nombre()).isEqualTo("Dra. Ana");
     assertThat(personal.listar(clinica))
         .singleElement()
+        .satisfies(m -> assertThat(m.roles()).containsExactly("recepcionista"));
+  }
+
+  @Test
+  void la_misma_persona_puede_pertenecer_a_dos_clinicas_con_roles_distintos() {
+    long a = nuevaClinica();
+    long b = nuevaClinica();
+
+    MiembroResponse enA = alta(a, ACTOR, "ana@vetcat.dev", Set.of("veterinario"));
+    MiembroResponse enB = alta(b, ACTOR, "ana@vetcat.dev", Set.of("recepcionista"));
+
+    assertThat(enB.keycloakId()).isEqualTo(enA.keycloakId());
+    assertThat(personal.listar(a))
+        .singleElement()
         .satisfies(m -> assertThat(m.roles()).containsExactly("veterinario"));
+    assertThat(personal.listar(b))
+        .singleElement()
+        .satisfies(m -> assertThat(m.roles()).containsExactly("recepcionista"));
+  }
+
+  @Test
+  void si_keycloak_no_responde_no_deja_pertenencia() {
+    long clinica = nuevaClinica();
+    KeycloakDePrueba.FALLA.set(true);
+
+    assertThatThrownBy(() -> alta(clinica, ACTOR, "ana@vetcat.dev", Set.of("veterinario")))
+        .isInstanceOf(PersonalNoDisponibleException.class)
+        .hasMessageContaining("Keycloak");
+
+    assertThat(personal.listar(clinica)).isEmpty();
+    assertThat(
+            membresias.findByClinicaIdAndRolIn(clinica, PersonalClinicaService.ROLES_DE_PERSONAL))
+        .isEmpty();
   }
 
   @Test
@@ -334,7 +417,7 @@ class PersonalClinicaTest {
     personal.agregar(clinica, ACTOR, UUID.randomUUID(), ADMIN);
     personal.agregar(clinica, ACTOR, UUID.randomUUID(), ADMIN);
 
-    assertThatThrownBy(() -> personal.agregar(clinica, ACTOR, UUID.randomUUID(), ADMIN))
+    assertThatThrownBy(() -> alta(clinica, ACTOR, "tercera@vetcat.dev", ADMIN))
         .isInstanceOf(LimiteDePlanException.class)
         .hasMessageContaining("2 usuarios");
     assertThat(personal.listar(clinica)).hasSize(2);

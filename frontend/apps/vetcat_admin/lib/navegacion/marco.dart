@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:vetcat_core/vetcat_core.dart';
 import 'package:vetcat_ui/vetcat_ui.dart';
 
+import '../datos/proveedores.dart';
 import '../sesion/controlador_de_sesion.dart';
 import 'destinos.dart';
 
@@ -50,6 +51,9 @@ class MarcoDeConsola extends ConsumerWidget {
           Rutas.miPlan,
         ),
         const _Destino('Personal', Icons.groups_outlined, Rutas.personal),
+        if (ref.watch(miPlanProvider).value?.funciones.contains('reportes') ??
+            false)
+          const _Destino('Reportes', Icons.bar_chart_outlined, Rutas.reportes),
       ],
     ];
     final encontrado = destinos.indexWhere(
