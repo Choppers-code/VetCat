@@ -95,7 +95,7 @@ void main() {
 
   Future<void> abrirFicha(WidgetTester tester) async {
     repo.resultados = [ResultadoDeBusqueda(propietario: ana(), mascota: luna)];
-    await e.entrar(tester);
+    await e.entrarAPacientes(tester);
     await buscar(tester, 'luna');
     await tester.tap(find.text('Ana Pérez'));
     await tester.pumpAndSettle();
@@ -105,7 +105,7 @@ void main() {
     testWidgets('al empezar pide escribir; con menos de 3 letras no busca', (
       tester,
     ) async {
-      await e.entrar(tester);
+      await e.entrarAPacientes(tester);
       expect(find.textContaining('al menos 3 letras'), findsOneWidget);
 
       await buscar(tester, 'lu');
@@ -117,7 +117,7 @@ void main() {
       repo.resultados = [
         ResultadoDeBusqueda(propietario: ana(), mascota: luna),
       ];
-      await e.entrar(tester);
+      await e.entrarAPacientes(tester);
 
       await buscar(tester, 'luna');
 
@@ -127,7 +127,7 @@ void main() {
     });
 
     testWidgets('sin coincidencias lo dice', (tester) async {
-      await e.entrar(tester);
+      await e.entrarAPacientes(tester);
 
       await buscar(tester, 'zzz');
 
@@ -136,7 +136,7 @@ void main() {
 
     testWidgets('un 403 no muestra el mensaje del backend', (tester) async {
       repo.alBuscar = errorDeApi(403, 'rol recepcionista sin permiso en X');
-      await e.entrar(tester);
+      await e.entrarAPacientes(tester);
 
       await buscar(tester, 'luna');
 
@@ -157,12 +157,14 @@ void main() {
       await e.entrar(tester);
       await tester.tap(find.text('Clínica 1'));
       await tester.pumpAndSettle();
+      await irAPacientes(tester);
       await buscar(tester, 'ana');
       expect(find.text('Ana Pérez'), findsOneWidget);
 
       await tocarMenu(tester, 'Cambiar de clínica');
       await tester.tap(find.text('Clínica 2'));
       await tester.pumpAndSettle();
+      await irAPacientes(tester);
 
       expect(find.text('Ana Pérez'), findsNothing);
       expect(find.widgetWithText(TextField, 'ana'), findsNothing);
@@ -174,6 +176,7 @@ void main() {
       await e.entrar(tester);
       await tester.tap(find.text('Clínica 1'));
       await tester.pumpAndSettle();
+      await irAPacientes(tester);
       await tester.tap(find.text('Nuevo propietario'));
       await tester.pumpAndSettle();
       await tester.enterText(campo('Nombre'), 'Dato de la clínica 1');
@@ -181,6 +184,7 @@ void main() {
       await tocarMenu(tester, 'Cambiar de clínica');
       await tester.tap(find.text('Clínica 2'));
       await tester.pumpAndSettle();
+      await irAPacientes(tester);
 
       expect(find.text('Dato de la clínica 1'), findsNothing);
       expect(find.text('Guardar'), findsNothing);
@@ -223,7 +227,7 @@ void main() {
 
   group('alta', () {
     Future<void> llenar(WidgetTester tester) async {
-      await e.entrar(tester);
+      await e.entrarAPacientes(tester);
       await tester.tap(find.text('Nuevo propietario'));
       await tester.pumpAndSettle();
       await tester.enterText(campo('Nombre'), 'Ana Pérez');
@@ -242,7 +246,7 @@ void main() {
     });
 
     testWidgets('sin nombre no llama al backend', (tester) async {
-      await e.entrar(tester);
+      await e.entrarAPacientes(tester);
       await tester.tap(find.text('Nuevo propietario'));
       await tester.pumpAndSettle();
 

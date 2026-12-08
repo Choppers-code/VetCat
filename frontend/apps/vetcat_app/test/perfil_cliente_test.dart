@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vetcat_app/features/cliente/perfil.dart';
 import 'package:vetcat_app/features/cliente/repositorio_del_portal.dart';
+import 'package:vetcat_app/features/veterinario/inicio.dart';
 
 import 'apoyo.dart';
 import 'apoyo_portal.dart';
@@ -94,8 +95,8 @@ void main() {
     await tester.tap(find.text('Cambiar de vista'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Vista profesional'), findsOneWidget);
-    expect(find.byType(NavigationBar), findsNothing);
+    expect(find.byType(MarcoDeVeterinario), findsOneWidget);
+    expect(find.text('Próximas citas'), findsNothing);
   });
 
   testWidgets('cerrar sesión pide confirmación y sale', (tester) async {

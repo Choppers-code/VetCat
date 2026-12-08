@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:vetcat_app/features/veterinario/inicio.dart';
 import 'package:vetcat_app/features/sesion/controlador_de_clinica.dart';
 
 import 'apoyo.dart';
@@ -24,7 +25,7 @@ void main() {
 
       expect(e.repositorio.aperturas, [1]);
       expect(find.text('Elige tu clínica'), findsNothing);
-      expect(find.text('Vista profesional'), findsOneWidget);
+      expect(find.byType(MarcoDeVeterinario), findsOneWidget);
     });
 
     testWidgets('una sola clínica suspendida: deshabilitada y sin abrir', (
@@ -95,7 +96,7 @@ void main() {
 
       expect(e.repositorio.aperturas, [2]);
       expect(e.ultima.id, 2);
-      expect(find.text('Vista profesional'), findsOneWidget);
+      expect(find.byType(MarcoDeVeterinario), findsOneWidget);
     });
 
     testWidgets('sin conexión al listar: texto genérico y reintento', (
@@ -109,7 +110,7 @@ void main() {
       e.repositorio.alListar = null;
       await tester.tap(find.text('Reintentar'));
       await tester.pumpAndSettle();
-      expect(find.text('Vista profesional'), findsOneWidget);
+      expect(find.byType(MarcoDeVeterinario), findsOneWidget);
     });
   });
 
@@ -157,7 +158,7 @@ void main() {
 
       expect(find.text('Elige tu clínica'), findsOneWidget);
       expect(e.auth.inicios, 1);
-      expect(find.text('Vista profesional'), findsNothing);
+      expect(find.byType(MarcoDeVeterinario), findsNothing);
     });
 
     testWidgets('con una sola clínica la opción no aparece', (tester) async {
@@ -219,7 +220,7 @@ void main() {
         ]
         ..alAbrir[1] = sesionDe(1, roles: ['veterinario', 'cliente']);
       await e.entrar(tester);
-      expect(find.text('Vista profesional'), findsOneWidget);
+      expect(find.byType(MarcoDeVeterinario), findsOneWidget);
 
       await tocarMenu(tester, 'Cambiar de vista');
 

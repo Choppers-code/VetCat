@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:vetcat_app/features/veterinario/tablero_de_hoy.dart';
 import 'package:vetcat_app/features/expediente/repositorio_de_expediente.dart';
 import 'package:vetcat_app/features/mascotas/repositorio_de_mascotas.dart';
 import 'package:vetcat_app/features/propietarios/repositorio_de_propietarios.dart';
@@ -51,7 +52,7 @@ void main() {
   });
 
   Future<void> abrirMascota(WidgetTester tester) async {
-    await e.entrar(tester);
+    await e.entrarAPacientes(tester);
     await tester.enterText(find.byType(TextField), 'luna');
     await tester.testTextInput.receiveAction(TextInputAction.search);
     await tester.pumpAndSettle();
@@ -132,6 +133,7 @@ void main() {
     await e.entrar(tester);
     await tester.tap(find.text('Clínica 1'));
     await tester.pumpAndSettle();
+    await irAPacientes(tester);
     GoRouter.of(tester.element(find.byType(TextField))).go(Rutas.mascota(9));
     await tester.pumpAndSettle();
 
@@ -140,7 +142,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Especie: Gato'), findsNothing);
-    expect(find.byType(TextField), findsOneWidget);
+    expect(find.byType(TableroDeHoy), findsOneWidget);
   });
 
   testWidgets('la vista de cliente no llega a la ficha', (tester) async {
@@ -151,7 +153,7 @@ void main() {
       ..alAbrir[1] = sesionDe(1, roles: const ['cliente']);
     await e.entrar(tester);
 
-    GoRouter.of(tester.element(find.text('Próximas citas')))
+    GoRouter.of(tester.element(find.byType(NavigationBar)))
         .go(Rutas.mascota(9));
     await tester.pumpAndSettle();
 

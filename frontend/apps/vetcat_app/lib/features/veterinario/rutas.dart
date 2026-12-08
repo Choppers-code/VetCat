@@ -7,8 +7,10 @@ import '../agenda/formulario_de_cita.dart';
 import '../agenda/pantalla_de_agenda.dart';
 import '../expediente/pantalla_de_consulta.dart';
 import '../mascotas/ficha_de_mascota.dart';
+import '../propietarios/pantallas_de_propietarios.dart';
 import '../vacunas/pantalla_de_vacunas.dart';
 import 'inicio.dart';
+import 'tablero_de_hoy.dart';
 
 /// Árbol de la vista de veterinario (y del resto del personal). Los destinos de
 /// cada módulo se añaden como rutas hijas del inicio.
@@ -17,8 +19,21 @@ final rutasDeVeterinario = ShellRoute(
   routes: [
     GoRoute(
       path: Rutas.veterinario,
-      builder: (context, state) => const InicioDeVeterinario(),
+      builder: (context, state) => const TableroDeHoy(),
       routes: [
+        GoRoute(
+          path: 'propietarios',
+          builder: (context, state) => const ModuloDePropietarios(),
+          routes: [
+            GoRoute(
+              path: 'mascotas/:id',
+              // Un id que no es número no existe: el backend responde 404.
+              builder: (context, state) => FichaDeMascota(
+                id: int.tryParse(state.pathParameters['id']!) ?? 0,
+              ),
+            ),
+          ],
+        ),
         GoRoute(
           path: 'agenda',
           builder: (context, state) => const PantallaDeAgenda(),
@@ -46,13 +61,6 @@ final rutasDeVeterinario = ShellRoute(
           // Un id que no es número no existe: el backend responde 404.
           builder: (context, state) => PantallaDeConsulta(
             consultaId: int.tryParse(state.pathParameters['id']!) ?? 0,
-          ),
-        ),
-        GoRoute(
-          path: 'mascotas/:id',
-          // Un id que no es número no existe: el backend responde 404.
-          builder: (context, state) => FichaDeMascota(
-            id: int.tryParse(state.pathParameters['id']!) ?? 0,
           ),
         ),
       ],

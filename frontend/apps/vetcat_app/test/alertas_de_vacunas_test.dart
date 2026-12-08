@@ -83,7 +83,7 @@ void main() {
                 builder: (context, state) => const PantallaDeVacunas(),
               ),
               GoRoute(
-                path: '/veterinario/mascotas/:id',
+                path: '/veterinario/propietarios/mascotas/:id',
                 builder: (context, state) => Scaffold(
                   body: Text('Mascota ${state.pathParameters['id']}'),
                 ),

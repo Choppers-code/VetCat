@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:vetcat_app/features/veterinario/inicio.dart';
 import 'package:vetcat_app/features/sesion/controlador_de_clinica.dart';
 import 'package:vetcat_app/navegacion/destinos.dart';
 import 'package:vetcat_app/navegacion/permisos.dart';
@@ -47,7 +48,7 @@ void main() {
     await irA(tester, Rutas.mascota(1));
 
     expect(sinPermiso, findsOneWidget);
-    expect(find.text('Vista profesional'), findsNothing);
+    expect(find.byType(MarcoDeVeterinario), findsNothing);
   });
 
   testWidgets('el personal no abre la vista de cliente', (tester) async {
@@ -78,7 +79,7 @@ void main() {
     await atras(tester);
 
     expect(tester.takeException(), isNull);
-    expect(find.text('Vista profesional'), findsOneWidget);
+    expect(find.byType(MarcoDeVeterinario), findsOneWidget);
   });
 
   testWidgets('«atrás» con el menú abierto solo cierra el menú', (
@@ -107,7 +108,7 @@ void main() {
 
       await tester.tap(find.text('Ir al inicio'));
       await tester.pumpAndSettle();
-      expect(find.text('Vista profesional'), findsOneWidget, reason: ruta);
+      expect(find.byType(MarcoDeVeterinario), findsOneWidget, reason: ruta);
     }
   });
 
