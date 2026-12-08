@@ -119,21 +119,29 @@ class _Estado extends ConsumerState<FormularioDeAplicacion> {
       _error = null;
     });
     final repositorio = ref.read(repositorioDeAplicacionesProvider);
+    // Se capturan antes de los await: al volver de guardar el formulario
+    // puede estar desmontado y ni context ni widget sirven.
     final contenedor = ProviderScope.containerOf(context, listen: false);
+    final mascotaId = widget.mascotaId;
     try {
       final aplicacion = widget.aplicacion;
       if (aplicacion == null) {
         final creada = await repositorio.aplicar(
-          mascotaId: widget.mascotaId,
+          mascotaId: mascotaId,
           vacunaId: vacunaId!,
           fechaAplicacion: fecha,
           lote: _textoOpcional(_lote.text),
           observaciones: _textoOpcional(_observaciones.text),
         );
-        contenedor.invalidate(cartillaDeVacunasProvider(widget.mascotaId));
-        if (!mounted) return;
+        if (!mounted) {
+          // La aplicación ya quedó registrada: la cartilla se refresca igual
+          // aunque el formulario ya no exista, para no aplicarla dos veces.
+          contenedor.invalidate(cartillaDeVacunasProvider(mascotaId));
+          return;
+        }
         setState(() => _guardando = false);
         await _mostrarProximaDosis(creada);
+        contenedor.invalidate(cartillaDeVacunasProvider(mascotaId));
       } else {
         await repositorio.corregir(
           aplicacion.id,
@@ -168,13 +176,7 @@ class _Estado extends ConsumerState<FormularioDeAplicacion> {
 
   @override
   Widget build(BuildContext context) {
-    final catalogo =
-        ref.watch(catalogoDeVacunasProvider).value ??
-        const <VacunaDelCatalogo>[];
-    final vacunas = [
-      for (final v in catalogo)
-        if (v.especie == widget.especie && v.id != null) v,
-    ];
+    final catalogo = ref.watch(catalogoDeVacunasProvider);
     return Scaffold(
       appBar: AppBar(
         title: Text(_corrige ? 'Corregir aplicación' : 'Aplicar vacuna'),
@@ -182,29 +184,43 @@ class _Estado extends ConsumerState<FormularioDeAplicacion> {
       body: ListView(
         padding: const EdgeInsets.all(VetcatEspaciado.m),
         children: [
-          if (widget.aplicacion case final a?)
-            Text(
-              'Vacuna: ${nombreDeVacuna(a.vacunaId, catalogo)}',
-              style: Theme.of(context).textTheme.titleMedium,
-            )
-          else if (vacunas.isEmpty)
-            const Text(
-              'No hay vacunas de la especie de la mascota en el catálogo.',
-            )
-          else
-            DropdownButtonFormField<int>(
-              initialValue: vacunas.any((v) => v.id == _vacunaId)
-                  ? _vacunaId
-                  : null,
-              decoration: const InputDecoration(labelText: 'Vacuna'),
-              items: [
-                for (final v in vacunas)
-                  DropdownMenuItem(value: v.id, child: Text(v.nombre)),
-              ],
-              onChanged: _guardando
-                  ? null
-                  : (id) => setState(() => _vacunaId = id),
+          catalogo.when(
+            loading: () => const Center(child: CircularProgressIndicator()),
+            error: (e, _) => VetcatMensaje(
+              textoDeErrorDeVacuna(e),
+              alReintentar: () => ref.invalidate(catalogoDeVacunasProvider),
             ),
+            data: (lista) {
+              final vacunas = [
+                for (final v in lista)
+                  if (v.especie == widget.especie && v.id != null) v,
+              ];
+              if (widget.aplicacion case final a?) {
+                return Text(
+                  'Vacuna: ${nombreDeVacuna(a.vacunaId, lista)}',
+                  style: Theme.of(context).textTheme.titleMedium,
+                );
+              }
+              if (vacunas.isEmpty) {
+                return const Text(
+                  'No hay vacunas de la especie de la mascota en el catálogo.',
+                );
+              }
+              return DropdownButtonFormField<int>(
+                initialValue: vacunas.any((v) => v.id == _vacunaId)
+                    ? _vacunaId
+                    : null,
+                decoration: const InputDecoration(labelText: 'Vacuna'),
+                items: [
+                  for (final v in vacunas)
+                    DropdownMenuItem(value: v.id, child: Text(v.nombre)),
+                ],
+                onChanged: _guardando
+                    ? null
+                    : (id) => setState(() => _vacunaId = id),
+              );
+            },
+          ),
           const SizedBox(height: VetcatEspaciado.m),
           InkWell(
             onTap: _guardando ? null : _elegirFecha,

@@ -14,14 +14,18 @@ import 'apoyo.dart';
 class VacunasFalsas implements RepositorioDeVacunas {
   List<VacunaDelCatalogo> lista = [];
   Object? error;
+  Object? errorAlLeer;
   final creadas = <Map<String, Object?>>[];
   final editadas = <Map<String, Object?>>[];
 
   @override
-  Future<List<VacunaDelCatalogo>> catalogo() async => [
-    for (final v in lista)
-      if (v.activo) v,
-  ];
+  Future<List<VacunaDelCatalogo>> catalogo() async {
+    if (errorAlLeer != null) throw errorAlLeer!;
+    return [
+      for (final v in lista)
+        if (v.activo) v,
+    ];
+  }
 
   @override
   Future<void> crear({

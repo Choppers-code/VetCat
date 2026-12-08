@@ -15,9 +15,7 @@ import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
 import com.nimbusds.jose.jwk.source.ImmutableJWKSet;
 import com.sun.net.httpserver.HttpServer;
 import com.vetcat.plataforma.entity.AccionDePlataforma;
-import com.vetcat.plataforma.service.AdministradorNoDisponibleException;
 import com.vetcat.plataforma.service.AuditoriaService;
-import com.vetcat.plataforma.service.RegistroAdministrador;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.sql.Connection;
@@ -30,17 +28,13 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicBoolean;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Primary;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
@@ -73,24 +67,10 @@ class AdministracionDeClinicasHttpTest {
   @Container
   static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:17.11-alpine");
 
-  /** Sustituye al puerto de Keycloak, que no existe hasta la fase 3. */
-  @TestConfiguration
-  static class AdministradorDePrueba {
-    static final AtomicBoolean FALLA = new AtomicBoolean();
-    static final UUID ID = UUID.randomUUID();
+  /** Doble de la Admin API de Keycloak: el alta usa el adaptador real contra él. */
+  private static final AdminApiFalsa KEYCLOAK = new AdminApiFalsa();
 
-    @Bean
-    @Primary
-    RegistroAdministrador registroAdministrador() {
-      return (clinicaId, nombre, correo) -> {
-        if (FALLA.get()) {
-          throw new AdministradorNoDisponibleException();
-        }
-        return ID;
-      };
-    }
-  }
-
+  private static final String CORREO_ADMIN = "admin@vetcat.dev";
   private static final RSAKey CLAVE;
   private static final HttpServer JWKS;
   private static Long plan;
@@ -124,6 +104,11 @@ class AdministracionDeClinicasHttpTest {
     registro.add(
         "vetcat.identidad.jwk-set-uri",
         () -> "http://127.0.0.1:" + JWKS.getAddress().getPort() + "/certs");
+    registro.add("vetcat.keycloak.url", KEYCLOAK::url);
+    registro.add("vetcat.keycloak.realm", () -> "vetcat");
+    registro.add("vetcat.keycloak.admin.cliente", () -> "admin-cli");
+    registro.add("vetcat.keycloak.admin.usuario", () -> AdminApiFalsa.USUARIO);
+    registro.add("vetcat.keycloak.admin.clave", () -> AdminApiFalsa.CLAVE);
   }
 
   @BeforeAll
@@ -162,7 +147,7 @@ class AdministracionDeClinicasHttpTest {
 
   @BeforeEach
   void limpiaElCatalogoYLosEsquemas() {
-    AdministradorDePrueba.FALLA.set(false);
+    KEYCLOAK.reinicia();
     jdbc.execute(
         """
         DO $$
@@ -320,13 +305,19 @@ class AdministracionDeClinicasHttpTest {
                 String.class,
                 id))
         .isEqualTo(esquema(id) + ".mascota");
+    UUID administrador = AdminApiFalsa.idDe(CORREO_ADMIN);
     assertThat(
             jdbc.queryForObject(
                 "SELECT count(*) FROM catalogo.usuario_clinica WHERE clinica_id = ?"
+                    + " AND keycloak_id = ?"
                     + " AND rol = 'clinica_admin' AND estado = 'ACTIVO'",
                 Integer.class,
-                id))
+                id,
+                administrador))
         .isEqualTo(1);
+    assertThat(KEYCLOAK.rolesDe(administrador.toString())).containsExactly("clinica_admin");
+    assertThat(KEYCLOAK.destinatarios()).containsExactly(CORREO_ADMIN);
+    assertThat(KEYCLOAK.acciones()).containsExactly("VERIFY_EMAIL", "UPDATE_PASSWORD");
     assertThat(auditoria.ultimasDeClinica(id))
         .anyMatch(
             fila ->
@@ -375,7 +366,7 @@ class AdministracionDeClinicasHttpTest {
 
   @Test
   void siFallaElAdministradorResponde503YSinQuedaClinicaNiEsquema() throws Exception {
-    AdministradorDePrueba.FALLA.set(true);
+    KEYCLOAK.falla();
 
     mockMvc
         .perform(

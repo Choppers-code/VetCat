@@ -246,6 +246,117 @@ void main() {
       expect(find.text('Próxima'), findsOneWidget);
     });
 
+    testWidgets('una vacuna con refuerzo solo etiqueta su dosis vigente', (
+      tester,
+    ) async {
+      portal.carnetDe = [
+        CarnetVacunaResponse(
+          vacunaId: 1,
+          vacunaNombre: 'Rabia',
+          fechaAplicacion: DateTime(2026, 1, 10),
+          proximaDosis: DateTime(2027, 1, 10),
+          vencida: false,
+        ),
+        CarnetVacunaResponse(
+          vacunaId: 1,
+          vacunaNombre: 'Rabia',
+          fechaAplicacion: DateTime(2025, 1, 10),
+          proximaDosis: DateTime(2026, 1, 10),
+          vencida: false,
+        ),
+      ];
+      await abrirLuna(tester);
+
+      expect(find.text('Próxima'), findsOneWidget);
+      expect(find.text('Próxima dosis: 10/01/2027'), findsOneWidget);
+      expect(find.text('Aplicada: 10/01/2026'), findsOneWidget);
+      expect(find.text('Aplicada: 10/01/2025'), findsOneWidget);
+      // La dosis anterior no presenta su fecha ya superada como vigente.
+      expect(find.text('Próxima dosis: 10/01/2026'), findsNothing);
+    });
+
+    testWidgets('una sola aplicación vencida sigue mostrando Vencida', (
+      tester,
+    ) async {
+      portal.carnetDe = [
+        CarnetVacunaResponse(
+          vacunaId: 1,
+          vacunaNombre: 'Rabia',
+          fechaAplicacion: DateTime(2026, 1, 10),
+          proximaDosis: DateTime(2026, 12, 1),
+          vencida: true,
+        ),
+      ];
+      await abrirLuna(tester);
+
+      expect(find.text('Vencida'), findsOneWidget);
+      expect(find.text('Próxima'), findsNothing);
+      expect(find.text('Próxima dosis: 01/12/2026'), findsOneWidget);
+    });
+
+    testWidgets('una vacuna sin refuerzo y próxima sigue mostrando Próxima', (
+      tester,
+    ) async {
+      portal.carnetDe = [
+        CarnetVacunaResponse(
+          vacunaId: 2,
+          vacunaNombre: 'Moquillo',
+          fechaAplicacion: DateTime(2026, 3, 5),
+          proximaDosis: DateTime(2027, 3, 5),
+          vencida: false,
+        ),
+      ];
+      await abrirLuna(tester);
+
+      expect(find.text('Próxima'), findsOneWidget);
+      expect(find.text('Próxima dosis: 05/03/2027'), findsOneWidget);
+    });
+
+    testWidgets('una sola dosis vigente por vacuna aunque el carnet venga '
+        'intercalado', (tester) async {
+      portal.carnetDe = [
+        CarnetVacunaResponse(
+          vacunaId: 2,
+          vacunaNombre: 'Moquillo',
+          fechaAplicacion: DateTime(2026, 3, 5),
+          proximaDosis: DateTime(2027, 3, 5),
+          vencida: false,
+        ),
+        CarnetVacunaResponse(
+          vacunaId: 1,
+          vacunaNombre: 'Rabia',
+          fechaAplicacion: DateTime(2026, 1, 10),
+          proximaDosis: DateTime(2027, 1, 10),
+          vencida: false,
+        ),
+        CarnetVacunaResponse(
+          vacunaId: 2,
+          vacunaNombre: 'Moquillo',
+          fechaAplicacion: DateTime(2025, 3, 5),
+          proximaDosis: DateTime(2026, 3, 5),
+          vencida: false,
+        ),
+      ];
+      await abrirLuna(tester);
+
+      // Una etiqueta por vacuna, la de su primera fila.
+      expect(find.text('Próxima'), findsNWidgets(2));
+      expect(find.text('Próxima dosis: 05/03/2027'), findsOneWidget);
+      expect(find.text('Próxima dosis: 10/01/2027'), findsOneWidget);
+      expect(find.text('Próxima dosis: 05/03/2026'), findsNothing);
+
+      // Y se conserva el orden recibido, sin inventar otro.
+      final yMoquilloVigente = tester
+          .getTopLeft(find.text('Aplicada: 05/03/2026'))
+          .dy;
+      final yRabia = tester.getTopLeft(find.text('Aplicada: 10/01/2026')).dy;
+      final yMoquilloAnterior = tester
+          .getTopLeft(find.text('Aplicada: 05/03/2025'))
+          .dy;
+      expect(yMoquilloVigente, lessThan(yRabia));
+      expect(yRabia, lessThan(yMoquilloAnterior));
+    });
+
     testWidgets('sin vacunas lo dice', (tester) async {
       await abrirLuna(tester);
 

@@ -5,10 +5,12 @@
 
 .DESCRIPTION
     Con el stack levantado (`docker compose up -d`) y el catálogo migrado
-    (`docker compose run --rm migraciones`), hace cinco cosas y se puede repetir
+    (`docker compose run --rm migraciones`), hace siete cosas y se puede repetir
     sin duplicar nada:
 
       1. Crea las clínicas «Veterinaria Norte» y «Veterinaria Sur» si no existen.
+         Les asigna el plan «Demo completo», con todas las funciones (portal,
+         caja, inventario, reportes…); sin plan la clínica no tiene ninguna.
       2. Migra el esquema de toda clínica activa con `migrar-esquemas.ps1`, que
          también se puede correr solo. Repara cualquier clínica creada antes a
          mano, como la de `verificar-h1b.ps1`.
@@ -19,11 +21,18 @@
                                      veterinario en Sur
            recepcion@vetcat.dev      recepcionista en Norte
            cliente@vetcat.dev        cliente en Norte
+           sin.clinica@vetcat.dev    ninguna: es la cuenta que canjea el código
 
       4. Propietarios y mascotas: Ana Torres (Luna y Rocky) y Beto Ruiz (Michi)
          en Norte; Carla Mendez (Nube) en Sur.
       5. Agenda de Norte: «Consultorio 1» con horario de 08:00 a 20:00 todos los
          días, para crear citas (paso 8) sin SQL a mano.
+      6. Portal: vincula cliente@vetcat.dev con la ficha de Ana Torres, para que
+         el cliente vea sus mascotas y sus citas sin canjear nada.
+      7. Código de vinculación de un solo uso para la ficha de Beto Ruiz, con
+         `codigo-vinculacion-demo.ps1`. Antes devuelve sin.clinica@vetcat.dev a
+         «sin clínicas», así que el canje se puede enseñar otra vez. El código se
+         imprime al final; para otro sin resembrar, corre ese script solo.
 
     Con eso la demo tiene el paso 3 (elegir entre dos clínicas), el 4 y el 5
     (búsqueda, ficha y alta), el 6 (el 404 se enseña con Beto, id 2: el id 1
@@ -34,7 +43,7 @@
     no esté en localhost. No necesita la API levantada.
 
 .PARAMETER Contrasena
-    La misma para los tres usuarios. Solo local. Si no se pasa, se lee de
+    La misma para los cuatro usuarios. Solo local. Si no se pasa, se lee de
     VETCAT_DEMO_CONTRASENA en el .env.
 
 .EXAMPLE
@@ -124,7 +133,10 @@ $usuarios = @(
     @{ Correo = 'recepcion@vetcat.dev'; Nombre = 'Demo'; Apellido = 'Recepcion'
        Roles = @(@{ Clinica = 'Veterinaria Norte'; Rol = 'recepcionista' }) },
     @{ Correo = 'cliente@vetcat.dev'; Nombre = 'Demo'; Apellido = 'Cliente'
-       Roles = @(@{ Clinica = 'Veterinaria Norte'; Rol = 'cliente' }) }
+       Roles = @(@{ Clinica = 'Veterinaria Norte'; Rol = 'cliente' }) },
+    # Sin pertenencias: entra con el token de identidad y canjea el código del paso 7.
+    @{ Correo = 'sin.clinica@vetcat.dev'; Nombre = 'Demo'; Apellido = 'Sin Clinica'
+       Roles = @() }
 )
 
 Write-Host ''
@@ -150,6 +162,33 @@ SELECT coalesce((SELECT id FROM nueva), (SELECT min(id) FROM catalogo.clinica WH
 } catch {
     Add-Resultado '1. Clínicas' 'FALLA' $_.Exception.Message
     Show-Resumen
+}
+
+# --- 1b. Plan de la demo ----------------------------------------------------------------
+# Sin plan, la clínica no tiene ninguna función: la app del cliente se queda en «Pídele a
+# tu clínica un código» y caja, inventario y reportes responden 422. «Demo completo»
+# enciende todas las de V5 y se asigna siempre a las dos clínicas de la demo. Sin pagos
+# no hay vigencia, así que la suspensión programada no las toca (PLA-007).
+try {
+    $ids = ($clinicas | ForEach-Object { $idDe[$_] }) -join ', '
+    $plan = Invoke-Psql @"
+INSERT INTO catalogo.plan (nombre, descripcion)
+VALUES ('Demo completo', 'Solo local: todas las funciones, para sembrar-demo.ps1')
+ON CONFLICT (nombre) DO NOTHING;
+INSERT INTO catalogo.plan_funcion (plan_id, funcion)
+SELECT p.id, f.funcion FROM catalogo.plan p
+CROSS JOIN (VALUES ('portal_cliente'), ('recordatorios'), ('ventas'), ('turno_caja'),
+                   ('inventario'), ('visitas_domicilio'), ('reportes')) AS f (funcion)
+WHERE p.nombre = 'Demo completo'
+ON CONFLICT DO NOTHING;
+UPDATE catalogo.clinica SET plan_id = (SELECT id FROM catalogo.plan WHERE nombre = 'Demo completo')
+WHERE id IN ($ids);
+SELECT count(*) FROM catalogo.plan_funcion f JOIN catalogo.plan p ON p.id = f.plan_id
+WHERE p.nombre = 'Demo completo';
+"@ | Select-Object -Last 1
+    Add-Resultado '1b. Plan' 'OK' "«Demo completo» con $plan funciones en Norte y Sur"
+} catch {
+    Add-Resultado '1b. Plan' 'FALLA' $_.Exception.Message
 }
 
 # --- 2. Esquema de cada clínica ------------------------------------------------------
@@ -197,11 +236,18 @@ foreach ($u in $usuarios) {
         Invoke-RestMethod -Method Put -Uri "$base/users/$sub/reset-password" -Headers $auth -ContentType 'application/json' `
             -Body (@{ type = 'password'; value = $Contrasena; temporary = $false } | ConvertTo-Json) | Out-Null
 
-        $filas = ($u.Roles | ForEach-Object { "('$sub', $($idDe[$_.Clinica]), '$($_.Rol)')" }) -join ",`n       "
+        if ($u.Roles.Count -eq 0) {
+            # Su pertenencia la crea el canje y la quita codigo-vinculacion-demo.ps1 (paso 7).
+            Add-Resultado "3. $correo" 'OK' 'sin clínicas'
+            continue
+        }
+        # El nombre sale en documentos como la receta (V12, #408).
+        $nombre = "$($u.Nombre) $($u.Apellido)".Replace("'", "''")
+        $filas = ($u.Roles | ForEach-Object { "('$sub', $($idDe[$_.Clinica]), '$($_.Rol)', '$nombre')" }) -join ",`n       "
         Invoke-Psql @"
-INSERT INTO catalogo.usuario_clinica (keycloak_id, clinica_id, rol)
+INSERT INTO catalogo.usuario_clinica (keycloak_id, clinica_id, rol, nombre)
 VALUES $filas
-ON CONFLICT (keycloak_id, clinica_id, rol) DO UPDATE SET estado = 'ACTIVO';
+ON CONFLICT (keycloak_id, clinica_id, rol) DO UPDATE SET estado = 'ACTIVO', nombre = EXCLUDED.nombre;
 SELECT 'ok';
 "@ | Out-Null
         $detalle = ($u.Roles | ForEach-Object { "$($_.Rol) en $($_.Clinica)" }) -join ', '
@@ -312,8 +358,45 @@ WHERE m.nombre = 'Luna' AND p.telefono_normalizado = '5551110001' LIMIT 1;
     Add-Resultado '5. Agenda de Norte' 'FALLA' $_.Exception.Message
 }
 
+# --- 6. Portal: el cliente ya vinculado a Ana Torres -----------------------------------
+# Lo mismo que deja un canje: la fila en vinculacion_portal. La pertenencia de cliente
+# en Norte ya la creó el paso 3. Si la ficha ya tiene otra cuenta, no se toca.
+try {
+    $norte = $idDe['Veterinaria Norte']
+    $esquema = (Invoke-Psql "SELECT esquema FROM catalogo.clinica WHERE id = $norte;" | Select-Object -Last 1)
+    if ($esquema -notmatch '^clinica_\d{3,}$') { throw "esquema inesperado: $esquema" }
+    $sub = $subDe['cliente@vetcat.dev']
+    if (-not $sub) { throw 'no se creó cliente@vetcat.dev (ver paso 3)' }
+    $cuenta = Invoke-Psql @"
+INSERT INTO $esquema.vinculacion_portal (propietario_id, keycloak_id)
+SELECT p.id, '$sub' FROM $esquema.propietario p WHERE p.telefono_normalizado = '5551110001'
+ON CONFLICT (propietario_id) DO NOTHING;
+SELECT v.keycloak_id FROM $esquema.vinculacion_portal v
+JOIN $esquema.propietario p ON p.id = v.propietario_id
+WHERE p.telefono_normalizado = '5551110001';
+"@ | Select-Object -Last 1
+    if ($cuenta -ne $sub) { throw "la ficha de Ana Torres ya está vinculada a otra cuenta ($cuenta)" }
+    Add-Resultado '6. Portal' 'OK' 'cliente@vetcat.dev vinculado a Ana Torres (Luna y Rocky) en Norte'
+} catch {
+    Add-Resultado '6. Portal' 'FALLA' $_.Exception.Message
+}
+
+# --- 7. Código de vinculación de un solo uso -------------------------------------------
+$codigo = $null
+$salida = & ([IO.Path]::Combine($raiz, 'scripts', 'codigo-vinculacion-demo.ps1')) `
+    -EnvFile $EnvFile -ComposeFile $ComposeFile -KeycloakUrl $KeycloakUrl -SoloCodigo
+if ($LASTEXITCODE -eq 0 -and $salida) {
+    $codigo = "$($salida | Select-Object -Last 1)".Trim()
+    Add-Resultado '7. Código de vinculación' 'OK' "$codigo para Beto Ruiz en Norte (vence en 2 días)"
+} else {
+    Add-Resultado '7. Código de vinculación' 'FALLA' 'codigo-vinculacion-demo.ps1 falló (detalle arriba)'
+}
+
 Write-Host ''
-Write-Host "Contraseña de los tres usuarios: $Contrasena" -ForegroundColor Cyan
+Write-Host "Contraseña de los cuatro usuarios: $Contrasena" -ForegroundColor Cyan
+if ($codigo) {
+    Write-Host "Canje: entra con sin.clinica@vetcat.dev y escribe $codigo. Sirve una vez; otro: .\scripts\codigo-vinculacion-demo.ps1" -ForegroundColor Cyan
+}
 Write-Host "Propietarios de demo: 2 en Norte y 1 en Sur, con mascotas. El 404 del paso 6 se enseña con Beto (id 2)." -ForegroundColor Cyan
 if ($paso8) {
     Write-Host "Paso 8: POST /api/v1/citas en Norte con $paso8." -ForegroundColor Cyan
