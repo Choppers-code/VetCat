@@ -1,6 +1,8 @@
 package com.vetcat.portal;
 
+import com.vetcat.correo.service.CorreoNoDisponibleException;
 import com.vetcat.portal.service.CodigoInvalidoException;
+import com.vetcat.portal.service.PropietarioSinCorreoException;
 import com.vetcat.portal.service.PropietarioYaVinculadoException;
 import com.vetcat.shared.Sobre;
 import org.springframework.http.HttpStatus;
@@ -21,6 +23,18 @@ public class PortalExceptionHandler {
   @ExceptionHandler(PropietarioYaVinculadoException.class)
   @ResponseStatus(HttpStatus.CONFLICT)
   public Sobre<Void> propietarioYaVinculado(PropietarioYaVinculadoException excepcion) {
+    return Sobre.error(excepcion.getMessage());
+  }
+
+  @ExceptionHandler(PropietarioSinCorreoException.class)
+  @ResponseStatus(HttpStatus.UNPROCESSABLE_CONTENT)
+  public Sobre<Void> propietarioSinCorreo(PropietarioSinCorreoException excepcion) {
+    return Sobre.error(excepcion.getMessage());
+  }
+
+  @ExceptionHandler(CorreoNoDisponibleException.class)
+  @ResponseStatus(HttpStatus.SERVICE_UNAVAILABLE)
+  public Sobre<Void> correoNoDisponible(CorreoNoDisponibleException excepcion) {
     return Sobre.error(excepcion.getMessage());
   }
 }

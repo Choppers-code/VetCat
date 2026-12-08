@@ -2856,6 +2856,51 @@ paths:
         '401': {$ref: '#/components/responses/NoAutenticado'}
         '403': {$ref: '#/components/responses/Prohibido'}
 
+  /portal/propietarios/{propietarioId}/invitacion:
+    parameters:
+      - name: propietarioId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+    post:
+      summary: Enviar por correo la invitación al portal (IDA-007).
+      description: >-
+        Solo clinica_admin y recepcionista, y solo si el plan incluye
+        portal_cliente (422 si no). Envía al correo registrado de la ficha un
+        código de vinculación de un solo uso que caduca a los 2 días; el código
+        no se devuelve en la respuesta. Reenviar genera uno nuevo y deja sin
+        efecto el anterior. 404 si el propietario no existe en la clínica del
+        token o está dado de baja; 409 si ya está vinculado; 422 si no tiene
+        correo; 503 si el SMTP no está configurado o falla (el código manual
+        sigue funcionando).
+      operationId: enviarInvitacionAlPortal
+      responses:
+        '202':
+          description: Invitación enviada.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Respuesta'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/InvitacionResponse'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+        '404':
+          $ref: '#/components/responses/NoEncontrado'
+        '409':
+          $ref: '#/components/responses/Conflicto'
+        '422':
+          $ref: '#/components/responses/EntradaInvalida'
+        '503':
+          $ref: '#/components/responses/CorreoNoDisponible'
+
 components:
   securitySchemes:
     bearerAuth:
@@ -3068,6 +3113,7 @@ components:
           description: Se muestra una sola vez, como ABCDE-FGHJK.
           example: ABCDE-FGHJK
         expiraEn: {type: string, format: date-time}
+
 
     CanjeRequest:
       type: object
@@ -4392,6 +4438,14 @@ components:
       required: [noLeidas]
       properties:
         noLeidas: {type: integer, format: int64}
+    InvitacionResponse:
+      type: object
+      required: [expiraEn]
+      properties:
+        expiraEn:
+          type: string
+          format: date-time
+          description: Caducidad del código enviado (2 días). El código no se devuelve.
 
   responses:
     TurnoFicha:
@@ -4925,6 +4979,7 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/Error'
+
     BandejaDeNotificaciones:
       description: Bandeja reciente del usuario, con el contador de no leídas.
       content:
@@ -4941,3 +4996,11 @@ components:
             allOf:
               - $ref: '#/components/schemas/Respuesta'
               - {type: object, properties: {data: {$ref: '#/components/schemas/ContadorResponse'}}}
+    CorreoNoDisponible:
+      description: >-
+        El SMTP no está configurado o falló. No se envió la invitación; el
+        código manual de vinculación sigue disponible.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'

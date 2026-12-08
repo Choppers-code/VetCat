@@ -39,6 +39,27 @@ public class PropietarioFachada {
     return propietarios.compartirActivo(propietarioId).isPresent();
   }
 
+  /** Contacto de una ficha activa, retenida hasta el fin de la transacción de quien llama. */
+  public record ContactoPropietario(String nombre, String correo) {}
+
+  /**
+   * Exige una ficha activa de la clínica activa y devuelve su contacto.
+   *
+   * @throws PropietarioNoEncontradoException si no existe en la clínica o está inactivo
+   */
+  @Transactional(value = "tenantTransactionManager", propagation = Propagation.MANDATORY)
+  public ContactoPropietario retenerActivoConContacto(long propietarioId) {
+    if (propietarios.compartirActivo(propietarioId).isEmpty()) {
+      throw new PropietarioNoEncontradoException();
+    }
+    return propietarios
+        .findById(propietarioId)
+        .map(
+            propietario ->
+                new ContactoPropietario(propietario.getNombre(), propietario.getCorreo()))
+        .orElseThrow(PropietarioNoEncontradoException::new);
+  }
+
   @Transactional(value = "tenantTransactionManager", propagation = Propagation.MANDATORY)
   public void retenerVinculado(long propietarioId, UUID clienteKeycloakId) {
     if (propietarios.compartirActivoDelCliente(propietarioId, clienteKeycloakId).isEmpty()) {
