@@ -9,6 +9,7 @@ import com.vetcat.citas.entity.Consultorio;
 import com.vetcat.citas.repository.BloqueoAgendaRepository;
 import com.vetcat.citas.repository.CitaRepository;
 import com.vetcat.citas.repository.ConsultorioRepository;
+import com.vetcat.notificaciones.service.EventoAviso;
 import com.vetcat.shared.AgendaException;
 import com.vetcat.tenancy.TenantContext;
 import java.time.OffsetDateTime;
@@ -28,16 +29,19 @@ public class BloqueosAgendaService {
   private final ConsultorioRepository consultorios;
   private final CatalogoFachada catalogo;
   private final CitaRepository citas;
+  private final AvisosDeAgenda avisos;
 
   public BloqueosAgendaService(
       BloqueoAgendaRepository bloqueos,
       ConsultorioRepository consultorios,
       CatalogoFachada catalogo,
-      CitaRepository citas) {
+      CitaRepository citas,
+      AvisosDeAgenda avisos) {
     this.bloqueos = bloqueos;
     this.consultorios = consultorios;
     this.catalogo = catalogo;
     this.citas = citas;
+    this.avisos = avisos;
   }
 
   @Transactional(value = "tenantTransactionManager", readOnly = true)
@@ -133,6 +137,8 @@ public class BloqueosAgendaService {
     final String motivoCancelacion = bloqueo.getMotivo();
     activas.forEach(cita -> cita.cancelarPorBloqueo(canceladaPor, motivoCancelacion));
     citas.saveAllAndFlush(activas);
+    // Mismo evento para todas: la clave de cada aviso es la cita, no el bloqueo.
+    activas.forEach(cita -> avisos.cita(cita, EventoAviso.CITA_CANCELADA_POR_BLOQUEO));
     return respuesta(bloqueo, activas.size());
   }
 

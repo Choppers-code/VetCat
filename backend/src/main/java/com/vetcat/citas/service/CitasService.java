@@ -20,6 +20,7 @@ import com.vetcat.citas.repository.HorarioConsultorioRepository;
 import com.vetcat.citas.repository.SolicitudCancelacionCitaRepository;
 import com.vetcat.mascotas.dto.MascotaResponse;
 import com.vetcat.mascotas.service.MascotaFachada;
+import com.vetcat.notificaciones.service.EventoAviso;
 import com.vetcat.planes.service.VerificadorDePlan;
 import com.vetcat.propietarios.service.PropietarioFachada;
 import com.vetcat.shared.AgendaException;
@@ -68,6 +69,7 @@ public class CitasService {
   private final MascotaFachada mascotas;
   private final PropietarioFachada propietarios;
   private final SolicitudCancelacionCitaRepository solicitudesCancelacion;
+  private final AvisosDeAgenda avisos;
   private final VerificadorDePlan planes;
   private final Clock reloj;
 
@@ -80,6 +82,7 @@ public class CitasService {
       MascotaFachada mascotas,
       PropietarioFachada propietarios,
       SolicitudCancelacionCitaRepository solicitudesCancelacion,
+      AvisosDeAgenda avisos,
       VerificadorDePlan planes,
       Clock reloj) {
     this.citas = citas;
@@ -90,6 +93,7 @@ public class CitasService {
     this.mascotas = mascotas;
     this.propietarios = propietarios;
     this.solicitudesCancelacion = solicitudesCancelacion;
+    this.avisos = avisos;
     this.planes = planes;
     this.reloj = reloj;
   }
@@ -173,7 +177,13 @@ public class CitasService {
 
   @PreAuthorize("hasAnyRole('clinica_admin', 'recepcionista', 'veterinario', 'cliente')")
   public CitaResponse crear(CitaRequest request, Jwt identidad) {
-    return respuesta(guardarNueva(request, identidad, null));
+    Cita cita = guardarNueva(request, identidad, null);
+    if ("PERSONAL".equals(cita.getOrigen())) {
+      avisos.cita(cita, EventoAviso.CITA_REGISTRADA);
+    } else {
+      avisos.citaSolicitada(cita);
+    }
+    return respuesta(cita);
   }
 
   @PreAuthorize("hasRole('veterinario')")
@@ -182,6 +192,7 @@ public class CitasService {
     validarEstado(cita, "PENDIENTE");
     cita.cambiarEstado("CONFIRMADA");
     citas.registrarCambio(id, "CITA_CONFIRMADA", uuidIdentidad(identidad.getSubject()));
+    avisos.cita(cita, EventoAviso.CITA_CONFIRMADA);
     return respuesta(cita);
   }
 
@@ -237,6 +248,7 @@ public class CitasService {
     }
     Cita nueva = guardarNueva(request, identidad, id);
     citas.registrarCambio(nueva.getId(), "CITA_CREADA_POR_REPROGRAMACION", actor);
+    avisos.cita(nueva, EventoAviso.CITA_REPROGRAMADA);
     return respuesta(nueva);
   }
 
@@ -372,6 +384,8 @@ public class CitasService {
         solicitudesCancelacion.findByCitaIdAndEstado(citaId, "PENDIENTE");
     if (existente.isPresent()) {
       SolicitudCancelacionCita solicitud = existente.get();
+      // Un reintento no duplica el aviso: la clave de deduplicación es la solicitud.
+      avisos.solicitudPendiente(cita, solicitud);
       return respuestaSolicitud(solicitud);
     }
     if (!"PENDIENTE".equals(cita.getEstado()) && !"CONFIRMADA".equals(cita.getEstado())) {
@@ -381,6 +395,7 @@ public class CitasService {
         solicitudesCancelacion.saveAndFlush(
             new SolicitudCancelacionCita(
                 citaId, cliente, opcional(request == null ? null : request.motivo())));
+    avisos.solicitudPendiente(cita, solicitud);
     return respuestaSolicitud(solicitud);
   }
 
@@ -406,6 +421,7 @@ public class CitasService {
     cita.cancelar(miembroId, request.motivo().strip());
     citas.save(cita);
     citas.registrarCambio(id, "CITA_CANCELADA", actor);
+    avisos.cita(cita, EventoAviso.CITA_CANCELADA);
     solicitudesCancelacion
         .findByCitaIdAndEstado(id, "PENDIENTE")
         .ifPresent(
@@ -503,6 +519,7 @@ public class CitasService {
       solicitud.resolver("RECHAZADA", resueltaPor, motivo, ahora);
     }
     solicitudesCancelacion.save(solicitud);
+    avisos.solicitudResuelta(solicitud);
     return respuestaSolicitud(solicitud);
   }
 

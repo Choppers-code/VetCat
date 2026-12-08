@@ -214,7 +214,9 @@ class AgendaFlujosTest {
             + esquemaA
             + ".horario_consultorio,"
             + esquemaA
-            + ".bloqueo_agenda RESTART IDENTITY CASCADE");
+            + ".bloqueo_agenda,"
+            + esquemaA
+            + ".notificacion RESTART IDENTITY CASCADE");
     ejecuta(
         "TRUNCATE "
             + esquemaB
@@ -230,7 +232,9 @@ class AgendaFlujosTest {
             + esquemaB
             + ".horario_consultorio,"
             + esquemaB
-            + ".bloqueo_agenda RESTART IDENTITY CASCADE");
+            + ".bloqueo_agenda,"
+            + esquemaB
+            + ".notificacion RESTART IDENTITY CASCADE");
     // bloqueo_cancela_activas_y_retrocede_si_falla deja un trigger que hace fallar todo cambio de
     // estado de una cita: sin quitarlo, las pruebas que corren después fallan según el orden.
     ejecuta("DROP TRIGGER IF EXISTS fallo_cancelacion ON " + esquemaA + ".cita");
@@ -806,6 +810,118 @@ class AgendaFlujosTest {
         .andExpect(jsonPath("$.data[0].nombre").value("Dra. Ana"));
   }
 
+  /**
+   * Un bloqueo cancela la cita y avisa una vez a la cuenta vinculada, con texto general: ni el
+   * motivo ni la mascota salen del aviso. La otra clínica no recibe nada.
+   */
+  @Test
+  void el_bloqueo_avisa_al_cliente_vinculado_una_vez_y_sin_datos_clinicos() throws Exception {
+    mascota(clinicaA, esquemaA, CLIENTE_A, "Luna");
+    mascota(clinicaB, esquemaB, CLIENTE_B, "Milo");
+    ejecuta("INSERT INTO " + esquemaA + ".consultorio(nombre) VALUES ('Central')");
+    ejecuta(
+        "INSERT INTO "
+            + esquemaA
+            + ".cita(mascota_id,veterinario_id,tipo,consultorio_id,inicio,fin,estado,origen) VALUES "
+            + "(1,"
+            + veterinarioIdA
+            + ",'CONSULTORIO',1,'2027-01-04T10:00:00Z','2027-01-04T10:30:00Z',"
+            + "'CONFIRMADA','PERSONAL')");
+    mockMvc
+        .perform(
+            post("/api/v1/bloqueos")
+                .header("Authorization", token(VETERINARIO, clinicaA, "veterinario"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    "{\"veterinarioId\":"
+                        + veterinarioIdA
+                        + ",\"inicio\":\"2027-01-04T09:00:00Z\","
+                        + "\"fin\":\"2027-01-04T11:00:00Z\",\"motivo\":\"Cirugía de Luna\"}"))
+        .andExpect(status().isOk());
+
+    assertThat(avisos(esquemaA))
+        .containsExactly(
+            CLIENTE_A
+                + "|CITA|Cita cancelada|Tu cita fue cancelada por un bloqueo de la agenda"
+                + "|cita|1|CITA_CANCELADA_POR_BLOQUEO:1");
+    assertThat(avisos(esquemaB)).isEmpty();
+  }
+
+  /**
+   * La solicitud del cliente avisa al veterinario asignado; el reintento devuelve la misma
+   * solicitud y no crea otro aviso. El id de la referencia no autoriza a otra clínica.
+   */
+  @Test
+  void la_solicitud_avisa_al_veterinario_una_vez_y_no_abre_el_destino_a_otra_clinica()
+      throws Exception {
+    citaConfirmadaDelClienteA();
+    plan(clinicaB, true, false);
+    pideCancelar(CLIENTE_A);
+    pideCancelar(CLIENTE_A);
+
+    assertThat(avisos(esquemaA))
+        .containsExactly(
+            VETERINARIO
+                + "|SOLICITUD|Solicitud por revisar|Tienes una solicitud de cancelación por revisar"
+                + "|solicitud_cancelacion|1|SOLICITUD_PENDIENTE:1");
+    assertThat(avisos(esquemaB)).isEmpty();
+
+    mockMvc
+        .perform(
+            post("/api/v1/citas/1/solicitud-cancelacion")
+                .header("Authorization", token(CLIENTE_B, clinicaB, "cliente"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"motivo\":\"No es mía\"}"))
+        .andExpect(status().isNotFound());
+  }
+
+  /** El resultado avisa al cliente que la pidió y el segundo intento no duplica el aviso. */
+  @Test
+  void el_resultado_de_la_solicitud_avisa_una_vez_al_cliente() throws Exception {
+    citaConfirmadaDelClienteA();
+    pideCancelar(CLIENTE_A);
+    for (int vez = 0; vez < 2; vez++) {
+      mockMvc
+          .perform(
+              post("/api/v1/citas/1/cancelacion/aprobar")
+                  .header("Authorization", token(VETERINARIO, clinicaA, "veterinario")))
+          .andExpect(status().isOk());
+    }
+
+    assertThat(
+            avisos(esquemaA).stream()
+                .filter(fila -> fila.startsWith(CLIENTE_A.toString()))
+                .toList())
+        .containsExactly(
+            CLIENTE_A
+                + "|SOLICITUD|Solicitud resuelta|Tu solicitud de cancelación fue resuelta"
+                + "|solicitud_cancelacion|1|SOLICITUD_RESUELTA:1");
+  }
+
+  /** Confirmar la cita también avisa al cliente vinculado, con la cita como referencia. */
+  @Test
+  void confirmar_avisa_al_cliente_de_la_cita() throws Exception {
+    mascota(clinicaA, esquemaA, CLIENTE_A, "Luna");
+    ejecuta("INSERT INTO " + esquemaA + ".consultorio(nombre) VALUES ('Central')");
+    ejecuta(
+        "INSERT INTO "
+            + esquemaA
+            + ".cita(mascota_id,veterinario_id,tipo,consultorio_id,inicio,fin,estado,origen) VALUES "
+            + "(1,"
+            + veterinarioIdA
+            + ",'CONSULTORIO',1,'2027-01-04T10:00:00Z','2027-01-04T10:30:00Z',"
+            + "'PENDIENTE','PERSONAL')");
+    mockMvc
+        .perform(
+            post("/api/v1/citas/1/confirmar")
+                .header("Authorization", token(VETERINARIO, clinicaA, "veterinario")))
+        .andExpect(status().isOk());
+
+    assertThat(avisos(esquemaA))
+        .containsExactly(
+            CLIENTE_A + "|CITA|Cita confirmada|Tu cita fue confirmada|cita|1|CITA_CONFIRMADA:1");
+  }
+
   private static Connection conexion() throws SQLException {
     return DriverManager.getConnection(
         POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
@@ -824,6 +940,26 @@ class AgendaFlujosTest {
         ResultSet rs = s.executeQuery(sql)) {
       rs.next();
       return rs.getString(1);
+    }
+  }
+
+  /** Avisos del esquema como filas legibles: usuario, tipo, título, texto, referencia y clave. */
+  private static List<String> avisos(String esquema) throws SQLException {
+    try (Connection c = conexion();
+        Statement s = c.createStatement();
+        ResultSet rs =
+            s.executeQuery(
+                "SELECT usuario_keycloak_id::text || '|' || tipo || '|' || titulo || '|' || texto"
+                    + " || '|' || coalesce(referencia_tipo, '') || '|'"
+                    + " || coalesce(referencia_id::text, '') || '|' || coalesce(clave_dedupe, '')"
+                    + " FROM "
+                    + esquema
+                    + ".notificacion ORDER BY id")) {
+      List<String> filas = new java.util.ArrayList<>();
+      while (rs.next()) {
+        filas.add(rs.getString(1));
+      }
+      return filas;
     }
   }
 

@@ -89,6 +89,40 @@ public class NotificacionRepository {
   }
 
   /**
+   * Inserta el aviso si no existe otro del mismo usuario con la misma clave (NOT-007). La
+   * deduplicación la garantiza el índice único parcial, no una consulta previa que podría perder
+   * una carrera entre reintentos.
+   *
+   * @return true si se insertó; false si un reintento o un evento duplicado ya lo había creado
+   */
+  public boolean crearSiFalta(
+      UUID usuario,
+      String tipo,
+      String titulo,
+      String texto,
+      String referenciaTipo,
+      long referenciaId,
+      String claveDedupe) {
+    return entityManager
+            .createNativeQuery(
+                """
+                INSERT INTO notificacion (usuario_keycloak_id, tipo, titulo, texto,
+                    referencia_tipo, referencia_id, clave_dedupe)
+                VALUES (:usuario, :tipo, :titulo, :texto, :referenciaTipo, :referenciaId, :clave)
+                ON CONFLICT DO NOTHING
+                """)
+            .setParameter("usuario", usuario)
+            .setParameter("tipo", tipo)
+            .setParameter("titulo", titulo)
+            .setParameter("texto", texto)
+            .setParameter("referenciaTipo", referenciaTipo)
+            .setParameter("referenciaId", referenciaId)
+            .setParameter("clave", claveDedupe)
+            .executeUpdate()
+        == 1;
+  }
+
+  /**
    * Limpieza de retención del tenant en curso (NOT-006); la transacción la abre quien fija el
    * tenant.
    */
