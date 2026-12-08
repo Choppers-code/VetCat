@@ -3,8 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:vetcat_core/vetcat_core.dart';
 import 'package:vetcat_ui/vetcat_ui.dart';
 
+import '../expediente/compartidor_de_pdf.dart';
 import '../propietarios/pantallas_de_propietarios.dart';
 import 'repositorio_del_portal.dart';
+import 'textos_del_portal.dart';
 
 String _fecha(DateTime f) =>
     '${f.day.toString().padLeft(2, '0')}/'
@@ -54,14 +56,38 @@ class ConsultasDeMiMascota extends ConsumerWidget {
   }
 }
 
-class _TarjetaDeConsulta extends StatelessWidget {
+class _TarjetaDeConsulta extends ConsumerStatefulWidget {
   const _TarjetaDeConsulta(this.consulta);
 
   final ConsultaPortalResponse consulta;
 
   @override
+  ConsumerState<_TarjetaDeConsulta> createState() => _EstadoDeLaTarjeta();
+}
+
+class _EstadoDeLaTarjeta extends ConsumerState<_TarjetaDeConsulta> {
+  /// Mientras se descarga la receta el botón no se repite.
+  bool _descargando = false;
+
+  /// Descarga la receta (EXP-009) y la entrega a la hoja de compartir del
+  /// sistema; no se guarda en el dispositivo.
+  Future<void> _compartirReceta() async {
+    final mensajes = ScaffoldMessenger.of(context);
+    final id = widget.consulta.id;
+    setState(() => _descargando = true);
+    try {
+      final pdf = await ref.read(repositorioDelPortalProvider).receta(id);
+      await ref.read(compartidorDePdfProvider).compartir(pdf, 'receta-$id.pdf');
+    } on Object catch (e) {
+      mensajes.showSnackBar(SnackBar(content: Text(textoDelPortal(e))));
+    } finally {
+      if (mounted) setState(() => _descargando = false);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final c = consulta;
+    final c = widget.consulta;
     final motivo = c.motivo?.trim();
     return Card(
       child: ExpansionTile(
@@ -90,6 +116,16 @@ class _TarjetaDeConsulta extends StatelessWidget {
               ],
             ],
           ),
+          // Como en la consulta del personal: sin medicamentos no hay receta.
+          if (c.medicamentos.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: VetcatEspaciado.s),
+              child: TextButton.icon(
+                onPressed: _descargando ? null : _compartirReceta,
+                icon: const Icon(Icons.picture_as_pdf_outlined),
+                label: const Text('Receta en PDF'),
+              ),
+            ),
         ],
       ),
     );

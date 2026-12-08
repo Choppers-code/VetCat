@@ -71,6 +71,11 @@ class RepositorioDelPortal {
   Future<Uint8List> comprobante(int citaId) =>
       _api.descargar('/portal/citas/$citaId/comprobante.pdf');
 
+  /// Receta en PDF de una consulta cerrada de una mascota propia (EXP-009),
+  /// la misma que entrega el personal. Una consulta ajena responde 404.
+  Future<Uint8List> receta(int consultaId) =>
+      _api.descargar('/portal/consultas/$consultaId/receta.pdf');
+
   /// Pide cancelar una cita propia (AGE-008). No la cancela: la decide el
   /// veterinario. El backend exige 5 horas de anticipación (422) y repetir la
   /// petición devuelve la solicitud pendiente que ya existe.
