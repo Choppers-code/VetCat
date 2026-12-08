@@ -65,3 +65,20 @@ class InstanteEnHoraLocal implements JsonConverter<DateTime, String> {
   @override
   String toJson(DateTime object) => const HoraDeClinica().toJson(object);
 }
+
+/// [d] con la misma forma que dan [HoraDeClinica] e [InstanteEnHoraLocal]: un
+/// `DateTime` en UTC cuyos campos son la hora de pared de [d].
+///
+/// `DateTime.now()` es local; para compararlo con la hora de una cita
+/// (`isAfter`, `difference`) hay que pasarlo antes por aquí, o fuera de UTC se
+/// cuela el desplazamiento de la zona.
+DateTime horaDePared(DateTime d) => DateTime.utc(
+  d.year,
+  d.month,
+  d.day,
+  d.hour,
+  d.minute,
+  d.second,
+  d.millisecond,
+  d.microsecond,
+);

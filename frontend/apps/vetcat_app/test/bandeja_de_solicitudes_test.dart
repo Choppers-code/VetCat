@@ -282,7 +282,7 @@ void main() {
       agenda.citas = [
         cita(
           7,
-          DateTime(2026, 12, 3, 8),
+          DateTime.utc(2026, 12, 3, 8),
           estado: EstadoDeCita.confirmada,
           veterinarioKeycloakId: 'yo',
         ),
@@ -303,9 +303,12 @@ void main() {
     tester,
   ) async {
     agenda.citas = [
+      // Una hora después de `hoy`. Va en `DateTime.utc`, como la entrega
+      // `InstanteEnHoraLocal`, y `hoy` es local: fuera de UTC no se pueden
+      // comparar directo (#511).
       cita(
         7,
-        DateTime(2026, 12, 3, 15),
+        DateTime.utc(2026, 12, 3, 10),
         estado: EstadoDeCita.confirmada,
         veterinarioKeycloakId: 'yo',
       ),
