@@ -125,15 +125,20 @@ class VacunasAplicacionesHttpTest {
   void preparaDosClinicas() throws SQLException {
     for (ClinicaPrueba clinica : List.of(clinicaA, clinicaB)) {
       String esquema = clinica.esquema();
-      // Los movimientos de inventario son inmutables incluso para TRUNCATE.
+      // Los movimientos de inventario son inmutables incluso para TRUNCATE; el trigger se
+      // vuelve a encender aunque el TRUNCATE falle.
       ejecuta("ALTER TABLE %s.movimiento_inventario DISABLE TRIGGER USER".formatted(esquema));
-      ejecuta(
-          ("TRUNCATE %1$s.movimiento_inventario, %1$s.entrada_inventario, %1$s.inventario_producto,"
-                  + " %1$s.pago, %1$s.linea_ticket, %1$s.ticket, %1$s.concepto,"
-                  + " %1$s.vacuna_aplicada_version, %1$s.vacuna_aplicada, %1$s.vacuna_catalogo,"
-                  + " %1$s.mascota, %1$s.propietario RESTART IDENTITY CASCADE")
-              .formatted(esquema));
-      ejecuta("ALTER TABLE %s.movimiento_inventario ENABLE TRIGGER USER".formatted(esquema));
+      try {
+        ejecuta(
+            ("TRUNCATE %1$s.movimiento_inventario, %1$s.entrada_inventario,"
+                    + " %1$s.inventario_producto, %1$s.pago, %1$s.linea_ticket, %1$s.ticket,"
+                    + " %1$s.concepto, %1$s.vacuna_aplicada_version, %1$s.vacuna_aplicada,"
+                    + " %1$s.vacuna_catalogo, %1$s.mascota, %1$s.propietario"
+                    + " RESTART IDENTITY CASCADE")
+                .formatted(esquema));
+      } finally {
+        ejecuta("ALTER TABLE %s.movimiento_inventario ENABLE TRIGGER USER".formatted(esquema));
+      }
       ejecuta("DELETE FROM catalogo.usuario_clinica WHERE clinica_id = " + clinica.id());
     }
     // Cada prueba decide qué funciones de plan enciende.

@@ -3521,6 +3521,10 @@ components:
         mascotaId:
           type: [integer, "null"]
           format: int64
+          description: >-
+            Mascota del cargo. Con consultaId se deriva de la consulta y un
+            mascotaId distinto responde 422; sin consulta, de la mascota sale el
+            propietario.
     EmitirTicketRequest:
       type: object
       required: [recibido]
