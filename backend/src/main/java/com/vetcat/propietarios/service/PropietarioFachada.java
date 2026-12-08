@@ -5,6 +5,7 @@ import com.vetcat.propietarios.repository.PropietarioRepository;
 import java.util.Collection;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
@@ -81,6 +82,18 @@ public class PropietarioFachada {
   @Transactional(value = "tenantTransactionManager", readOnly = true)
   public Optional<UUID> clienteVinculadoDeMascota(long mascotaId) {
     return propietarios.clienteVinculadoDeMascota(mascotaId);
+  }
+
+  /**
+   * De los propietarios indicados, los que tienen cuenta del portal vinculada. Una consulta para
+   * toda la lista, sin llamar a Keycloak.
+   */
+  @Transactional(value = "tenantTransactionManager", readOnly = true)
+  public Set<Long> conCuentaVinculada(Collection<Long> propietarioIds) {
+    if (propietarioIds.isEmpty()) {
+      return Set.of();
+    }
+    return Set.copyOf(propietarios.conCuentaVinculada(propietarioIds));
   }
 
   /** Nombres de los propietarios activos de la clínica por id; los inactivos no están. */

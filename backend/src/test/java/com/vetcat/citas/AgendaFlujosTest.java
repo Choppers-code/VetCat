@@ -872,6 +872,95 @@ class AgendaFlujosTest {
   }
 
   /**
+   * Un bloqueo cancela dos citas: la del propietario con cuenta vinculada se avisa y la del
+   * propietario sin cuenta queda marcada como "sin notificar" para que la clínica llame. La
+   * vinculación es del esquema de su clínica: el propietario 1 de la clínica B no hereda la cuenta
+   * que el propietario 1 tiene en la clínica A (#541).
+   */
+  @Test
+  void el_bloqueo_marca_sin_notificar_las_citas_sin_cuenta_vinculada_y_no_la_hereda_otra_clinica()
+      throws Exception {
+    mascota(clinicaA, esquemaA, CLIENTE_A, "Luna");
+    ejecuta("INSERT INTO " + esquemaA + ".propietario(nombre,telefono) VALUES ('Ana','556')");
+    ejecuta(
+        "INSERT INTO "
+            + esquemaA
+            + ".mascota(propietario_id,nombre,especie) VALUES (2,'Milo','PERRO')");
+    ejecuta("INSERT INTO " + esquemaA + ".consultorio(nombre) VALUES ('Central')");
+    ejecuta(
+        "INSERT INTO "
+            + esquemaA
+            + ".cita(mascota_id,veterinario_id,tipo,consultorio_id,inicio,fin,estado,origen) VALUES "
+            + "(1,"
+            + veterinarioIdA
+            + ",'CONSULTORIO',1,'2027-01-04T10:00:00Z','2027-01-04T10:30:00Z',"
+            + "'CONFIRMADA','PERSONAL'),"
+            + "(2,"
+            + veterinarioIdA
+            + ",'CONSULTORIO',1,'2027-01-04T11:00:00Z','2027-01-04T11:30:00Z',"
+            + "'CONFIRMADA','PERSONAL')");
+
+    mockMvc
+        .perform(
+            post("/api/v1/bloqueos")
+                .header("Authorization", token(VETERINARIO, clinicaA, "veterinario"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    "{\"veterinarioId\":"
+                        + veterinarioIdA
+                        + ",\"inicio\":\"2027-01-04T09:00:00Z\","
+                        + "\"fin\":\"2027-01-04T12:00:00Z\",\"motivo\":\"Cirugía\"}"))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.data.citas.length()").value(2))
+        .andExpect(jsonPath("$.data.citas[0].mascotaNombre").value("Luna"))
+        .andExpect(jsonPath("$.data.citas[0].sinNotificar").value(false))
+        .andExpect(jsonPath("$.data.citas[1].mascotaNombre").value("Milo"))
+        .andExpect(jsonPath("$.data.citas[1].sinNotificar").value(true));
+    assertThat(avisos(esquemaA)).hasSize(1);
+    assertThat(avisos(esquemaA).getFirst()).startsWith(CLIENTE_A.toString());
+
+    mockMvc
+        .perform(
+            get("/api/v1/bloqueos")
+                .param("desde", "2027-01-04T00:00:00Z")
+                .param("hasta", "2027-01-05T00:00:00Z")
+                .header("Authorization", token(VETERINARIO, clinicaA, "veterinario")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.length()").value(1))
+        .andExpect(jsonPath("$.data[0].citas[0].sinNotificar").value(false))
+        .andExpect(jsonPath("$.data[0].citas[1].sinNotificar").value(true));
+
+    ejecuta("INSERT INTO " + esquemaB + ".propietario(nombre,telefono) VALUES ('Otra','557')");
+    ejecuta(
+        "INSERT INTO "
+            + esquemaB
+            + ".mascota(propietario_id,nombre,especie) VALUES (1,'Nube','GATO')");
+    ejecuta("INSERT INTO " + esquemaB + ".consultorio(nombre) VALUES ('Norte')");
+    ejecuta(
+        "INSERT INTO "
+            + esquemaB
+            + ".cita(mascota_id,veterinario_id,tipo,consultorio_id,inicio,fin,estado,origen) VALUES "
+            + "(1,"
+            + veterinarioIdB
+            + ",'CONSULTORIO',1,'2027-01-04T10:00:00Z','2027-01-04T10:30:00Z',"
+            + "'CONFIRMADA','PERSONAL')");
+    mockMvc
+        .perform(
+            post("/api/v1/bloqueos")
+                .header("Authorization", token(VETERINARIO, clinicaB, "veterinario"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    "{\"veterinarioId\":"
+                        + veterinarioIdB
+                        + ",\"inicio\":\"2027-01-04T09:00:00Z\","
+                        + "\"fin\":\"2027-01-04T12:00:00Z\",\"motivo\":\"Cirugía\"}"))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.data.citas.length()").value(1))
+        .andExpect(jsonPath("$.data.citas[0].sinNotificar").value(true));
+    assertThat(avisos(esquemaB)).isEmpty();
+  }
+
+  /**
    * La solicitud del cliente avisa al veterinario asignado; el reintento devuelve la misma
    * solicitud y no crea otro aviso. El id de la referencia no autoriza a otra clínica.
    */

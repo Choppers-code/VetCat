@@ -1372,7 +1372,8 @@ paths:
         dirigidos a su propia agenda. Los bloqueos de consultorio y los de otros
         veterinarios no se exponen al veterinario. Cada bloqueo incluye su autor
         (nombre guardado en la clínica, sin consultar Keycloak) y las citas que
-        canceló (CON-009).
+        canceló (CON-009), cada una marcada con `sinNotificar` cuando su
+        propietario no tiene cuenta vinculada.
       operationId: consultarBloqueos
       parameters:
         - name: desde
@@ -1421,7 +1422,9 @@ paths:
         (`PENDIENTE` o `CONFIRMADA`) solapadas se cancelan automáticamente con
         el motivo del bloqueo y registran `cancelada_por`; las citas
         `CANCELADA` y `ATENDIDA` no se modifican. La respuesta informa
-        `citasCanceladas`, el autor del bloqueo y la lista `citas` canceladas.
+        `citasCanceladas`, el autor del bloqueo y la lista `citas` canceladas;
+        cada cita indica con `sinNotificar` si su propietario tenía cuenta
+        vinculada para recibir el aviso (NOT-001).
       operationId: registrarBloqueo
       requestBody:
         required: true
@@ -4742,7 +4745,7 @@ components:
 
     CitaDeBloqueoResponse:
       type: object
-      required: [id, mascotaId, inicio, fin, estado]
+      required: [id, mascotaId, inicio, fin, estado, sinNotificar]
       properties:
         id: {type: integer, format: int64}
         mascotaId: {type: integer, format: int64}
@@ -4754,6 +4757,13 @@ components:
         inicio: {type: string, format: date-time}
         fin: {type: string, format: date-time}
         estado: {type: string}
+        sinNotificar:
+          type: boolean
+          description: >-
+            True si el propietario de la mascota no tiene cuenta del portal
+            vinculada: no se pudo crear el aviso de la cancelación y la clínica
+            debe llamarlo. Se resuelve con la vinculación local, sin consultar
+            Keycloak.
 
     CargoPendienteResponse:
       type: object

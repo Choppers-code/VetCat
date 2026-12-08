@@ -3,6 +3,7 @@ package com.vetcat.citas.service;
 import com.vetcat.catalogo.service.CatalogoFachada;
 import com.vetcat.citas.dto.BloqueoRequest;
 import com.vetcat.citas.dto.BloqueoResponse;
+import com.vetcat.citas.dto.CitaAgendaFila;
 import com.vetcat.citas.dto.CitaDeBloqueoResponse;
 import com.vetcat.citas.entity.BloqueoAgenda;
 import com.vetcat.citas.entity.Cita;
@@ -11,6 +12,7 @@ import com.vetcat.citas.repository.BloqueoAgendaRepository;
 import com.vetcat.citas.repository.CitaRepository;
 import com.vetcat.citas.repository.ConsultorioRepository;
 import com.vetcat.notificaciones.service.EventoAviso;
+import com.vetcat.propietarios.service.PropietarioFachada;
 import com.vetcat.shared.AgendaException;
 import com.vetcat.tenancy.TenantContext;
 import java.time.OffsetDateTime;
@@ -38,18 +40,21 @@ public class BloqueosAgendaService {
   private final CatalogoFachada catalogo;
   private final CitaRepository citas;
   private final AvisosDeAgenda avisos;
+  private final PropietarioFachada propietarios;
 
   public BloqueosAgendaService(
       BloqueoAgendaRepository bloqueos,
       ConsultorioRepository consultorios,
       CatalogoFachada catalogo,
       CitaRepository citas,
-      AvisosDeAgenda avisos) {
+      AvisosDeAgenda avisos,
+      PropietarioFachada propietarios) {
     this.bloqueos = bloqueos;
     this.consultorios = consultorios;
     this.catalogo = catalogo;
     this.citas = citas;
     this.avisos = avisos;
+    this.propietarios = propietarios;
   }
 
   @Transactional(value = "tenantTransactionManager", readOnly = true)
@@ -244,23 +249,29 @@ public class BloqueosAgendaService {
         citasPorBloqueo.values().stream().flatMap(List::stream).map(Cita::getId).toList();
     Map<Long, CitaDeBloqueoResponse> detallePorCita = new HashMap<>();
     if (!citaIds.isEmpty()) {
-      citas
-          .buscarAgendaPorIds(clinicaId, citaIds)
-          .forEach(
-              fila ->
-                  detallePorCita.put(
+      List<CitaAgendaFila> filas = citas.buscarAgendaPorIds(clinicaId, citaIds);
+      Set<Long> conCuenta =
+          propietarios.conCuentaVinculada(
+              filas.stream()
+                  .map(CitaAgendaFila::getPropietarioId)
+                  .filter(Objects::nonNull)
+                  .collect(Collectors.toSet()));
+      filas.forEach(
+          fila ->
+              detallePorCita.put(
+                  fila.getId(),
+                  new CitaDeBloqueoResponse(
                       fila.getId(),
-                      new CitaDeBloqueoResponse(
-                          fila.getId(),
-                          fila.getMascotaId(),
-                          fila.getMascotaNombre(),
-                          fila.getPropietarioId(),
-                          fila.getPropietarioNombre(),
-                          fila.getConsultorioId(),
-                          fila.getConsultorioNombre(),
-                          fila.getInicio().atZone(zona).toOffsetDateTime(),
-                          fila.getFin().atZone(zona).toOffsetDateTime(),
-                          fila.getEstado())));
+                      fila.getMascotaId(),
+                      fila.getMascotaNombre(),
+                      fila.getPropietarioId(),
+                      fila.getPropietarioNombre(),
+                      fila.getConsultorioId(),
+                      fila.getConsultorioNombre(),
+                      fila.getInicio().atZone(zona).toOffsetDateTime(),
+                      fila.getFin().atZone(zona).toOffsetDateTime(),
+                      fila.getEstado(),
+                      !conCuenta.contains(fila.getPropietarioId()))));
     }
     Set<Long> autores =
         encontrados.stream()
