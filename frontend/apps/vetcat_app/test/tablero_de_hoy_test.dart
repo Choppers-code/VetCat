@@ -9,12 +9,14 @@ import 'package:vetcat_app/features/agenda/repositorio_de_cancelaciones.dart';
 import 'package:vetcat_app/features/agenda/repositorio_de_solicitudes.dart';
 import 'package:vetcat_app/features/expediente/repositorio_de_expediente.dart';
 import 'package:vetcat_app/features/sesion/controlador_de_clinica.dart';
+import 'package:vetcat_app/features/vacunas/repositorio_de_vacunas.dart';
 import 'package:vetcat_app/features/veterinario/tablero_de_hoy.dart';
 import 'package:vetcat_app/navegacion/destinos.dart';
 import 'package:vetcat_core/vetcat_core.dart';
 import 'package:vetcat_ui/vetcat_ui.dart';
 
 import 'agenda_test.dart' show AgendaFalsa, cita;
+import 'alertas_de_vacunas_test.dart' show AlertasFalsas, alerta;
 import 'apoyo.dart';
 import 'bandeja_de_cancelaciones_test.dart' show CancelacionesFalsas, solicitud;
 
@@ -42,8 +44,10 @@ void main() {
   final ahora = DateTime(2026, 12, 7, 10);
   late AgendaFalsa agenda;
   late _CancelacionesContadas cancelaciones;
+  late AlertasFalsas alertas;
 
   setUp(() {
+    alertas = AlertasFalsas();
     agenda = AgendaFalsa()
       ..citas = [
         cita(
@@ -115,9 +119,13 @@ void main() {
     );
     await tester.pumpWidget(
       ProviderScope(
+        // Sin reintentos automáticos: el error se queda hasta tocar
+        // «Reintentar» y la prueba no depende del reloj.
+        retry: (_, _) => null,
         overrides: [
           repositorioDeAgendaProvider.overrideWithValue(agenda),
           repositorioDeCancelacionesProvider.overrideWithValue(cancelaciones),
+          repositorioDeAlertasProvider.overrideWithValue(alertas),
           ahoraProvider.overrideWithValue(ahora),
           clinicaIdProvider.overrideWithValue(1),
           rolesProvider.overrideWithValue(roles),
@@ -207,6 +215,75 @@ void main() {
     });
   });
 
+  group('aviso de vacunas vencidas', () {
+    testWidgets('cuenta las vencidas y lleva a Vacunas', (tester) async {
+      alertas.lista = [
+        alerta(dias: -2),
+        alerta(dias: -8),
+        alerta(dias: 5, vencida: false),
+      ];
+
+      await abrir(tester);
+
+      expect(find.text('2 dosis vencidas'), findsOneWidget);
+      expect(find.textContaining('3 dosis'), findsNothing);
+
+      await tester.tap(find.text('2 dosis vencidas'));
+      await tester.pumpAndSettle();
+
+      expect(find.text(Rutas.vacunas), findsOneWidget);
+    });
+
+    testWidgets('sin vencidas no enseña un cero', (tester) async {
+      alertas.lista = [alerta(dias: 5, vencida: false)];
+
+      await abrir(tester);
+
+      expect(find.textContaining('dosis vencida'), findsNothing);
+      expect(find.textContaining('0 dosis'), findsNothing);
+    });
+
+    testWidgets('la recepción no pide el contador', (tester) async {
+      alertas.lista = [alerta(dias: -2)];
+
+      await abrir(tester, roles: const ['recepcionista']);
+
+      expect(alertas.llamadas, 0);
+      expect(find.textContaining('dosis vencida'), findsNothing);
+    });
+
+    testWidgets('si falla no inventa número y ofrece reintentar', (
+      tester,
+    ) async {
+      alertas.error = errorDeApi(500, 'detalle interno');
+
+      await abrir(tester);
+
+      expect(
+        find.text('No se pudieron cargar las alertas de vacunas'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('dosis vencida'), findsNothing);
+      expect(find.text('detalle interno'), findsNothing);
+
+      alertas
+        ..error = null
+        ..lista = [alerta(dias: -1)];
+      await tester.tap(find.text('Reintentar'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('1 dosis vencida'), findsOneWidget);
+    });
+
+    testWidgets('el administrador también lo ve', (tester) async {
+      alertas.lista = [alerta(dias: -1)];
+
+      await abrir(tester, roles: const ['clinica_admin']);
+
+      expect(find.text('1 dosis vencida'), findsOneWidget);
+    });
+  });
+
   testWidgets('un día sin citas lo dice y ofrece agendar', (tester) async {
     agenda.citas = [];
     await abrir(tester);
@@ -248,6 +325,7 @@ void main() {
           overrides: [
             repositorioDeAgendaProvider.overrideWithValue(agenda),
             repositorioDeCancelacionesProvider.overrideWithValue(cancelaciones),
+            repositorioDeAlertasProvider.overrideWithValue(alertas),
             relojProvider.overrideWithValue(() => reloj),
             clinicaIdProvider.overrideWithValue(1),
             rolesProvider.overrideWithValue(const ['veterinario']),

@@ -11,6 +11,8 @@ import '../agenda/repositorio_de_agenda.dart';
 import '../agenda/repositorio_de_cancelaciones.dart';
 import '../agenda/repositorio_de_solicitudes.dart';
 import '../expediente/repositorio_de_expediente.dart';
+import '../vacunas/alertas_de_vacunas.dart';
+import '../vacunas/repositorio_de_vacunas.dart';
 
 const _dias = [
   'lunes',
@@ -81,7 +83,9 @@ class TableroDeHoy extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final ahora = ref.watch(ahoraProvider);
     final rango = _rangoDeHoy(ahora);
-    final esVeterinario = ref.watch(rolesProvider).contains('veterinario');
+    final roles = ref.watch(rolesProvider);
+    final esVeterinario = roles.contains('veterinario');
+    final veAlertasDeVacunas = leeAlertasDeVacunas(roles);
     final miId = ref.watch(sujetoProvider);
     final citas = ref.watch(agendaProvider(rango));
 
@@ -100,6 +104,7 @@ class TableroDeHoy extends ConsumerWidget {
           ..invalidate(agendaProvider(rango))
           ..invalidate(solicitudesPendientesProvider(_inicioDeHoy(ahora)));
         if (esVeterinario) ref.invalidate(cancelacionesPendientesProvider);
+        if (veAlertasDeVacunas) ref.invalidate(alertasDeVacunasProvider);
         // Un fallo ya lo muestra su sección: aquí solo se espera.
         try {
           await ref.read(agendaProvider(rango).future);
@@ -119,6 +124,7 @@ class TableroDeHoy extends ConsumerWidget {
           const SizedBox(height: VetcatEspaciado.m),
           const _Accesos(),
           if (esVeterinario) const _AvisoDeCancelaciones(),
+          const AvisoDeVacunasVencidas(),
           _Seccion(
             titulo: esVeterinario ? 'Tus citas de hoy' : 'Citas de hoy',
             hijo: citas.when(
