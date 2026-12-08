@@ -161,4 +161,26 @@ void _pruebasDeCitaRequest() {
       );
     });
   });
+
+  group('horaDePared', () {
+    test('conserva los campos y los etiqueta como UTC', () {
+      final ahora = DateTime(2026, 12, 7, 10, 15, 30);
+
+      final pared = horaDePared(ahora);
+
+      expect(pared.isUtc, isTrue);
+      expect(pared, DateTime.utc(2026, 12, 7, 10, 15, 30));
+    });
+
+    test('se compara con la hora de una cita sin el desplazamiento', () {
+      final inicio = const InstanteEnHoraLocal().fromJson(
+        DateTime(2026, 12, 7, 10, 30).toUtc().toIso8601String(),
+      );
+
+      final ahora = horaDePared(DateTime(2026, 12, 7, 10));
+
+      expect(inicio.isAfter(ahora), isTrue);
+      expect(inicio.difference(ahora), const Duration(minutes: 30));
+    });
+  });
 }
