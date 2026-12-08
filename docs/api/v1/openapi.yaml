@@ -4836,7 +4836,8 @@ components:
               - {type: object, properties: {data: {$ref: '#/components/schemas/ClinicaDetalleResponse'}}}
     ServicioNoDisponible:
       description: >-
-        El alta aún no puede registrar al administrador en Keycloak (#465); no se crea nada.
+        Keycloak no responde o rechaza el registro del administrador (CLI-002); la
+        operación se deshace y no queda nada creado.
       content:
         application/json:
           schema:

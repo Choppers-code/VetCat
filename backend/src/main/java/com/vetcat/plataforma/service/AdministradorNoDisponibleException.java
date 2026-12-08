@@ -1,9 +1,10 @@
 package com.vetcat.plataforma.service;
 
-/** El alta necesita registrar al administrador y ese puerto todavía no existe (503, #465). */
+/** El alta necesita registrar al administrador y Keycloak no está disponible (503, #465). */
 public class AdministradorNoDisponibleException extends RuntimeException {
 
   public AdministradorNoDisponibleException() {
-    super("El alta de clínicas no está disponible: el registro del administrador aún no existe");
+    super(
+        "El alta de clínicas no está disponible: no se pudo registrar al administrador en Keycloak");
   }
 }
