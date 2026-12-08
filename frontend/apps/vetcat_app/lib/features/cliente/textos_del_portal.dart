@@ -31,7 +31,7 @@ const _meses = [
   'dic',
 ];
 
-/// Fecha y hora de una cita en la hora del dispositivo: «vie 4 dic · 09:30».
+/// Fecha y hora de una cita en la hora de la clínica: «vie 4 dic · 09:30».
 String cuando(DateTime d) =>
     '${_dias[d.weekday - 1]} ${d.day} ${_meses[d.month - 1]} · '
     '${d.hour.toString().padLeft(2, '0')}:'

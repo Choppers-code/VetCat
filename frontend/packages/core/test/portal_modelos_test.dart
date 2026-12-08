@@ -2,23 +2,23 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:vetcat_core/vetcat_core.dart';
 
 void main() {
-  test('la cita del portal lee el instante UTC y lo pasa a la hora del dispositivo', () {
+  test('la cita del portal conserva la hora de pared de la clínica (#526)', () {
+    // El backend manda la hora de la clínica con su desplazamiento; la app no
+    // la convierte a la zona del teléfono. +09:00 no es la zona de ningún
+    // equipo de pruebas, así que una conversión se notaría aquí.
     final c = CitaPortalResponse.fromJson({
       'id': 1,
       'mascotaId': 9,
       'mascotaNombre': 'Luna',
-      'inicio': '2026-12-04T15:30:00Z',
-      'fin': '2026-12-04T16:00:00Z',
+      'inicio': '2026-12-04T23:30:00+09:00',
+      'fin': '2026-12-05T00:00:00+09:00',
       'estado': 'NO_ASISTIO',
       'tipo': 'DOMICILIO',
       'motivo': null,
     });
 
-    expect(
-      c.inicio.isAtSameMomentAs(DateTime.utc(2026, 12, 4, 15, 30)),
-      isTrue,
-    );
-    expect(c.inicio.isUtc, isFalse);
+    expect(c.inicio, DateTime.utc(2026, 12, 4, 23, 30));
+    expect(c.fin, DateTime.utc(2026, 12, 5));
     expect(c.estado, EstadoDeCita.noAsistio);
     expect(c.tipo, 'DOMICILIO');
     expect(c.motivo, isNull);
