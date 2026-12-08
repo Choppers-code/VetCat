@@ -4,8 +4,10 @@ import 'package:vetcat_core/vetcat_core.dart';
 import 'package:vetcat_ui/vetcat_ui.dart';
 
 import '../expediente/historial_clinico.dart';
+import '../expediente/repositorio_de_expediente.dart';
 import '../propietarios/estado_de_propietarios.dart';
 import '../propietarios/pantallas_de_propietarios.dart';
+import '../vacunas/cartilla_de_vacunas.dart';
 import 'repositorio_de_mascotas.dart';
 
 /// Lo que dice el backend cuando rechaza los datos; para el resto, el texto
@@ -41,12 +43,52 @@ class FichaDeMascota extends ConsumerWidget {
                   _texto(e),
                   alReintentar: () => ref.invalidate(mascotaProvider(id)),
                 ),
-                data: (m) => _Datos(m),
+                data: (m) => _Contenido(m),
               ),
         ),
       ],
     ),
   );
+}
+
+/// Datos generales y, si el rol puede leer datos clínicos, la pestaña de
+/// vacunas (VAC-005). La recepción solo ve los datos generales.
+class _Contenido extends ConsumerWidget {
+  const _Contenido(this.mascota);
+
+  final MascotaResponse mascota;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final verVacunas = ref
+        .watch(rolesProvider)
+        .any(rolesQueLeenLaCartilla.contains);
+    if (!verVacunas) return _Datos(mascota);
+    return DefaultTabController(
+      length: 2,
+      child: Column(
+        children: [
+          const TabBar(
+            tabs: [
+              Tab(text: 'Datos'),
+              Tab(text: 'Vacunas'),
+            ],
+          ),
+          Expanded(
+            child: TabBarView(
+              children: [
+                _Datos(mascota),
+                CartillaDeVacunas(
+                  mascotaId: mascota.id,
+                  especie: mascota.especie,
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _Datos extends StatelessWidget {
