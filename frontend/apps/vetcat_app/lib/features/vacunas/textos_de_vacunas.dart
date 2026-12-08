@@ -17,6 +17,12 @@ String nombreDeVacuna(int vacunaId, Iterable<VacunaDelCatalogo> catalogo) {
   return 'Vacuna #$vacunaId';
 }
 
+/// Aviso cuando el catálogo no se pudo leer: sin él no hay nombres que
+/// mostrar ni vacunas que elegir, y no es lo mismo que un catálogo vacío.
+const mensajeSinCatalogo =
+    'No se pudo cargar el catálogo de vacunas. Revisa la conexión e '
+    'inténtalo de nuevo.';
+
 /// Texto de un fallo al aplicar o corregir: el 409 avisa de que otra persona
 /// guardó antes y el 422 trae el motivo del backend; el resto usa el texto
 /// común de la solicitud.

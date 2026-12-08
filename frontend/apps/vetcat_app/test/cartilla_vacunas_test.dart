@@ -133,6 +133,17 @@ class AplicacionesFalsas implements RepositorioDeAplicaciones {
   }
 }
 
+/// Catálogo cuya lectura falla mientras [fallo] no sea `null`.
+class CatalogoQueFalla extends VacunasFalsas {
+  Object? fallo = errorDeApi(500, 'Error interno');
+
+  @override
+  Future<List<VacunaDelCatalogo>> catalogo() async {
+    if (fallo != null) throw fallo!;
+    return super.catalogo();
+  }
+}
+
 void main() {
   late AplicacionesFalsas vacunas;
   late VacunasFalsas catalogo;
@@ -297,6 +308,76 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Aplicar vacuna'), findsOneWidget);
+    });
+
+    testWidgets('la cartilla se refresca después de ajustar la próxima dosis', (
+      tester,
+    ) async {
+      catalogo.lista = [rabia];
+      await abrirCartilla(tester);
+
+      await tester.tap(find.text('Aplicar vacuna'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Vacuna'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Rabia').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Guardar'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Ajustar la fecha'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Guardar ajuste'));
+      await tester.pumpAndSettle();
+
+      expect(vacunas.corregidas, hasLength(1));
+      expect(find.text('Vacuna aplicada'), findsNothing);
+      expect(find.text('(ajustada a mano)'), findsOneWidget);
+    });
+  });
+
+  group('catálogo que no carga', () {
+    testWidgets('la cartilla avisa en vez de mostrar «Vacuna #id»', (
+      tester,
+    ) async {
+      final fallido = CatalogoQueFalla()..lista = [rabia];
+      catalogo = fallido;
+      vacunas.aplicaciones = [aplicacion()];
+
+      await abrirCartilla(tester);
+
+      expect(find.textContaining('Vacuna #'), findsNothing);
+      expect(find.text(mensajeSinCatalogo), findsOneWidget);
+
+      fallido.fallo = null;
+      await tester.tap(find.text('Reintentar'));
+      await tester.pumpAndSettle();
+
+      expect(find.text(mensajeSinCatalogo), findsNothing);
+      expect(find.text('Rabia'), findsOneWidget);
+    });
+
+    testWidgets('el formulario avisa en vez de decir que no hay vacunas', (
+      tester,
+    ) async {
+      final fallido = CatalogoQueFalla()..lista = [rabia];
+      catalogo = fallido;
+
+      await abrirCartilla(tester);
+      await tester.tap(find.text('Aplicar vacuna'));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('No hay vacunas'), findsNothing);
+      expect(find.text(mensajeSinCatalogo), findsOneWidget);
+
+      fallido.fallo = null;
+      await tester.tap(find.text('Reintentar'));
+      await tester.pumpAndSettle();
+
+      expect(find.text(mensajeSinCatalogo), findsNothing);
+      expect(find.text('Vacuna'), findsOneWidget);
     });
   });
 

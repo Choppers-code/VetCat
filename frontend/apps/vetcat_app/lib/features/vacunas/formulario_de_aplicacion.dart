@@ -130,10 +130,14 @@ class _Estado extends ConsumerState<FormularioDeAplicacion> {
           lote: _textoOpcional(_lote.text),
           observaciones: _textoOpcional(_observaciones.text),
         );
+        if (mounted) {
+          setState(() => _guardando = false);
+          await _mostrarProximaDosis(creada);
+        }
+        // Después del diálogo: si se ajustó la próxima dosis, la cartilla ya
+        // la lee corregida y no la calculada.
         contenedor.invalidate(cartillaDeVacunasProvider(widget.mascotaId));
         if (!mounted) return;
-        setState(() => _guardando = false);
-        await _mostrarProximaDosis(creada);
       } else {
         await repositorio.corregir(
           aplicacion.id,
@@ -168,9 +172,9 @@ class _Estado extends ConsumerState<FormularioDeAplicacion> {
 
   @override
   Widget build(BuildContext context) {
-    final catalogo =
-        ref.watch(catalogoDeVacunasProvider).value ??
-        const <VacunaDelCatalogo>[];
+    final estadoDelCatalogo = ref.watch(catalogoDeVacunasProvider);
+    final catalogo = estadoDelCatalogo.value ?? const <VacunaDelCatalogo>[];
+    final sinCatalogo = !estadoDelCatalogo.hasValue;
     final vacunas = [
       for (final v in catalogo)
         if (v.especie == widget.especie && v.id != null) v,
@@ -182,7 +186,16 @@ class _Estado extends ConsumerState<FormularioDeAplicacion> {
       body: ListView(
         padding: const EdgeInsets.all(VetcatEspaciado.m),
         children: [
-          if (widget.aplicacion case final a?)
+          // Un catálogo que falla no es un catálogo vacío: se avisa y se
+          // reintenta, sin decir que no hay vacunas ni mostrar «Vacuna #id».
+          if (sinCatalogo && estadoDelCatalogo.hasError)
+            VetcatMensaje(
+              mensajeSinCatalogo,
+              alReintentar: () => ref.invalidate(catalogoDeVacunasProvider),
+            )
+          else if (sinCatalogo)
+            const Center(child: CircularProgressIndicator())
+          else if (widget.aplicacion case final a?)
             Text(
               'Vacuna: ${nombreDeVacuna(a.vacunaId, catalogo)}',
               style: Theme.of(context).textTheme.titleMedium,

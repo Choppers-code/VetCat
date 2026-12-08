@@ -71,9 +71,9 @@ class CartillaDeVacunas extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final roles = ref.watch(rolesProvider);
     final puedeAplicar = roles.contains(rolQueAplicaVacunas);
-    final catalogo =
-        ref.watch(catalogoDeVacunasProvider).value ??
-        const <VacunaDelCatalogo>[];
+    // Sin catálogo no hay nombres: un fallo se dice, no se pinta «Vacuna #id».
+    final estadoDelCatalogo = ref.watch(catalogoDeVacunasProvider);
+    final catalogo = estadoDelCatalogo.value ?? const <VacunaDelCatalogo>[];
     final referencia = hoy ?? DateTime.now();
     return Padding(
       padding: const EdgeInsets.all(VetcatEspaciado.m),
@@ -104,31 +104,44 @@ class CartillaDeVacunas extends ConsumerWidget {
           ),
           const SizedBox(height: VetcatEspaciado.s),
           Expanded(
-            child: ref
-                .watch(cartillaDeVacunasProvider(mascotaId))
-                .when(
-                  loading: () =>
-                      const Center(child: CircularProgressIndicator()),
-                  error: (e, _) => VetcatMensaje(
-                    textoDeErrorDeVacuna(e),
-                    alReintentar: () =>
-                        ref.invalidate(cartillaDeVacunasProvider(mascotaId)),
-                  ),
-                  data: (aplicaciones) => aplicaciones.isEmpty
-                      ? const VetcatMensaje('Aún no hay vacunas aplicadas.')
-                      : ListView(
-                          children: [
-                            for (final grupo in agruparPorVacuna(aplicaciones))
-                              _Grupo(
-                                grupo: grupo,
-                                especie: especie,
-                                catalogo: catalogo,
-                                puedeCorregir: puedeAplicar,
-                                hoy: referencia,
-                              ),
-                          ],
+            child: switch (estadoDelCatalogo) {
+              AsyncValue(hasValue: false, hasError: true) => VetcatMensaje(
+                mensajeSinCatalogo,
+                alReintentar: () => ref.invalidate(catalogoDeVacunasProvider),
+              ),
+              AsyncValue(hasValue: false) => const Center(
+                child: CircularProgressIndicator(),
+              ),
+              _ =>
+                ref
+                    .watch(cartillaDeVacunasProvider(mascotaId))
+                    .when(
+                      loading: () =>
+                          const Center(child: CircularProgressIndicator()),
+                      error: (e, _) => VetcatMensaje(
+                        textoDeErrorDeVacuna(e),
+                        alReintentar: () => ref.invalidate(
+                          cartillaDeVacunasProvider(mascotaId),
                         ),
-                ),
+                      ),
+                      data: (aplicaciones) => aplicaciones.isEmpty
+                          ? const VetcatMensaje('Aún no hay vacunas aplicadas.')
+                          : ListView(
+                              children: [
+                                for (final grupo in agruparPorVacuna(
+                                  aplicaciones,
+                                ))
+                                  _Grupo(
+                                    grupo: grupo,
+                                    especie: especie,
+                                    catalogo: catalogo,
+                                    puedeCorregir: puedeAplicar,
+                                    hoy: referencia,
+                                  ),
+                              ],
+                            ),
+                    ),
+            },
           ),
         ],
       ),
