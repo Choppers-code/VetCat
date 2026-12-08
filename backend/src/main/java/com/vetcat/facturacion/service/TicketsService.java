@@ -3,6 +3,7 @@ package com.vetcat.facturacion.service;
 import com.vetcat.catalogo.service.CatalogoFachada;
 import com.vetcat.catalogo.service.CatalogoFachada.Membrete;
 import com.vetcat.expediente.service.ExpedienteDelClienteFachada;
+import com.vetcat.facturacion.dto.CargoPendienteResponse;
 import com.vetcat.facturacion.dto.EmitirTicketRequest;
 import com.vetcat.facturacion.dto.TicketListadoResponse;
 import com.vetcat.facturacion.dto.TicketRequest;
@@ -30,9 +31,12 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -90,7 +94,30 @@ public class TicketsService {
   /** Abre un ticket en borrador con sus líneas, copiando nombre y precio del concepto. */
   @Transactional("tenantTransactionManager")
   public TicketResponse crear(TicketRequest datos) {
-    Ticket ticket = new Ticket(BigDecimal.ZERO);
+    return crear(datos, "RECEPCION");
+  }
+
+  /**
+   * Cargo que deja el veterinario al aplicar una vacuna (VAC-006): un borrador de una línea con
+   * origen VACUNA, ligado a mascota y propietario. No emite, no cobra ni descuenta stock. Corre en
+   * la transacción de la aplicación para que un fallo no deje la dosis sin su cargo.
+   *
+   * @return id del borrador creado
+   */
+  @Transactional(value = "tenantTransactionManager", propagation = Propagation.MANDATORY)
+  public long crearPendienteDeVacuna(long conceptoId, long mascotaId, long propietarioId) {
+    return crear(
+            new TicketRequest(
+                List.of(new TicketRequest.LineaTicketRequest(conceptoId, 1)),
+                propietarioId,
+                null,
+                mascotaId),
+            "VACUNA")
+        .id();
+  }
+
+  private TicketResponse crear(TicketRequest datos, String origen) {
+    Ticket ticket = new Ticket(BigDecimal.ZERO, origen);
     enlazar(ticket, datos);
     tickets.saveAndFlush(ticket);
     Lineas nuevas = armarLineas(ticket.getId(), datos.lineas());
@@ -281,6 +308,49 @@ public class TicketsService {
             .toList();
     return new TicketListadoResponse(
         filas, tickets.total(inicio, fin, folioBuscado, estadoBuscado, propietarioBuscado));
+  }
+
+  /**
+   * Cargos en borrador pendientes de cobro, con sus conceptos, filtrables por propietario y mascota
+   * (FAC-002 y VAC-006). Solo lista lo que aún no se emitió ni se cobró; no cobra, no emite y no
+   * descuenta stock.
+   */
+  @Transactional(value = "tenantTransactionManager", readOnly = true)
+  public List<CargoPendienteResponse> pendientes(Long propietarioId, Long mascotaId) {
+    ZoneId zona = catalogo.membrete(TenantContext.actual().orElseThrow()).zona();
+    List<Ticket> borradores =
+        tickets.borradoresPendientes(
+            propietarioId == null ? -1L : propietarioId, mascotaId == null ? -1L : mascotaId);
+    if (borradores.isEmpty()) {
+      return List.of();
+    }
+    Map<Long, List<LineaTicket>> lineasPorTicket =
+        lineas
+            .findByTicketIdInOrderByTicketIdAscIdAsc(
+                borradores.stream().map(Ticket::getId).toList())
+            .stream()
+            .collect(Collectors.groupingBy(LineaTicket::getTicketId));
+    return borradores.stream()
+        .map(
+            ticket ->
+                new CargoPendienteResponse(
+                    ticket.getId(),
+                    ticket.getEstado(),
+                    ticket.getOrigen(),
+                    lineasPorTicket.getOrDefault(ticket.getId(), List.of()).stream()
+                        .map(
+                            linea ->
+                                new CargoPendienteResponse.ConceptoPendiente(
+                                    linea.getNombre(),
+                                    linea.getCantidad(),
+                                    linea.getPrecioUnitario(),
+                                    linea.getSubtotal()))
+                        .toList(),
+                    ticket.getTotal(),
+                    ticket.getMascotaId(),
+                    ticket.getPropietarioId(),
+                    ticket.getCreadoEn().atZone(zona).toOffsetDateTime()))
+        .toList();
   }
 
   /** Comprobante de un ticket cobrado o cancelado, generado al momento (FAC-008). */

@@ -51,11 +51,16 @@ public class Ticket {
   @Column(name = "mascota_id")
   private Long mascotaId;
 
+  /** Quién generó el borrador: recepción o la aplicación de una vacuna (VAC-006). */
+  @Column(nullable = false, length = 20)
+  private String origen = "RECEPCION";
+
   protected Ticket() {}
 
-  public Ticket(BigDecimal total) {
+  public Ticket(BigDecimal total, String origen) {
     this.estado = "BORRADOR";
     this.total = total;
+    this.origen = origen;
   }
 
   /** Total del borrador tras agregar sus líneas. */
@@ -141,5 +146,9 @@ public class Ticket {
 
   public Long getMascotaId() {
     return mascotaId;
+  }
+
+  public String getOrigen() {
+    return origen;
   }
 }

@@ -491,6 +491,49 @@ class VacunasAplicacionesHttpTest {
   }
 
   @Test
+  void el_cargo_de_vacuna_se_lista_como_pendiente_sin_cobrarlo() throws Exception {
+    asignaPlan(clinicaA, "ventas", "inventario");
+    productoControlado(clinicaA, 1, 10);
+    aplica(VET_A, clinicaA, 1, 1, "2026-01-10", null).andExpect(status().isCreated());
+
+    como(UUID.randomUUID(), "recepcionista", clinicaA, get("/api/v1/tickets/pendientes"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.length()").value(1))
+        .andExpect(jsonPath("$.data[0].estado").value("BORRADOR"))
+        .andExpect(jsonPath("$.data[0].origen").value("VACUNA"))
+        .andExpect(jsonPath("$.data[0].importe").value(150.0))
+        .andExpect(jsonPath("$.data[0].mascotaId").value(1))
+        .andExpect(jsonPath("$.data[0].propietarioId").value(1))
+        .andExpect(jsonPath("$.data[0].conceptos.length()").value(1))
+        .andExpect(jsonPath("$.data[0].conceptos[0].nombre").value("Vacuna"))
+        .andExpect(jsonPath("$.data[0].conceptos[0].cantidad").value(1))
+        .andExpect(jsonPath("$.data[0].conceptos[0].subtotal").value(150.0));
+
+    assertThat(cuenta(clinicaA, "pago", "true")).isEqualTo("0");
+    assertThat(cuenta(clinicaA, "movimiento_inventario", "true")).isEqualTo("0");
+    assertThat(existencia(clinicaA, 1)).isEqualTo(10);
+  }
+
+  @Test
+  void el_listado_de_pendientes_no_mezcla_clinicas() throws Exception {
+    asignaPlan(clinicaA, "ventas");
+    asignaPlan(clinicaB, "ventas");
+    aplica(VET_A, clinicaA, 1, 1, "2026-01-10", null).andExpect(status().isCreated());
+    aplica(VET_B, clinicaB, 2, 1, "2026-01-10", null).andExpect(status().isCreated());
+
+    como(UUID.randomUUID(), "recepcionista", clinicaA, get("/api/v1/tickets/pendientes"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.length()").value(1))
+        .andExpect(jsonPath("$.data[0].importe").value(150.0))
+        .andExpect(jsonPath("$.data[0].mascotaId").value(1));
+    como(UUID.randomUUID(), "recepcionista", clinicaB, get("/api/v1/tickets/pendientes"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.length()").value(1))
+        .andExpect(jsonPath("$.data[0].importe").value(200.0))
+        .andExpect(jsonPath("$.data[0].mascotaId").value(2));
+  }
+
+  @Test
   void si_el_cargo_no_se_puede_crear_la_aplicacion_se_revierte() throws Exception {
     asignaPlan(clinicaA, "ventas");
     ejecuta("UPDATE %s.concepto SET activo = false WHERE id = 1".formatted(clinicaA.esquema()));
