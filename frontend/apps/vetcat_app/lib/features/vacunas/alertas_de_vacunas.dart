@@ -9,6 +9,11 @@ import '../expediente/repositorio_de_expediente.dart';
 import 'repositorio_de_vacunas.dart';
 import 'textos_de_vacunas.dart';
 
+/// Quién recibe las alertas (VAC-007): el veterinario y el administrador de
+/// la clínica. La recepción no las ve ni las pide.
+bool leeAlertasDeVacunas(List<String> roles) =>
+    roles.any(rolesQueLeenLasAlertas.contains);
+
 /// Días que faltan o pasaron, en palabras (VAC-007): el estado se lee sin
 /// depender del color.
 String textoDeDias(AlertaDeVacuna alerta) {
@@ -77,46 +82,63 @@ class AvisoDeVacunasVencidas extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final roles = ref.watch(rolesProvider);
-    if (!roles.any(rolesQueLeenLasAlertas.contains)) {
+    if (!leeAlertasDeVacunas(roles)) {
       return const SizedBox.shrink();
     }
     return ref
         .watch(alertasDeVacunasProvider)
         .when(
           loading: () => const SizedBox.shrink(),
-          error: (e, _) => Card(
-            child: ListTile(
-              leading: const Icon(Icons.vaccines_outlined),
-              title: const Text('No se pudieron cargar las alertas de vacunas'),
-              subtitle: Text(textoDeSolicitud(e)),
-              trailing: TextButton(
-                onPressed: () => ref.invalidate(alertasDeVacunasProvider),
-                child: const Text('Reintentar'),
+          error: (e, _) => _conMargen(
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.vaccines_outlined),
+                title: const Text(
+                  'No se pudieron cargar las alertas de vacunas',
+                ),
+                subtitle: Text(textoDeSolicitud(e)),
+                trailing: TextButton(
+                  onPressed: () => ref.invalidate(alertasDeVacunasProvider),
+                  child: const Text('Reintentar'),
+                ),
               ),
             ),
           ),
           data: (alertas) {
             final vencidas = alertas.where((a) => a.vencida).length;
             if (vencidas == 0) return const SizedBox.shrink();
-            return Card(
-              child: ListTile(
-                leading: const Icon(
-                  Icons.vaccines_outlined,
-                  color: VetcatColores.error,
+            return _conMargen(
+              Card(
+                child: ListTile(
+                  leading: const Icon(
+                    Icons.vaccines_outlined,
+                    color: VetcatColores.error,
+                  ),
+                  title: Text(
+                    vencidas == 1
+                        ? '1 dosis vencida'
+                        : '$vencidas dosis vencidas',
+                  ),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => context.go(Rutas.vacunas),
                 ),
-                title: Text(
-                  vencidas == 1
-                      ? '1 dosis vencida'
-                      : '$vencidas dosis vencidas',
-                ),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => context.go(Rutas.vacunas),
               ),
             );
           },
         );
   }
 }
+
+/// El margen lateral del tablero, solo cuando el aviso ocupa espacio.
+Widget _conMargen(Widget hijo) => Padding(
+  padding: const EdgeInsets.fromLTRB(
+    VetcatEspaciado.m,
+    VetcatEspaciado.m,
+    VetcatEspaciado.m,
+    0,
+  ),
+  child: hijo,
+);
 
 class _Subtitulo extends StatelessWidget {
   const _Subtitulo(this.texto);
