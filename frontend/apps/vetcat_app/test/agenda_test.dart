@@ -65,6 +65,8 @@ class AgendaFalsa implements RepositorioDeAgenda {
 
 void main() {
   // Jueves 3 de diciembre de 2026; la semana va del lunes 30 de noviembre.
+  // `hoy` es la hora local del teléfono y las citas van en `DateTime.utc`,
+  // como las entrega `InstanteEnHoraLocal` (#507).
   final hoy = DateTime(2026, 12, 3, 22, 40);
   late AgendaFalsa agenda;
   setUp(() => agenda = AgendaFalsa());
@@ -219,6 +221,85 @@ void main() {
       await tester.tap(find.text('Hoy'));
       await tester.pumpAndSettle();
       expect(find.text('jueves 3 dic 2026'), findsOneWidget);
+    });
+  });
+
+  group('línea de tiempo', () {
+    Finder etiqueta(String texto) => find.byWidgetPredicate(
+      (w) => w is Semantics && w.properties.label == texto,
+    );
+
+    testWidgets('marca el hueco libre entre dos citas', (tester) async {
+      agenda.citas = [
+        cita(1, DateTime.utc(2026, 12, 3, 9)),
+        cita(2, DateTime.utc(2026, 12, 3, 11)),
+        // 30 min después de la anterior: no deja hueco.
+        cita(3, DateTime.utc(2026, 12, 3, 11, 45)),
+      ];
+      await abrir(tester);
+
+      expect(find.text('Libre · 09:30 – 11:00'), findsOneWidget);
+      expect(find.textContaining('Libre · 11:30'), findsNothing);
+    });
+
+    testWidgets('una cita cancelada no ocupa la agenda', (tester) async {
+      agenda.citas = [
+        cita(1, DateTime.utc(2026, 12, 3, 9), estado: EstadoDeCita.cancelada),
+        cita(2, DateTime.utc(2026, 12, 3, 9, 30)),
+        cita(3, DateTime.utc(2026, 12, 3, 10, 30)),
+      ];
+      await abrir(tester);
+
+      expect(find.textContaining('Libre'), findsOneWidget);
+      expect(find.text('Libre · 10:00 – 10:30'), findsOneWidget);
+    });
+
+    testWidgets('la semana no muestra huecos', (tester) async {
+      agenda.citas = [
+        cita(1, DateTime.utc(2026, 12, 3, 9)),
+        cita(2, DateTime.utc(2026, 12, 3, 11)),
+      ];
+      await abrir(tester);
+      await tester.tap(find.text('Semana'));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Libre'), findsNothing);
+    });
+
+    testWidgets('hoy marca la hora actual y otro día no', (tester) async {
+      agenda.citas = [cita(1, DateTime.utc(2026, 12, 3, 9))];
+      await abrir(tester);
+
+      expect(etiqueta('Ahora, 22:40'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Siguiente'));
+      await tester.pumpAndSettle();
+      expect(etiqueta('Ahora, 22:40'), findsNothing);
+    });
+
+    testWidgets('la hora actual queda entre las citas de antes y después', (
+      tester,
+    ) async {
+      agenda.citas = [
+        cita(1, DateTime.utc(2026, 12, 3, 22), mascotaNombre: 'Antes'),
+        cita(2, DateTime.utc(2026, 12, 3, 23), mascotaNombre: 'Despues'),
+      ];
+      await abrir(tester);
+
+      double alto(Finder f) => tester.getTopLeft(f).dy;
+      final ahora = alto(etiqueta('Ahora, 22:40'));
+      expect(alto(find.textContaining('Antes')), lessThan(ahora));
+      expect(alto(find.textContaining('Despues')), greaterThan(ahora));
+    });
+
+    testWidgets('la tira de la semana abre el día tocado', (tester) async {
+      await abrir(tester);
+
+      await tester.tap(etiqueta('lunes 30 nov 2026'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('lunes 30 nov 2026'), findsOneWidget);
+      expect(agenda.rangos.last.desde, DateTime.utc(2026, 11, 30));
     });
   });
 
@@ -451,7 +532,7 @@ void main() {
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     final pendiente = cita(
       1,
-      DateTime(2026, 12, 4, 9),
+      DateTime.utc(2026, 12, 4, 9),
       estado: EstadoDeCita.pendiente,
       motivo: 'Revisión de la herida y cambio de vendaje',
       mascotaNombre: 'Luna',
