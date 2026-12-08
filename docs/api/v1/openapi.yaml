@@ -2148,6 +2148,8 @@ paths:
           $ref: '#/components/responses/Prohibido'
         '422':
           $ref: '#/components/responses/EntradaInvalida'
+        '503':
+          $ref: '#/components/responses/ServicioNoDisponible'
 
   /conceptos:
     get:
@@ -2760,7 +2762,10 @@ paths:
       - {name: clinicaId, in: path, required: true, schema: {type: integer, format: int64}}
     post:
       summary: Reactivar una clínica suspendida.
-      description: Solo super_admin (CLI-005); de SUSPENDIDA a ACTIVA. Una clínica en BAJA no se reactiva (409).
+      description: >-
+        Solo super_admin (CLI-005); de SUSPENDIDA a ACTIVA. Una clínica en BAJA no se reactiva
+        (409). No extiende la vigencia: si el plan sigue vencido fuera de gracia, la suspensión
+        automática (PLA-007) volverá a suspenderla; para que quede activa, registra el pago.
       operationId: reactivarClinica
       responses:
         '200': {$ref: '#/components/responses/ClinicaDePlataformaFicha'}
@@ -4226,7 +4231,7 @@ components:
 
     AltaClinicaRequest:
       type: object
-      required: [nombre, zonaHoraria, nombreAdministrador, correoAdministrador]
+      required: [nombre, zonaHoraria, nombreAdministrador, correoAdministrador, planId]
       properties:
         nombre: {type: string, maxLength: 100}
         correoContacto: {type: [string, "null"], format: email, maxLength: 200}
@@ -4234,7 +4239,7 @@ components:
         zonaHoraria: {type: string, example: America/Mexico_City}
         nombreAdministrador: {type: string, maxLength: 120}
         correoAdministrador: {type: string, format: email, maxLength: 200}
-        planId: {type: [integer, "null"], format: int64}
+        planId: {type: integer, format: int64}
 
     EditarClinicaRequest:
       type: object
@@ -4812,3 +4817,10 @@ components:
             allOf:
               - $ref: '#/components/schemas/Respuesta'
               - {type: object, properties: {data: {$ref: '#/components/schemas/ClinicaDetalleResponse'}}}
+    ServicioNoDisponible:
+      description: >-
+        El alta aún no puede registrar al administrador en Keycloak (#465); no se crea nada.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'

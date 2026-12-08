@@ -14,6 +14,6 @@ class RegistroAdministradorPendiente implements RegistroAdministrador {
 
   @Override
   public UUID registrar(Long clinicaId, String nombre, String correo) {
-    throw new IllegalStateException("El registro del administrador en Keycloak aún no existe");
+    throw new AdministradorNoDisponibleException();
   }
 }

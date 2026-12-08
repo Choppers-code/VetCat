@@ -2,6 +2,7 @@ package com.vetcat.plataforma.dto;
 
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 
@@ -23,7 +24,8 @@ public record AltaClinicaRequest(
         @Email(message = "El correo del administrador no es válido")
         @Size(max = 200, message = "El correo del administrador admite hasta 200 caracteres")
         String correoAdministrador,
-    @Positive(message = "El plan no es válido") Long planId) {
+    @NotNull(message = "El plan es obligatorio") @Positive(message = "El plan no es válido")
+        Long planId) {
 
   /** Compatibilidad con las altas anteriores al plan obligatorio (PLA-002). */
   public AltaClinicaRequest(

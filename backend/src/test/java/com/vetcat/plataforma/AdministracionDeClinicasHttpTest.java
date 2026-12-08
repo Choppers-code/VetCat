@@ -2,7 +2,6 @@ package com.vetcat.plataforma;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -16,6 +15,7 @@ import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
 import com.nimbusds.jose.jwk.source.ImmutableJWKSet;
 import com.sun.net.httpserver.HttpServer;
 import com.vetcat.plataforma.entity.AccionDePlataforma;
+import com.vetcat.plataforma.service.AdministradorNoDisponibleException;
 import com.vetcat.plataforma.service.AuditoriaService;
 import com.vetcat.plataforma.service.RegistroAdministrador;
 import java.io.OutputStream;
@@ -23,6 +23,7 @@ import java.net.InetSocketAddress;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
@@ -83,7 +84,7 @@ class AdministracionDeClinicasHttpTest {
     RegistroAdministrador registroAdministrador() {
       return (clinicaId, nombre, correo) -> {
         if (FALLA.get()) {
-          throw new IllegalStateException("Keycloak no responde");
+          throw new AdministradorNoDisponibleException();
         }
         return ID;
       };
@@ -209,11 +210,12 @@ class AdministracionDeClinicasHttpTest {
         .andReturn();
   }
 
-  private long daDeAlta(String nombre, String zona, Long planId) throws Exception {
+  private long daDeAlta(String nombre, String zona) throws Exception {
     String cuerpo =
         ("{\"nombre\":\"%s\",\"correoContacto\":\"contacto@vetcat.dev\",\"zonaHoraria\":\"%s\","
-                + "\"nombreAdministrador\":\"Ana\",\"correoAdministrador\":\"admin@vetcat.dev\"%s}")
-            .formatted(nombre, zona, planId == null ? "" : ",\"planId\":" + planId);
+                + "\"nombreAdministrador\":\"Ana\",\"correoAdministrador\":\"admin@vetcat.dev\","
+                + "\"planId\":%d}")
+            .formatted(nombre, zona, plan);
     MvcResult resultado = altaCruda(cuerpo, "super_admin");
     assertThat(resultado.getResponse().getStatus()).isEqualTo(201);
     return ((Number) JsonPath.read(resultado.getResponse().getContentAsString(), "$.data.id"))
@@ -262,11 +264,54 @@ class AdministracionDeClinicasHttpTest {
     mockMvc
         .perform(get(RUTA + "/1").header("Authorization", "Bearer " + token("clinica_admin")))
         .andExpect(status().isForbidden());
+    mockMvc
+        .perform(
+            post(RUTA)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    "{\"nombre\":\"Sin permiso\",\"zonaHoraria\":\"UTC\","
+                        + "\"nombreAdministrador\":\"Ana\","
+                        + "\"correoAdministrador\":\"ana@vetcat.dev\",\"planId\":"
+                        + plan
+                        + "}")
+                .header("Authorization", "Bearer " + token("clinica_admin")))
+        .andExpect(status().isForbidden());
+    mockMvc
+        .perform(
+            post(RUTA + "/1/suspender").header("Authorization", "Bearer " + token("veterinario")))
+        .andExpect(status().isForbidden());
+  }
+
+  @Test
+  void responde404EnUnaClinicaInexistente() throws Exception {
+    String autorizacion = "Bearer " + token("super_admin");
+    mockMvc
+        .perform(get(RUTA + "/999999").header("Authorization", autorizacion))
+        .andExpect(status().isNotFound());
+    mockMvc
+        .perform(
+            put(RUTA + "/999999")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"nombre\":\"Otra\",\"zonaHoraria\":\"UTC\"}")
+                .header("Authorization", autorizacion))
+        .andExpect(status().isNotFound());
+    for (String accion : List.of("suspender", "reactivar")) {
+      mockMvc
+          .perform(post(RUTA + "/999999/" + accion).header("Authorization", autorizacion))
+          .andExpect(status().isNotFound());
+    }
+    mockMvc
+        .perform(
+            post(RUTA + "/999999/baja")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"nombre\":\"Otra\"}")
+                .header("Authorization", autorizacion))
+        .andExpect(status().isNotFound());
   }
 
   @Test
   void daDeAltaUnaClinicaActivaConEsquemaMigradoYAdministrador() throws Exception {
-    long id = daDeAlta("Norte", "America/Mexico_City", null);
+    long id = daDeAlta("Norte", "America/Mexico_City");
 
     assertThat(estado(id)).isEqualTo("ACTIVA");
     assertThat(
@@ -291,15 +336,29 @@ class AdministracionDeClinicasHttpTest {
 
   @Test
   void rechazaUnAltaInvalidaSinPersistirNada() throws Exception {
+    String conPlan = ",\"planId\":" + plan;
     altaInvalida(
         "{\"nombre\":\" \",\"zonaHoraria\":\"UTC\",\"nombreAdministrador\":\"Ana\","
-            + "\"correoAdministrador\":\"ana@vetcat.dev\"}");
+            + "\"correoAdministrador\":\"ana@vetcat.dev\""
+            + conPlan
+            + "}");
     altaInvalida(
         "{\"nombre\":\"Zona mala\",\"zonaHoraria\":\"Marte/Olimpo\","
-            + "\"nombreAdministrador\":\"Ana\",\"correoAdministrador\":\"ana@vetcat.dev\"}");
+            + "\"nombreAdministrador\":\"Ana\",\"correoAdministrador\":\"ana@vetcat.dev\""
+            + conPlan
+            + "}");
     altaInvalida(
         "{\"nombre\":\"Correo malo\",\"zonaHoraria\":\"UTC\","
-            + "\"nombreAdministrador\":\"Ana\",\"correoAdministrador\":\"no-es-correo\"}");
+            + "\"nombreAdministrador\":\"Ana\",\"correoAdministrador\":\"no-es-correo\""
+            + conPlan
+            + "}");
+    altaInvalida(
+        "{\"nombre\":\"Sin plan\",\"zonaHoraria\":\"UTC\",\"nombreAdministrador\":\"Ana\","
+            + "\"correoAdministrador\":\"ana@vetcat.dev\"}");
+    altaInvalida(
+        "{\"nombre\":\"Plan inexistente\",\"zonaHoraria\":\"UTC\","
+            + "\"nombreAdministrador\":\"Ana\",\"correoAdministrador\":\"ana@vetcat.dev\","
+            + "\"planId\":999999}");
 
     assertThat(jdbc.queryForObject("SELECT count(*) FROM catalogo.clinica", Integer.class))
         .isZero();
@@ -315,17 +374,22 @@ class AdministracionDeClinicasHttpTest {
   }
 
   @Test
-  void siFallaElAdministradorNoQuedaClinicaNiEsquema() {
+  void siFallaElAdministradorResponde503YSinQuedaClinicaNiEsquema() throws Exception {
     AdministradorDePrueba.FALLA.set(true);
 
-    assertThatThrownBy(
-            () ->
-                altaCruda(
+    mockMvc
+        .perform(
+            post(RUTA)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
                     "{\"nombre\":\"A medias\",\"zonaHoraria\":\"UTC\","
                         + "\"nombreAdministrador\":\"Ana\","
-                        + "\"correoAdministrador\":\"ana@vetcat.dev\"}",
-                    "super_admin"))
-        .hasRootCauseInstanceOf(IllegalStateException.class);
+                        + "\"correoAdministrador\":\"ana@vetcat.dev\",\"planId\":"
+                        + plan
+                        + "}")
+                .header("Authorization", "Bearer " + token("super_admin")))
+        .andExpect(status().isServiceUnavailable())
+        .andExpect(jsonPath("$.success").value(false));
 
     assertThat(jdbc.queryForObject("SELECT count(*) FROM catalogo.clinica", Integer.class))
         .isZero();
@@ -338,7 +402,7 @@ class AdministracionDeClinicasHttpTest {
 
   @Test
   void editaLosDatosAdministrativosYLoAudita() throws Exception {
-    long id = daDeAlta("Norte", "America/Mexico_City", plan);
+    long id = daDeAlta("Norte", "America/Mexico_City");
 
     mockMvc
         .perform(
@@ -384,8 +448,8 @@ class AdministracionDeClinicasHttpTest {
 
   @Test
   void suspendeYReactivaSoloEnLasTransicionesValidas() throws Exception {
-    long norte = daDeAlta("Norte", "UTC", null);
-    long sur = daDeAlta("Sur", "UTC", null);
+    long norte = daDeAlta("Norte", "UTC");
+    long sur = daDeAlta("Sur", "UTC");
 
     accion("suspender", norte, 200);
     assertThat(estado(norte)).isEqualTo("SUSPENDIDA");
@@ -403,7 +467,7 @@ class AdministracionDeClinicasHttpTest {
 
   @Test
   void laBajaConservaLosDatosYNoSeReactiva() throws Exception {
-    long id = daDeAlta("Baja", "UTC", null);
+    long id = daDeAlta("Baja", "UTC");
     String esquema = esquema(id);
     jdbc.update(
         "INSERT INTO " + esquema + ".propietario (nombre, telefono) VALUES ('Ana', '5511111111')");
@@ -424,19 +488,60 @@ class AdministracionDeClinicasHttpTest {
 
     accion("baja", id, 200);
     assertThat(estado(id)).isEqualTo("BAJA");
+    assertThat(auditoria.ultimasDeClinica(id))
+        .anyMatch(
+            fila ->
+                fila.accion() == AccionDePlataforma.CAMBIO_ESTADO_CLINICA
+                    && fila.detalle().contains("-> BAJA")
+                    && ACTOR.equals(fila.actorKeycloakId()));
     assertThat(
             jdbc.queryForObject("SELECT to_regclass(?)::text", String.class, esquema + ".mascota"))
         .isNotNull();
     assertThat(jdbc.queryForObject("SELECT count(*) FROM " + esquema + ".mascota", Integer.class))
         .isEqualTo(1);
+    mockMvc
+        .perform(
+            post(RUTA + "/" + id + "/baja")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"nombre\":\"No coincide\"}")
+                .header("Authorization", "Bearer " + token("super_admin")))
+        .andExpect(status().isConflict());
     accion("reactivar", id, 409);
     accion("suspender", id, 409);
     accion("baja", id, 409);
   }
 
   @Test
+  void elDetalleDeUnaClinicaNoMezclaDatosDeOtra() throws Exception {
+    long norte = daDeAlta("Norte", "UTC");
+    long sur = daDeAlta("Sur", "UTC");
+    String esquemaSur = esquema(sur);
+    jdbc.update(
+        "INSERT INTO "
+            + esquemaSur
+            + ".propietario (nombre, telefono)"
+            + " VALUES ('Ana', '5511111111')");
+    jdbc.update(
+        "INSERT INTO "
+            + esquemaSur
+            + ".mascota (propietario_id, nombre, especie)"
+            + " VALUES (1, 'Luna', 'PERRO')");
+
+    mockMvc
+        .perform(get(RUTA + "/" + norte).header("Authorization", "Bearer " + token("super_admin")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.nombre").value("Norte"))
+        .andExpect(jsonPath("$.data.mascotasActivas").value(0));
+    mockMvc
+        .perform(get(RUTA + "/" + sur).header("Authorization", "Bearer " + token("super_admin")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.nombre").value("Sur"))
+        .andExpect(jsonPath("$.data.mascotasActivas").value(1));
+  }
+
+  @Test
   void elDetalleMuestraPlanVigenciaUsoYUltimaActividadSinDatosClinicos() throws Exception {
-    long id = daDeAlta("Detalle", "UTC", plan);
+    long id = daDeAlta("Detalle", "UTC");
     String esquema = esquema(id);
     LocalDate hasta = LocalDate.now().plusDays(20);
     jdbc.update(
@@ -452,6 +557,14 @@ class AdministracionDeClinicasHttpTest {
             + esquema
             + ".mascota (propietario_id, nombre, especie)"
             + " VALUES (1, 'Luna', 'PERRO')");
+    Instant actividad = Instant.parse("2030-01-02T03:04:05Z");
+    jdbc.update(
+        "INSERT INTO catalogo.auditoria_plataforma"
+            + " (actor_keycloak_id, accion, clinica_id, detalle, creada_en)"
+            + " VALUES (?, 'CAMBIO_ESTADO_CLINICA', ?, 'prueba', ?)",
+        UUID.randomUUID(),
+        id,
+        Timestamp.from(actividad));
 
     String cuerpo =
         mockMvc
@@ -469,6 +582,7 @@ class AdministracionDeClinicasHttpTest {
             .getContentAsString();
 
     assertThat(cuerpo).doesNotContain("Luna").doesNotContain("Ana");
+    assertThat(Instant.parse(JsonPath.read(cuerpo, "$.data.ultimaActividad"))).isEqualTo(actividad);
     List<Map<String, Object>> limites = JsonPath.read(cuerpo, "$.data.limites");
     assertThat(limites)
         .anySatisfy(

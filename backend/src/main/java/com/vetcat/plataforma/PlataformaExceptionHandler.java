@@ -1,5 +1,6 @@
 package com.vetcat.plataforma;
 
+import com.vetcat.plataforma.service.AdministradorNoDisponibleException;
 import com.vetcat.plataforma.service.ClinicaInvalidaException;
 import com.vetcat.plataforma.service.ClinicaNoEncontradaException;
 import com.vetcat.plataforma.service.TransicionDeClinicaInvalidaException;
@@ -22,6 +23,12 @@ public class PlataformaExceptionHandler {
   @ExceptionHandler(TransicionDeClinicaInvalidaException.class)
   @ResponseStatus(HttpStatus.CONFLICT)
   public Sobre<Void> transicionInvalida(TransicionDeClinicaInvalidaException excepcion) {
+    return Sobre.error(excepcion.getMessage());
+  }
+
+  @ExceptionHandler(AdministradorNoDisponibleException.class)
+  @ResponseStatus(HttpStatus.SERVICE_UNAVAILABLE)
+  public Sobre<Void> administradorNoDisponible(AdministradorNoDisponibleException excepcion) {
     return Sobre.error(excepcion.getMessage());
   }
 

@@ -49,13 +49,7 @@ public class AdministracionDeClinicasService {
    * propia: el aprovisionamiento ya deshace lo creado si algo falla.
    */
   public ClinicaResponse darDeAlta(AltaClinicaRequest datos, UUID actor) {
-    ClinicaResponse creada = aprovisionamiento.aprovisionar(datos);
-    auditoria.registrar(
-        actor,
-        AccionDePlataforma.ALTA_CLINICA,
-        creada.id(),
-        "Alta de la clínica " + creada.nombre());
-    return creada;
+    return aprovisionamiento.aprovisionar(datos, actor);
   }
 
   /** Edita nombre, contacto y zona horaria; nunca datos clínicos (CLI-003). */
@@ -85,7 +79,12 @@ public class AdministracionDeClinicasService {
     return cambiarEstado(clinicaId, Set.of(ACTIVA), SUSPENDIDA, actor);
   }
 
-  /** Reactiva una clínica suspendida; una dada de baja no se reactiva (CLI-005 y CLI-006). */
+  /**
+   * Reactiva una clínica suspendida; una dada de baja no se reactiva (CLI-005 y CLI-006).
+   *
+   * <p>No cambia la vigencia del plan: si sigue vencida fuera de gracia, la suspensión automática
+   * volverá a suspenderla en el siguiente pase (PLA-007). Para que quede activa, registra el pago.
+   */
   @Transactional("catalogoTransactionManager")
   public ClinicaDetalleResponse reactivar(long clinicaId, UUID actor) {
     return cambiarEstado(clinicaId, Set.of(SUSPENDIDA), ACTIVA, actor);
@@ -95,6 +94,9 @@ public class AdministracionDeClinicasService {
   @Transactional("catalogoTransactionManager")
   public ClinicaDetalleResponse darDeBaja(long clinicaId, BajaClinicaRequest datos, UUID actor) {
     ClinicaAdministrativa clinica = bloquear(clinicaId);
+    if (!Set.of(ACTIVA, SUSPENDIDA).contains(clinica.estado())) {
+      throw new TransicionDeClinicaInvalidaException(clinica.estado(), BAJA);
+    }
     if (!clinica.nombre().strip().equals(datos.nombre().strip())) {
       throw new ClinicaInvalidaException("El nombre no coincide con el de la clínica");
     }
