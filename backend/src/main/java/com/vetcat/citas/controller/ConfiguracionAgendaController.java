@@ -4,8 +4,11 @@ import com.vetcat.citas.dto.ConsultorioRequest;
 import com.vetcat.citas.dto.ConsultorioResponse;
 import com.vetcat.citas.dto.HorarioRequest;
 import com.vetcat.citas.dto.HorarioResponse;
+import com.vetcat.citas.dto.HorarioVeterinarioRequest;
+import com.vetcat.citas.dto.HorarioVeterinarioResponse;
 import com.vetcat.citas.service.ConfiguracionAgendaService;
 import com.vetcat.shared.Sobre;
+import jakarta.validation.Valid;
 import java.time.LocalDate;
 import java.util.List;
 import org.springframework.http.HttpStatus;
@@ -63,5 +66,24 @@ public class ConfiguracionAgendaController {
   public Sobre<HorarioResponse> editarHorario(
       @PathVariable long id, @RequestBody HorarioRequest request) {
     return Sobre.ok(configuracion.editarHorario(id, request));
+  }
+
+  @GetMapping("/horarios-veterinario")
+  public Sobre<List<HorarioVeterinarioResponse>> horariosVeterinario(
+      @RequestParam(required = false) Long veterinarioId) {
+    return Sobre.ok(configuracion.listarHorariosVeterinario(veterinarioId));
+  }
+
+  @PostMapping("/horarios-veterinario")
+  @ResponseStatus(HttpStatus.CREATED)
+  public Sobre<HorarioVeterinarioResponse> crearHorarioVeterinario(
+      @Valid @RequestBody HorarioVeterinarioRequest request) {
+    return Sobre.ok(configuracion.crearHorarioVeterinario(request));
+  }
+
+  @PutMapping("/horarios-veterinario/{id}")
+  public Sobre<HorarioVeterinarioResponse> editarHorarioVeterinario(
+      @PathVariable long id, @Valid @RequestBody HorarioVeterinarioRequest request) {
+    return Sobre.ok(configuracion.editarHorarioVeterinario(id, request));
   }
 }

@@ -142,6 +142,7 @@ Cuidados:
 - Política de **roll-forward**: si una migración falla a mitad, se corrige y se vuelve a aplicar. El rollback de la imagen anterior solo es seguro si la migración fue expand-only.
 - Prohibido cambiar el tipo del enum de estado con `ALTER TYPE` por esquema; se usa `varchar` con `CHECK`.
 - **En local**, el servicio `migraciones-tenant` migra un esquema de clínica por ejecución y `scripts/migrar-esquemas.ps1` lo corre para todas las clínicas activas del catálogo y deja su estado en `catalogo.migracion_tenant`. Se puede repetir: Flyway no aplica dos veces la misma versión. `scripts/sembrar-demo.ps1` lo llama y además siembra los datos de la demo; migrar no requiere sembrar.
+- **Horario de los veterinarios (CON-006).** Desde `tenant/V30` la disponibilidad exige `horario_veterinario`: una clínica sin franjas sembradas deja de ofrecer citas nuevas hasta que el `clinica_admin` las configure. Antes de desplegar hay que sembrar el horario del personal veterinario activo (o asumir que no habrá disponibilidad nueva hasta que lo hagan).
 
 ## 6. App Android
 
@@ -159,9 +160,54 @@ Cuidados:
 
   `API_BASE_URL` lleva `/api/v1`: sin él la app llama fuera de la API, recibe 401 y cierra la sesión sin avisar. Con `10.0.2.2` el token sale firmado por `http://10.0.2.2:8080/...` y la API tendría que arrancar con ese `VETCAT_KEYCLOAK_EMISOR`, que rompe los scripts que entran por `localhost`. Si PowerShell no reconoce `adb`: `Set-Alias adb "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe"`.
 - El tráfico sin cifrar se permite **solo** en la configuración de debug; en release, HTTPS obligatorio.
-- Firma: keystore como secreto, nunca en el repositorio.
-- Distribución inicial: APK directo. Play Store en la fase de publicación.
 - La app consulta un endpoint de versión mínima y bloquea el uso si quedó obsoleta.
+
+### Firma de release
+
+El release se firma con un keystore de subida que **nunca** entra al repositorio; el debug conserva su firma propia y no necesita nada de esto. `frontend/apps/vetcat_app/android/app/build.gradle.kts` lee un `key.properties` con `storeFile`, `storePassword`, `keyAlias` y `keyPassword`, en la ruta de la variable `VETCAT_KEY_PROPERTIES` o, por defecto, en `frontend/apps/vetcat_app/key.properties` (un nivel arriba de `android/`). Las rutas relativas de `storeFile` se resuelven contra la carpeta de `key.properties`. Si falta el archivo o alguna propiedad, `flutter build appbundle --release` falla con un mensaje que dice qué falta; **no** se firma el release con la clave de debug.
+
+Para crear el keystore de subida una sola vez (guárdalo fuera del repositorio y con respaldo: si se pierde, no se pueden publicar actualizaciones de la app):
+
+```powershell
+keytool -genkeypair -v -keystore "$env:USERPROFILE\vetcat-release.jks" `
+  -alias vetcat -keyalg RSA -keysize 2048 -validity 10000
+```
+
+`keytool` pide la contraseña del keystore, la de la clave y los datos del certificado. Después crea, también fuera del repositorio, `$env:USERPROFILE\.vetcat\key.properties`:
+
+```properties
+storeFile=C:/Users/<usuario>/vetcat-release.jks
+storePassword=<contraseña del keystore>
+keyAlias=vetcat
+keyPassword=<contraseña de la clave>
+```
+
+**Configuración de release.** La app no trae valores por defecto en release: `KEYCLOAK_EMISOR` (`https://<host>/realms/vetcat`) y `API_BASE_URL` (`https://<host>/api/v1`, con `/api/v1`) son obligatorios. Sin ellos `ApiCliente` lanza `StateError` y el autenticador rechaza el emisor vacío: la app no conecta ni inicia sesión, aunque el AAB esté firmado. Son configuración de build, no secretos.
+
+Para compilar en local con esa firma:
+
+```powershell
+$env:VETCAT_KEY_PROPERTIES = "$env:USERPROFILE\.vetcat\key.properties"
+flutter build appbundle --release `
+  --dart-define=KEYCLOAK_EMISOR=https://<host>/realms/vetcat `
+  --dart-define=API_BASE_URL=https://<host>/api/v1
+```
+
+El AAB queda en `build/app/outputs/bundle/release/app-release.aab`. `flutter build apk --release` en local también pide keystore ahora: para probar en el teléfono usa `flutter run` (debug) o `--profile`.
+
+Usa contraseñas alfanuméricas con guiones: `key.properties` se lee con `java.util.Properties`, que interpreta `\` como escape (y `:`, `=` o `#` tienen reglas propias). Una contraseña con barra invertida llega mal y el build falla con «keystore password was incorrect».
+
+### Publicar un AAB en Play Store
+
+`.github/workflows/liberar-android.yml` es **manual** (`workflow_dispatch`). Necesita cuatro secretos del repositorio (*Settings → Secrets and variables → Actions*): `ANDROID_KEYSTORE_BASE64` (el `.jks` en base64), `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` y `ANDROID_KEY_PASSWORD`. Para obtener el base64 en PowerShell:
+
+```powershell
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("$env:USERPROFILE\vetcat-release.jks"))
+```
+
+El workflow decodifica el keystore en `$RUNNER_TEMP`, escribe un `key.properties` temporal, compila `flutter build appbundle --release` con los inputs `keycloak_emisor` y `api_base_url` como `--dart-define`, exige que ambas URL sean `https`, comprueba la firma con `jarsigner` (solo pasa si la salida dice `jar verified`) y sube el AAB como artefacto. No imprime secretos y borra la firma temporal al terminar. Un AAB se verifica con `jarsigner -verify` o `keytool -printcert -jarfile`; `apksigner` solo sirve para APK, porque espera un `AndroidManifest.xml`.
+
+Subir el AAB a Play Store es **manual** y requiere una cuenta de desarrollador de Google Play con la app creada en Play Console. Al crear la app, activa **Play App Signing**: este keystore es la clave de subida y Google puede reemplazarla si se filtra o se pierde. Desde Play Console: la app → *Prueba interna* (primero) o *Producción* → *Crear nueva versión*, subir el `.aab` descargado del workflow y escribir las notas de la versión en español. El `versionCode` y `versionName` salen de `version:` en `frontend/apps/vetcat_app/pubspec.yaml` (`0.0.1+1`): hay que subir el número después de `+` en cada entrega, porque Play rechaza un `versionCode` repetido. La versión mínima que la app acepta se decide del lado del servidor (el endpoint de versión mínima de esta sección): antes de publicar, define si la versión anterior sigue permitida, y escribe las notas de release con lo que cambió y lo que se corrigió.
 
 ## 7. Respaldos y restauración
 
@@ -236,11 +282,16 @@ Cada respaldo es un archivo `.vetcatbk`: AES-256-CBC con HMAC-SHA256 (encrypt-th
 - [ ] Cuenta de servicio de la Admin API creada con `scripts\cliente-admin-keycloak.ps1`, su secreto en el gestor y `VETCAT_KEYCLOAK_ADMIN_USUARIO`/`VETCAT_KEYCLOAK_ADMIN_CLAVE` vacíos (#496).
 - [ ] Registro de imágenes con tags inmutables por SHA.
 - [ ] Migraciones como job y política de roll-forward documentada.
+- [ ] Horarios de los veterinarios sembrados antes de desplegar (CON-006).
 - [ ] Respaldos cifrados con `scripts\respaldar.ps1` y una restauración de clínica ensayada con `scripts\probar-respaldo-clinica.ps1`, con tiempo medido.
 - [ ] Monitoreo y alertas activos.
 - [ ] Límites de tasa en login y búsquedas.
 - [ ] Límite de tamaño y tipo del logo de la clínica (PNG o JPG, hasta 500 KB).
 - [ ] Endpoint de versión mínima de la app funcionando.
+- [ ] Cuenta de desarrollador de Google Play y la app creada en Play Console, con Play App Signing activo.
+- [ ] URLs públicas de release definidas para `liberar-android`: `KEYCLOAK_EMISOR` (`https://.../realms/vetcat`) y `API_BASE_URL` (`https://.../api/v1`).
+- [ ] Keystore de subida con respaldo y los cuatro secretos de Android en el repositorio (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`) (#515).
+- [ ] Workflow `liberar-android` ejecutado y AAB firmado revisado antes de subirlo a Play Store.
 - [ ] Ventana de mantenimiento declarada, o dos stacks con proxy para cambiar sin corte.
 
 ## 11. Riesgos

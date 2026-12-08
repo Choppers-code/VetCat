@@ -71,6 +71,21 @@ String? _enteroNoNegativo(String? texto) {
       : null;
 }
 
+String? _enteroDistintoDeCero(String? texto) {
+  final valor = int.tryParse((texto ?? '').trim());
+  return valor == null || valor == 0
+      ? 'Escribe un entero distinto de cero'
+      : null;
+}
+
+String _fechaHora(String iso) {
+  final fecha = fechaCorta(iso);
+  final partes = iso.split('T');
+  return partes.length < 2 || partes[1].length < 5
+      ? fecha
+      : '$fecha ${partes[1].substring(0, 5)}';
+}
+
 Widget _campo(
   TextEditingController controller,
   String etiqueta, {
@@ -294,6 +309,14 @@ class _DetalleDeProducto extends ConsumerWidget {
           producto: producto,
           alTerminar: () => invalidarInventario(ref),
         ),
+        const Divider(height: VetcatEspaciado.l),
+        _FormularioDeAjuste(
+          producto: producto,
+          alTerminar: () => invalidarInventario(ref),
+        ),
+        const Divider(height: VetcatEspaciado.l),
+        Text('Historial', style: Theme.of(context).textTheme.titleMedium),
+        SizedBox(height: 240, child: _Historial(producto: producto)),
       ],
     ),
   );
@@ -578,6 +601,162 @@ class _FormularioDeConfiguracionState
           ),
         ],
       ),
+    );
+  }
+}
+
+class _FormularioDeAjuste extends ConsumerStatefulWidget {
+  const _FormularioDeAjuste({required this.producto, required this.alTerminar});
+
+  final ProductoDeInventario producto;
+  final VoidCallback alTerminar;
+
+  @override
+  ConsumerState<_FormularioDeAjuste> createState() =>
+      _FormularioDeAjusteState();
+}
+
+class _FormularioDeAjusteState extends ConsumerState<_FormularioDeAjuste> {
+  static const _motivos = ['Conteo físico', 'Merma', 'Caducidad', 'Otro'];
+
+  final _formulario = GlobalKey<FormState>();
+  final _cantidad = TextEditingController();
+  final _otro = TextEditingController();
+  String _motivo = _motivos.first;
+  bool _guardando = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _cantidad.dispose();
+    _otro.dispose();
+    super.dispose();
+  }
+
+  Future<void> _guardar() async {
+    if (!_formulario.currentState!.validate()) return;
+    setState(() {
+      _guardando = true;
+      _error = null;
+    });
+    try {
+      await ref
+          .read(repositorioDeInventarioProvider)
+          .ajustar(
+            widget.producto.productoId,
+            cantidad: int.parse(_cantidad.text.trim()),
+            motivo: _motivo == 'Otro' ? _otro.text.trim() : _motivo,
+          );
+      _cantidad.clear();
+      _otro.clear();
+      widget.alTerminar();
+      if (mounted) setState(() => _guardando = false);
+    } on Object catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _guardando = false;
+        _error = mensajeDeError(error);
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Form(
+    key: _formulario,
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: VetcatEspaciado.s,
+      children: [
+        Text('Ajustar stock', style: Theme.of(context).textTheme.titleMedium),
+        Text(
+          'Positivo suma, negativo resta. Existencia actual: '
+          '${conUnidad(widget.producto.existencia, widget.producto.unidad)}.',
+        ),
+        _campo(
+          _cantidad,
+          'Cantidad (+/-)',
+          teclado: const TextInputType.numberWithOptions(signed: true),
+          validador: _enteroDistintoDeCero,
+        ),
+        DropdownButtonFormField<String>(
+          isExpanded: true,
+          initialValue: _motivo,
+          decoration: const InputDecoration(labelText: 'Motivo'),
+          items: [
+            for (final motivo in _motivos)
+              DropdownMenuItem(value: motivo, child: Text(motivo)),
+          ],
+          onChanged: (valor) =>
+              setState(() => _motivo = valor ?? _motivos.first),
+        ),
+        if (_motivo == 'Otro')
+          _campo(
+            _otro,
+            'Motivo del ajuste',
+            validador: (texto) =>
+                (texto ?? '').trim().isEmpty ? 'Escribe el motivo' : null,
+          ),
+        if (_error != null)
+          Text(
+            _error!,
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
+          ),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: FilledButton.tonal(
+            onPressed: _guardando ? null : _guardar,
+            child: Text(_guardando ? 'Guardando…' : 'Guardar ajuste'),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class _Historial extends ConsumerWidget {
+  const _Historial({required this.producto});
+
+  final ProductoDeInventario producto;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final movimientos = ref.watch(
+      movimientosDeProductoProvider(producto.productoId),
+    );
+    return movimientos.when(
+      loading: () => const Center(child: CircularProgressIndicator()),
+      error: (error, _) => VetcatMensaje(
+        mensajeDeError(error),
+        alReintentar: () =>
+            ref.invalidate(movimientosDeProductoProvider(producto.productoId)),
+      ),
+      data: (lista) => lista.isEmpty
+          ? const Text('Sin movimientos todavía.')
+          : ListView.separated(
+              itemCount: lista.length,
+              separatorBuilder: (_, _) => const Divider(height: 1),
+              itemBuilder: (_, indice) {
+                final movimiento = lista[indice];
+                final signo = movimiento.cantidad > 0 ? '+' : '';
+                final detalles = [
+                  _fechaHora(movimiento.ocurridoEn),
+                  'Saldo: '
+                      '${conUnidad(movimiento.saldo, producto.unidad)}',
+                  'Autor: ${movimiento.autor}',
+                  if ((movimiento.motivo ?? '').isNotEmpty)
+                    'Motivo: ${movimiento.motivo}',
+                ];
+                return ListTile(
+                  dense: true,
+                  title: Text(
+                    '${movimiento.tipoLegible} · $signo'
+                    '${conUnidad(movimiento.cantidad, producto.unidad)}',
+                  ),
+                  subtitle: Text(detalles.join(' · ')),
+                );
+              },
+            ),
     );
   }
 }

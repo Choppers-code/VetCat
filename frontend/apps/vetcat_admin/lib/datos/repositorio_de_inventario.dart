@@ -50,6 +50,22 @@ class RepositorioDeInventario {
     convertir: (_) {},
   );
 
+  Future<void> ajustar(
+    int productoId, {
+    required int cantidad,
+    required String motivo,
+  }) => _api.enviar<void>(
+    '/inventario/productos/$productoId/ajustes',
+    cuerpo: {'cantidad': cantidad, 'motivo': motivo},
+    convertir: (_) {},
+  );
+
+  Future<List<MovimientoDeInventario>> movimientos(int productoId) =>
+      _api.obtener(
+        '/inventario/productos/$productoId/movimientos',
+        convertir: (datos) => _lista(datos, MovimientoDeInventario.desdeJson),
+      );
+
   static List<T> _lista<T>(
     Object? datos,
     T Function(Map<String, Object?>) convertir,

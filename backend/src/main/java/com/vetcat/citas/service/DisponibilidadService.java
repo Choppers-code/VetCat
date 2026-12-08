@@ -6,10 +6,12 @@ import com.vetcat.citas.entity.BloqueoAgenda;
 import com.vetcat.citas.entity.Cita;
 import com.vetcat.citas.entity.Consultorio;
 import com.vetcat.citas.entity.HorarioConsultorio;
+import com.vetcat.citas.entity.HorarioVeterinario;
 import com.vetcat.citas.repository.BloqueoAgendaRepository;
 import com.vetcat.citas.repository.CitaRepository;
 import com.vetcat.citas.repository.ConsultorioRepository;
 import com.vetcat.citas.repository.HorarioConsultorioRepository;
+import com.vetcat.citas.repository.HorarioVeterinarioRepository;
 import com.vetcat.shared.AgendaException;
 import com.vetcat.tenancy.TenantContext;
 import java.time.Duration;
@@ -30,6 +32,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class DisponibilidadService {
 
   private final HorarioConsultorioRepository horarios;
+  private final HorarioVeterinarioRepository horariosVeterinario;
   private final ConsultorioRepository consultorios;
   private final BloqueoAgendaRepository bloqueos;
   private final CitaRepository citas;
@@ -37,11 +40,13 @@ public class DisponibilidadService {
 
   public DisponibilidadService(
       HorarioConsultorioRepository horarios,
+      HorarioVeterinarioRepository horariosVeterinario,
       ConsultorioRepository consultorios,
       BloqueoAgendaRepository bloqueos,
       CitaRepository citas,
       CatalogoFachada catalogo) {
     this.horarios = horarios;
+    this.horariosVeterinario = horariosVeterinario;
     this.consultorios = consultorios;
     this.bloqueos = bloqueos;
     this.citas = citas;
@@ -83,6 +88,12 @@ public class DisponibilidadService {
       throw error(HttpStatus.UNPROCESSABLE_CONTENT, "El consultorio está dado de baja");
     }
 
+    List<HorarioVeterinario> efectivosVeterinario =
+        HorarioAgenda.efectivosVeterinario(
+            horariosVeterinario.findByVeterinarioIdOrderById(veterinarioId), fecha);
+    if (efectivosVeterinario.isEmpty()) {
+      return List.of();
+    }
     List<HorarioConsultorio> efectivos =
         HorarioAgenda.efectivos(horarios.findByConsultorioIdOrderById(consultorioId), fecha);
     if (efectivos.isEmpty() || HorarioAgenda.cerrado(efectivos)) {
@@ -114,6 +125,8 @@ public class DisponibilidadService {
         Instant desde = inicio.toInstant();
         Instant hasta = desde.plus(duracion);
         if (desde.isBefore(ahora)
+            || !HorarioAgenda.contieneVeterinario(
+                efectivosVeterinario, inicio, inicio.plus(duracion))
             || bloqueado(bloqueosActivos, desde, hasta)
             || ocupado(citasOcupadas, desde, hasta)) {
           continue;

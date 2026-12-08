@@ -516,10 +516,12 @@ paths:
       summary: Consultar franjas disponibles (AGE-013).
       description: >-
         Roles: clinica_admin, recepcionista y veterinario. Usa el horario activo
-        del consultorio en la zona horaria de la clínica y excluye las citas no
-        canceladas y los bloqueos activos del veterinario o consultorio. Devuelve
-        franjas consecutivas de duracionMinutos, empezando en la apertura del
-        horario; una reserva posterior puede cambiar el resultado.
+        del consultorio y el horario laboral del veterinario en la zona horaria
+        de la clínica; un veterinario sin horario definido no tiene franjas.
+        Excluye las citas no canceladas y los bloqueos activos del veterinario o
+        consultorio. Devuelve franjas consecutivas de duracionMinutos, empezando
+        en la apertura del horario; una reserva posterior puede cambiar el
+        resultado.
       operationId: consultarDisponibilidad
       parameters:
         - name: fecha
@@ -1344,7 +1346,9 @@ paths:
         Roles: clinica_admin, recepcionista y veterinario. La recepción ve los
         bloqueos activos de toda la clínica; el veterinario solo los bloqueos
         dirigidos a su propia agenda. Los bloqueos de consultorio y los de otros
-        veterinarios no se exponen al veterinario.
+        veterinarios no se exponen al veterinario. Cada bloqueo incluye su autor
+        (nombre guardado en la clínica, sin consultar Keycloak) y las citas que
+        canceló (CON-009).
       operationId: consultarBloqueos
       parameters:
         - name: desde
@@ -1393,7 +1397,7 @@ paths:
         (`PENDIENTE` o `CONFIRMADA`) solapadas se cancelan automáticamente con
         el motivo del bloqueo y registran `cancelada_por`; las citas
         `CANCELADA` y `ATENDIDA` no se modifican. La respuesta informa
-        `citasCanceladas`.
+        `citasCanceladas`, el autor del bloqueo y la lista `citas` canceladas.
       operationId: registrarBloqueo
       requestBody:
         required: true
@@ -2856,6 +2860,87 @@ paths:
         '401': {$ref: '#/components/responses/NoAutenticado'}
         '403': {$ref: '#/components/responses/Prohibido'}
 
+  /horarios-veterinario:
+    get:
+      summary: Consultar el horario laboral semanal de los veterinarios (CON-006).
+      description: >-
+        Roles: clinica_admin, veterinario y recepcionista. Sin veterinarioId
+        devuelve la configuración de la clínica; con veterinarioId, solo la de
+        ese veterinario activo de la clínica (404 si no pertenece a ella). Las
+        horas se interpretan en la zona horaria de la clínica.
+      operationId: consultarHorariosVeterinario
+      parameters:
+        - name: veterinarioId
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          $ref: '#/components/responses/HorariosVeterinario'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+        '404':
+          $ref: '#/components/responses/NoEncontrado'
+    post:
+      summary: Registrar una franja del horario laboral de un veterinario.
+      description: >-
+        Rol: clinica_admin. Un veterinario sin horario definido no se ofrece
+        como disponible. Registrar o editar el horario no cancela citas ya
+        agendadas: /veterinarios/{id}/citas-afectadas las lista para revisión.
+      operationId: registrarHorarioVeterinario
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HorarioVeterinarioRequest'
+      responses:
+        '201':
+          $ref: '#/components/responses/HorarioVeterinarioFicha'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+        '404':
+          $ref: '#/components/responses/NoEncontrado'
+        '409':
+          $ref: '#/components/responses/Conflicto'
+        '422':
+          $ref: '#/components/responses/EntradaInvalida'
+
+  /horarios-veterinario/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    put:
+      summary: Editar una franja del horario laboral de un veterinario.
+      description: >-
+        Rol: clinica_admin. No cancela citas ya agendadas; activo=false retira
+        la franja. Las horas se interpretan en la zona horaria de la clínica.
+      operationId: editarHorarioVeterinario
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HorarioVeterinarioRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/HorarioVeterinarioFicha'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+        '404':
+          $ref: '#/components/responses/NoEncontrado'
+        '409':
+          $ref: '#/components/responses/Conflicto'
+        '422':
+          $ref: '#/components/responses/EntradaInvalida'
+
   /portal/propietarios/{propietarioId}/invitacion:
     parameters:
       - name: propietarioId
@@ -3539,7 +3624,7 @@ components:
 
     BloqueoResponse:
       type: object
-      required: [id, inicio, fin, motivo, activo, citasCanceladas]
+      required: [id, inicio, fin, motivo, activo, citasCanceladas, citas]
       properties:
         id: {type: integer, format: int64}
         veterinarioId: {type: integer, format: int64}
@@ -3548,9 +3633,22 @@ components:
         fin: {type: string, format: date-time}
         motivo: {type: string}
         activo: {type: boolean}
+        autorId:
+          type: [integer, 'null']
+          format: int64
+          description: Membresía de la clínica que creó el bloqueo; null en bloqueos previos a V31.
+        autorNombre:
+          type: [string, 'null']
+          description: Nombre guardado en catalogo.usuario_clinica; no se consulta Keycloak.
         citasCanceladas:
           type: integer
           minimum: 0
+          description: Número de citas que este bloqueo canceló.
+        citas:
+          type: array
+          description: Citas canceladas por este bloqueo, con mascota y propietario.
+          items:
+            $ref: '#/components/schemas/CitaDeBloqueoResponse'
 
     PlanResponse:
       type: object
@@ -4447,6 +4545,57 @@ components:
           format: date-time
           description: Caducidad del código enviado (2 días). El código no se devuelve.
 
+    HorarioVeterinarioRequest:
+      type: object
+      required: [veterinarioId, diaSemana, horaInicio, horaFin]
+      properties:
+        veterinarioId:
+          type: integer
+          format: int64
+          description: Id de la membresía veterinaria de la clínica.
+        diaSemana:
+          type: integer
+          minimum: 1
+          maximum: 7
+          description: Día semanal ISO-8601 (1 lunes, 7 domingo).
+        horaInicio:
+          type: string
+          format: time
+        horaFin:
+          type: string
+          format: time
+          description: Debe ser posterior a horaInicio.
+        activo:
+          type: boolean
+          default: true
+          description: false retira la franja sin borrarla.
+
+    HorarioVeterinarioResponse:
+      type: object
+      required: [id, veterinarioId, diaSemana, horaInicio, horaFin, activo]
+      properties:
+        id: {type: integer, format: int64}
+        veterinarioId: {type: integer, format: int64}
+        diaSemana: {type: integer, minimum: 1, maximum: 7}
+        horaInicio: {type: string, format: time}
+        horaFin: {type: string, format: time}
+        activo: {type: boolean}
+
+    CitaDeBloqueoResponse:
+      type: object
+      required: [id, mascotaId, inicio, fin, estado]
+      properties:
+        id: {type: integer, format: int64}
+        mascotaId: {type: integer, format: int64}
+        mascotaNombre: {type: [string, 'null']}
+        propietarioId: {type: integer, format: int64}
+        propietarioNombre: {type: [string, 'null']}
+        consultorioId: {type: [integer, 'null'], format: int64}
+        consultorioNombre: {type: [string, 'null']}
+        inicio: {type: string, format: date-time}
+        fin: {type: string, format: date-time}
+        estado: {type: string}
+
   responses:
     TurnoFicha:
       description: Turno de caja; null si no hay ninguno abierto.
@@ -4996,6 +5145,30 @@ components:
             allOf:
               - $ref: '#/components/schemas/Respuesta'
               - {type: object, properties: {data: {$ref: '#/components/schemas/ContadorResponse'}}}
+    HorariosVeterinario:
+      description: Franjas del horario laboral semanal de los veterinarios.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Respuesta'
+              - type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/HorarioVeterinarioResponse'
+    HorarioVeterinarioFicha:
+      description: Franja del horario del veterinario registrada o actualizada.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Respuesta'
+              - type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/HorarioVeterinarioResponse'
     CorreoNoDisponible:
       description: >-
         El SMTP no está configurado o falló. No se envió la invitación; el

@@ -206,10 +206,12 @@ class RepositorioDeInventarioFalso implements RepositorioDeInventario {
       existencia: 12,
     ),
   ];
+  List<MovimientoDeInventario> historial = [];
   Object? errorAlRegistrarEntrada;
 
   final List<(int, String, int, bool)> configurados = [];
   final List<(int, int, String?)> entradas = [];
+  final List<(int, int, String)> ajustes = [];
   int consultasDeProductos = 0;
 
   @override
@@ -229,6 +231,17 @@ class RepositorioDeInventarioFalso implements RepositorioDeInventario {
     required bool tieneCaducidad,
   }) async =>
       configurados.add((productoId, unidad, stockMinimo, tieneCaducidad));
+
+  @override
+  Future<void> ajustar(
+    int productoId, {
+    required int cantidad,
+    required String motivo,
+  }) async => ajustes.add((productoId, cantidad, motivo));
+
+  @override
+  Future<List<MovimientoDeInventario>> movimientos(int productoId) async =>
+      historial;
 
   @override
   Future<void> registrarEntrada(

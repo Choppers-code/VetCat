@@ -107,6 +107,8 @@ class CitasEstadosTest {
               + esquema
               + ".horario_consultorio, "
               + esquema
+              + ".horario_veterinario, "
+              + esquema
               + ".bloqueo_agenda, "
               + esquema
               + ".auditoria, "
@@ -138,6 +140,13 @@ class CitasEstadosTest {
               + "', "
               + clinica.id()
               + ", 'veterinario') ON CONFLICT (keycloak_id, clinica_id, rol) DO NOTHING");
+      ejecuta(
+          "INSERT INTO "
+              + esquema
+              + ".horario_veterinario (veterinario_id, dia_semana, inicio, fin) "
+              + "SELECT "
+              + veterinarioId(clinica)
+              + ", d, '00:00', '23:59' FROM generate_series(1, 7) d");
     }
   }
 
