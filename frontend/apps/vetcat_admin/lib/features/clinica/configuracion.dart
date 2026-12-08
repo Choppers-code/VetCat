@@ -5,6 +5,7 @@ import 'package:vetcat_ui/vetcat_ui.dart';
 import '../../datos/errores.dart';
 import '../../datos/modelos_de_configuracion.dart';
 import '../../datos/proveedores.dart';
+import 'logo_de_clinica.dart';
 
 /// Correo con forma mínima: algo, «@», algo, punto, algo. El backend lo
 /// valida de nuevo.
@@ -20,26 +21,48 @@ String? Function(String?) _maximo(int largo) =>
     ? 'Máximo $largo caracteres.'
     : null;
 
-/// Configuración de la clínica activa, empezando por sus datos generales
-/// (CON-001). Solo la ve `clinica_admin`: la guarda del router y el backend lo
-/// deciden.
+/// Configuración de la clínica activa: datos generales (CON-001) y logo de los
+/// documentos (CON-010). Solo la ve `clinica_admin`: la guarda del router y el
+/// backend lo deciden. Cada sección carga y falla por su cuenta.
 class PantallaDeConfiguracion extends ConsumerWidget {
   const PantallaDeConfiguracion({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => Padding(
-    padding: const EdgeInsets.all(VetcatEspaciado.l),
-    child: ref
-        .watch(datosDeClinicaProvider)
-        .when(
-          loading: () => const Center(child: CircularProgressIndicator()),
-          error: (error, _) => VetcatMensaje(
-            mensajeDeError(error),
-            alReintentar: () => ref.invalidate(datosDeClinicaProvider),
-          ),
-          data: (datos) => _FormularioDeDatos(datos),
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tema = Theme.of(context).textTheme;
+    return ListView(
+      padding: const EdgeInsets.all(VetcatEspaciado.l),
+      children: [
+        Text('Configuración', style: tema.headlineMedium),
+        const SizedBox(height: VetcatEspaciado.m),
+        Semantics(
+          header: true,
+          child: Text('Datos generales', style: tema.titleMedium),
         ),
-  );
+        const SizedBox(height: VetcatEspaciado.s),
+        ref
+            .watch(datosDeClinicaProvider)
+            .when(
+              loading: () => const Center(child: CircularProgressIndicator()),
+              error: (error, _) => VetcatMensaje(
+                mensajeDeError(error),
+                alReintentar: () => ref.invalidate(datosDeClinicaProvider),
+              ),
+              data: (datos) => _FormularioDeDatos(datos),
+            ),
+        const SizedBox(height: VetcatEspaciado.l),
+        Semantics(
+          header: true,
+          child: Text('Logo en los documentos', style: tema.titleMedium),
+        ),
+        const SizedBox(height: VetcatEspaciado.s),
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 560),
+          child: const SeccionDeLogo(),
+        ),
+      ],
+    );
+  }
 }
 
 class _FormularioDeDatos extends ConsumerStatefulWidget {
@@ -111,18 +134,11 @@ class _EstadoDelFormulario extends ConsumerState<_FormularioDeDatos> {
 
   @override
   Widget build(BuildContext context) {
-    final tema = Theme.of(context).textTheme;
     return Form(
       key: _clave,
-      child: ListView(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Configuración', style: tema.headlineMedium),
-          const SizedBox(height: VetcatEspaciado.m),
-          Semantics(
-            header: true,
-            child: Text('Datos generales', style: tema.titleMedium),
-          ),
-          const SizedBox(height: VetcatEspaciado.s),
           ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 560),
             child: Column(

@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
@@ -10,6 +12,7 @@ import 'package:vetcat_admin/datos/repositorio_de_configuracion.dart';
 import 'package:vetcat_admin/datos/repositorio_de_plan_de_clinica.dart';
 import 'package:vetcat_admin/datos/repositorio_de_plataforma.dart';
 import 'package:vetcat_admin/datos/repositorio_de_sesion.dart';
+import 'package:vetcat_admin/datos/selector_de_archivos.dart';
 import 'package:vetcat_admin/sesion/autenticador.dart';
 import 'package:vetcat_admin/sesion/controlador_de_sesion.dart';
 import 'package:vetcat_admin/sesion/credencial.dart';
@@ -197,6 +200,30 @@ class RepositorioDeConfiguracionFalso implements RepositorioDeConfiguracion {
   Object? errorAlLeer;
   Object? errorAlGuardar;
   final List<DatosDeClinicaRequest> guardados = [];
+  Uint8List? logoActual;
+  Object? errorDelLogo;
+  final List<(int, String)> logosSubidos = [];
+  int logosQuitados = 0;
+
+  @override
+  Future<Uint8List?> logo() async {
+    if (errorDelLogo != null) throw errorDelLogo!;
+    return logoActual;
+  }
+
+  @override
+  Future<void> subirLogo(Uint8List bytes, {required String tipo}) async {
+    logosSubidos.add((bytes.length, tipo));
+    if (errorDelLogo != null) throw errorDelLogo!;
+    logoActual = bytes;
+  }
+
+  @override
+  Future<void> quitarLogo() async {
+    logosQuitados++;
+    if (errorDelLogo != null) throw errorDelLogo!;
+    logoActual = null;
+  }
 
   @override
   Future<DatosDeClinica> datos() async {
@@ -216,6 +243,18 @@ class RepositorioDeConfiguracionFalso implements RepositorioDeConfiguracion {
       horarioAtencion: datos.horarioAtencion,
       zonaHoraria: actuales.zonaHoraria,
     );
+  }
+}
+
+/// Selector de archivos sin navegador: entrega lo que la prueba prepare.
+class SelectorDeArchivosFalso implements SelectorDeArchivos {
+  ArchivoElegido? siguiente;
+  final List<String> aceptados = [];
+
+  @override
+  Future<ArchivoElegido?> elegir({required String acepta}) async {
+    aceptados.add(acepta);
+    return siguiente;
   }
 }
 
@@ -307,6 +346,7 @@ class Entorno {
   final plataforma = RepositorioDePlataformaFalso();
   final plan = RepositorioDePlanDeClinicaFalso();
   final configuracion = RepositorioDeConfiguracionFalso();
+  final archivos = SelectorDeArchivosFalso();
 
   List<Override> get overrides => [
     autenticadorProvider.overrideWithValue(auth),
@@ -314,6 +354,7 @@ class Entorno {
     repositorioDePlataformaProvider.overrideWithValue(plataforma),
     repositorioDePlanDeClinicaProvider.overrideWithValue(plan),
     repositorioDeConfiguracionProvider.overrideWithValue(configuracion),
+    selectorDeArchivosProvider.overrideWithValue(archivos),
   ];
 
   Future<void> abrir(WidgetTester tester) async {

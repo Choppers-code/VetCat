@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:vetcat_core/vetcat_core.dart';
 
@@ -10,6 +12,7 @@ import 'repositorio_de_configuracion.dart';
 import 'repositorio_de_plan_de_clinica.dart';
 import 'repositorio_de_plataforma.dart';
 import 'repositorio_de_sesion.dart';
+import 'selector_de_archivos.dart';
 
 /// El cliente HTTP de la consola: nunca guarda tokens, solo los pide a la
 /// sesión en memoria.
@@ -31,6 +34,11 @@ final repositorioDePlanDeClinicaProvider = Provider<RepositorioDePlanDeClinica>(
 
 final repositorioDeConfiguracionProvider = Provider<RepositorioDeConfiguracion>(
   (ref) => RepositorioDeConfiguracion(ref.watch(apiProvider)),
+);
+
+/// Selector de archivos del navegador; las pruebas lo sustituyen.
+final selectorDeArchivosProvider = Provider<SelectorDeArchivos>(
+  (ref) => crearSelectorDeArchivos(),
 );
 
 /// Clínica activa; todo provider con datos de una clínica lo observa para no
@@ -60,4 +68,10 @@ final datosDeClinicaProvider = FutureProvider.autoDispose<DatosDeClinica>((
 ) {
   ref.watch(clinicaActivaProvider);
   return ref.watch(repositorioDeConfiguracionProvider).datos();
+});
+
+/// Logo de la clínica activa, o `null` si no tiene.
+final logoDeClinicaProvider = FutureProvider.autoDispose<Uint8List?>((ref) {
+  ref.watch(clinicaActivaProvider);
+  return ref.watch(repositorioDeConfiguracionProvider).logo();
 });

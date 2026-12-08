@@ -76,13 +76,15 @@ class ApiCliente {
     required T Function(Object? datos) convertir,
   }) => solicitar('PUT', ruta, cuerpo: cuerpo, convertir: convertir);
 
-  /// GET de un archivo binario (por ejemplo la receta en PDF, EXP-009).
+  /// GET de un archivo binario (por ejemplo la receta en PDF, EXP-009, o el
+  /// logo de la clínica, CON-010); [acepta] dice qué tipos se piden.
   /// Devuelve los bytes tal cual llegan; en 4xx/5xx lanza [ErrorDeApi] con el
   /// mensaje del sobre, que el backend manda como JSON aunque el éxito sea
   /// binario. Usa el mismo interceptor de sesión que el resto.
   Future<Uint8List> descargar(
     String ruta, {
     Map<String, Object?>? parametros,
+    String acepta = 'application/pdf',
   }) async {
     final Response<Object?> respuesta;
     try {
@@ -92,7 +94,7 @@ class ApiCliente {
         options: Options(
           method: 'GET',
           responseType: ResponseType.bytes,
-          headers: {Headers.acceptHeader: 'application/pdf'},
+          headers: {Headers.acceptHeader: acepta},
         ),
       );
     } on DioException catch (e) {
@@ -106,6 +108,46 @@ class ApiCliente {
       );
     }
     return datos is Uint8List ? datos : Uint8List.fromList(datos);
+  }
+
+  /// PUT de un archivo binario con su [tipo] MIME (por ejemplo el logo de la
+  /// clínica). La respuesta es el sobre JSON de siempre.
+  Future<void> subirArchivo(
+    String ruta,
+    Uint8List bytes, {
+    required String tipo,
+  }) async {
+    final Response<Object?> respuesta;
+    try {
+      respuesta = await _dio.request<Object?>(
+        ruta,
+        data: bytes,
+        options: Options(
+          method: 'PUT',
+          contentType: tipo,
+          headers: {Headers.contentLengthHeader: bytes.length},
+        ),
+      );
+    } on DioException catch (e) {
+      throw _traducirError(e);
+    }
+    _traducirExito(respuesta, (_) {});
+  }
+
+  /// DELETE. Un 204 no trae cuerpo; si llega un sobre, se lee como siempre.
+  Future<void> borrar(String ruta) async {
+    final Response<Object?> respuesta;
+    try {
+      respuesta = await _dio.request<Object?>(
+        ruta,
+        options: Options(method: 'DELETE'),
+      );
+    } on DioException catch (e) {
+      throw _traducirError(e);
+    }
+    final cuerpo = respuesta.data;
+    if (respuesta.statusCode == 204 || cuerpo == null || cuerpo == '') return;
+    _traducirExito(respuesta, (_) {});
   }
 
   Future<T> solicitar<T>(

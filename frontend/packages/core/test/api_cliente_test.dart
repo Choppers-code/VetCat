@@ -461,6 +461,73 @@ void main() {
     });
   });
 
+  group('archivos de la consola', () {
+    final png = Uint8List.fromList([0x89, 0x50, 0x4E, 0x47]);
+
+    test('descargar pide el tipo indicado', () async {
+      red.responderBytes(200, png, tipo: 'image/png');
+
+      final bytes = await api.descargar(
+        '/clinica/logo',
+        acepta: 'image/png, image/jpeg',
+      );
+
+      expect(bytes, png);
+      expect(
+        red.cabeceras.single[Headers.acceptHeader],
+        'image/png, image/jpeg',
+      );
+    });
+
+    test('subirArchivo manda los bytes con su tipo por PUT', () async {
+      red.responder(200, exito(null));
+
+      await api.subirArchivo('/clinica/logo', png, tipo: 'image/png');
+
+      final peticion = red.peticiones.single;
+      expect(peticion.method, 'PUT');
+      expect(peticion.contentType, 'image/png');
+      expect(peticion.data, png);
+      expect(red.cabeceras.single['Authorization'], 'Bearer token-viejo');
+    });
+
+    test('subirArchivo traduce un 422 con el mensaje del backend', () async {
+      red.responder(422, fallo('El logo pasa de 500 KB.'));
+
+      await expectLater(
+        api.subirArchivo('/clinica/logo', png, tipo: 'image/png'),
+        throwsA(
+          isA<ErrorDeApi>()
+              .having((e) => e.tipo, 'tipo', TipoDeError.entradaInvalida)
+              .having((e) => e.mensaje, 'mensaje', 'El logo pasa de 500 KB.'),
+        ),
+      );
+    });
+
+    test('borrar acepta un 204 sin cuerpo', () async {
+      red.responderBytes(204, const [], tipo: Headers.jsonContentType);
+
+      await api.borrar('/clinica/logo');
+
+      expect(red.peticiones.single.method, 'DELETE');
+    });
+
+    test('borrar traduce un 403', () async {
+      red.responder(403, fallo('Sin permiso'));
+
+      await expectLater(
+        api.borrar('/clinica/logo'),
+        throwsA(
+          isA<ErrorDeApi>().having(
+            (e) => e.tipo,
+            'tipo',
+            TipoDeError.prohibido,
+          ),
+        ),
+      );
+    });
+  });
+
   test('desdeEntorno exige la variable API_BASE_URL', () {
     expect(
       () => ApiCliente.desdeEntorno(tokens: tokens),
