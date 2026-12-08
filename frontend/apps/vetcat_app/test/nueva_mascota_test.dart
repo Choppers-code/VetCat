@@ -15,6 +15,10 @@ class AltasFalsas implements RepositorioDeMascotas {
   Future<MascotaResponse> ficha(int id) async => luna;
 
   @override
+  Future<MascotaResponse> editar(int id, MascotaActualizacionRequest datos) =>
+      throw UnimplementedError();
+
+  @override
   Future<MascotaResponse> registrar(MascotaRequest datos) async {
     registros.add(datos);
     final error = alRegistrar;

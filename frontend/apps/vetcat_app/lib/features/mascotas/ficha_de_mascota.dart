@@ -7,6 +7,7 @@ import '../agenda/repositorio_de_agenda.dart';
 import '../expediente/historial_clinico.dart';
 import '../expediente/repositorio_de_expediente.dart';
 import '../propietarios/estado_de_propietarios.dart';
+import '../propietarios/formulario_de_mascota.dart';
 import '../propietarios/pantallas_de_propietarios.dart';
 import '../vacunas/cartilla_de_vacunas.dart';
 import 'repositorio_de_mascotas.dart';
@@ -156,7 +157,23 @@ class _Cabecera extends ConsumerWidget {
       ),
       child: Column(
         children: [
-          const Align(alignment: Alignment.centerLeft, child: BackButton()),
+          Row(
+            children: [
+              const BackButton(),
+              const Spacer(),
+              // Todo el personal que abre la ficha puede editar sus datos
+              // generales (PRO-006); el backend vuelve a exigir el rol.
+              IconButton(
+                tooltip: 'Editar mascota',
+                icon: const Icon(Icons.edit_outlined),
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => FormularioDeMascota.editar(original: m),
+                  ),
+                ),
+              ),
+            ],
+          ),
           Container(
             width: 96,
             height: 96,

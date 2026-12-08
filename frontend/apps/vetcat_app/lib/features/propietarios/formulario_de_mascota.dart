@@ -19,13 +19,24 @@ num? leerPeso(String texto) {
   return peso == null || peso <= 0 || peso > 9999.99 ? null : peso;
 }
 
-/// Alta de una mascota de [propietario] (PRO-005). El backend vuelve a
-/// validar la fecha, el peso y la especie, y que el propietario sea de la
-/// clínica y esté activo.
+/// Alta de una mascota de [propietario] (PRO-005) o edición de [original]
+/// (PRO-006). El backend vuelve a validar la fecha, el peso y la especie, y en
+/// el alta que el propietario sea de la clínica y esté activo. La edición no
+/// ofrece cambiar el propietario (PRO-008).
 class FormularioDeMascota extends ConsumerStatefulWidget {
-  const FormularioDeMascota({required this.propietario, super.key});
+  const FormularioDeMascota({
+    required PropietarioResponse this.propietario,
+    super.key,
+  }) : original = null;
 
-  final PropietarioResponse propietario;
+  /// Edición: se abre con los datos actuales y al guardar vuelve a la ficha.
+  const FormularioDeMascota.editar({
+    required MascotaResponse this.original,
+    super.key,
+  }) : propietario = null;
+
+  final PropietarioResponse? propietario;
+  final MascotaResponse? original;
 
   @override
   ConsumerState<FormularioDeMascota> createState() => _Estado();
@@ -42,6 +53,20 @@ class _Estado extends ConsumerState<FormularioDeMascota> {
   DateTime? _nacimiento;
   bool _guardando = false;
   String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    final m = widget.original;
+    if (m == null) return;
+    _nombre.text = m.nombre;
+    _raza.text = m.raza ?? '';
+    _peso.text = m.pesoKg?.toString() ?? '';
+    _notas.text = m.notas ?? '';
+    _especie = m.especie;
+    _sexo = m.sexo;
+    _nacimiento = m.fechaNacimiento;
+  }
 
   @override
   void dispose() {
@@ -68,34 +93,63 @@ class _Estado extends ConsumerState<FormularioDeMascota> {
 
   Future<void> _guardar() async {
     if (!_clave.currentState!.validate()) return;
-    final propietario = widget.propietario;
     setState(() {
       _guardando = true;
       _error = null;
     });
+    final nombre = _nombre.text.trim();
+    final raza = _vacioA(_raza.text);
+    final peso = _vacioA(_peso.text) == null ? null : leerPeso(_peso.text);
+    final notas = _vacioA(_notas.text);
+    final repositorio = ref.read(repositorioDeMascotasProvider);
     try {
-      final guardada = await ref
-          .read(repositorioDeMascotasProvider)
-          .registrar(
-            MascotaRequest(
-              propietarioId: propietario.id,
-              nombre: _nombre.text.trim(),
-              especie: _especie!,
-              raza: _vacioA(_raza.text),
-              sexo: _sexo,
-              fechaNacimiento: _nacimiento,
-              pesoKg: _vacioA(_peso.text) == null ? null : leerPeso(_peso.text),
-              notas: _vacioA(_notas.text),
-            ),
-          );
+      final original = widget.original;
+      final MascotaResponse guardada;
+      if (original == null) {
+        guardada = await repositorio.registrar(
+          MascotaRequest(
+            propietarioId: widget.propietario!.id,
+            nombre: nombre,
+            especie: _especie!,
+            raza: raza,
+            sexo: _sexo,
+            fechaNacimiento: _nacimiento,
+            pesoKg: peso,
+            notas: notas,
+          ),
+        );
+      } else {
+        guardada = await repositorio.editar(
+          original.id,
+          MascotaActualizacionRequest(
+            nombre: nombre,
+            especie: _especie!,
+            raza: raza,
+            sexo: _sexo,
+            fechaNacimiento: _nacimiento,
+            pesoKg: peso,
+            notas: notas,
+          ),
+        );
+      }
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('${guardada.nombre} registrada')));
+      final propietarioId = guardada.propietarioId;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            '${guardada.nombre} ${original == null ? 'registrada' : 'guardada'}',
+          ),
+        ),
+      );
       ref
-        ..invalidate(fichaProvider(propietario.id))
+        ..invalidate(fichaProvider(propietarioId))
         ..invalidate(resultadosProvider);
-      ref.read(pasoProvider.notifier).ir(PasoFicha(propietario.id));
+      if (original == null) {
+        ref.read(pasoProvider.notifier).ir(PasoFicha(propietarioId));
+      } else {
+        ref.invalidate(mascotaProvider(original.id));
+        Navigator.of(context).pop();
+      }
     } on Object catch (e) {
       if (!mounted) return;
       setState(() {
@@ -108,17 +162,23 @@ class _Estado extends ConsumerState<FormularioDeMascota> {
   @override
   Widget build(BuildContext context) {
     final nacimiento = _nacimiento;
+    final propietario = widget.propietario;
     return Scaffold(
+      appBar: propietario == null
+          ? AppBar(title: const Text('Editar mascota'))
+          : null,
       body: Form(
         key: _clave,
         child: ListView(
           padding: const EdgeInsets.all(VetcatEspaciado.m),
           children: [
-            Text(
-              'Nueva mascota de ${widget.propietario.nombre}',
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
-            const SizedBox(height: VetcatEspaciado.m),
+            if (propietario != null) ...[
+              Text(
+                'Nueva mascota de ${propietario.nombre}',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              const SizedBox(height: VetcatEspaciado.m),
+            ],
             TextFormField(
               controller: _nombre,
               decoration: const InputDecoration(labelText: 'Nombre'),
