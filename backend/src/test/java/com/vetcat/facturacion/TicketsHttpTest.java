@@ -195,12 +195,16 @@ class TicketsHttpTest {
   }
 
   private long creaTicket(String lineas) throws Exception {
+    return creaTicketCon(borrador(lineas));
+  }
+
+  private long creaTicketCon(String cuerpo) throws Exception {
     String respuesta =
         mockMvc
             .perform(
                 post("/api/v1/tickets")
                     .contentType(MediaType.APPLICATION_JSON)
-                    .content(borrador(lineas))
+                    .content(cuerpo)
                     .header("Authorization", como("recepcionista")))
             .andExpect(status().isCreated())
             .andReturn()
@@ -562,6 +566,172 @@ class TicketsHttpTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data.tickets.length()").value(1))
         .andExpect(jsonPath("$.data.tickets[0].folio").value(1));
+  }
+
+  @Test
+  void lista_solo_los_borradores_con_lineas_pendientes_de_cobro() throws Exception {
+    long pendiente = creaTicket("{\"conceptoId\":1,\"cantidad\":2}");
+    long cobrado = creaTicket("{\"conceptoId\":2,\"cantidad\":1}");
+    long cancelado = creaTicket("{\"conceptoId\":1,\"cantidad\":1}");
+    // Un borrador sin líneas no se puede cobrar: no se lista.
+    jdbc.update("INSERT INTO " + clinica.esquema() + ".ticket (total) VALUES (0)");
+
+    for (long id : new long[] {cobrado, cancelado}) {
+      mockMvc
+          .perform(
+              post("/api/v1/tickets/" + id + "/emitir")
+                  .contentType(MediaType.APPLICATION_JSON)
+                  .content("{\"recibido\":500}")
+                  .header("Authorization", como("recepcionista")))
+          .andExpect(status().isOk());
+    }
+    mockMvc
+        .perform(
+            post("/api/v1/tickets/" + cancelado + "/cancelar")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"motivo\":\"Error de cobro\"}")
+                .header("Authorization", como("clinica_admin")))
+        .andExpect(status().isOk());
+
+    mockMvc
+        .perform(get("/api/v1/tickets/pendientes").header("Authorization", como("recepcionista")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.length()").value(1))
+        .andExpect(jsonPath("$.data[0].id").value(pendiente))
+        .andExpect(jsonPath("$.data[0].estado").value("BORRADOR"))
+        .andExpect(jsonPath("$.data[0].origen").value("RECEPCION"))
+        .andExpect(jsonPath("$.data[0].importe").value(500.0))
+        .andExpect(jsonPath("$.data[0].conceptos.length()").value(1))
+        .andExpect(jsonPath("$.data[0].conceptos[0].nombre").value("Consulta"))
+        .andExpect(jsonPath("$.data[0].conceptos[0].cantidad").value(2))
+        .andExpect(jsonPath("$.data[0].conceptos[0].precioUnitario").value(250.0))
+        .andExpect(jsonPath("$.data[0].conceptos[0].subtotal").value(500.0));
+  }
+
+  @Test
+  void filtra_los_pendientes_por_propietario_y_mascota() throws Exception {
+    long ana = propietario("Ana");
+    long luna = mascota(ana, "Luna");
+    long michi = mascota(ana, "Michi");
+    long beto = propietario("Beto");
+    long rex = mascota(beto, "Rex");
+    long deLuna =
+        creaTicketCon(
+            "{\"lineas\":[{\"conceptoId\":1,\"cantidad\":1}],\"propietarioId\":"
+                + ana
+                + ",\"mascotaId\":"
+                + luna
+                + "}");
+    long deMichi =
+        creaTicketCon(
+            "{\"lineas\":[{\"conceptoId\":1,\"cantidad\":2}],\"propietarioId\":"
+                + ana
+                + ",\"mascotaId\":"
+                + michi
+                + "}");
+    long deRex =
+        creaTicketCon(
+            "{\"lineas\":[{\"conceptoId\":2,\"cantidad\":1}],\"propietarioId\":"
+                + beto
+                + ",\"mascotaId\":"
+                + rex
+                + "}");
+
+    mockMvc
+        .perform(
+            get("/api/v1/tickets/pendientes")
+                .param("propietarioId", String.valueOf(ana))
+                .header("Authorization", como("recepcionista")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.length()").value(2))
+        .andExpect(jsonPath("$.data[0].id").value(deLuna))
+        .andExpect(jsonPath("$.data[1].id").value(deMichi));
+
+    mockMvc
+        .perform(
+            get("/api/v1/tickets/pendientes")
+                .param("mascotaId", String.valueOf(rex))
+                .header("Authorization", como("recepcionista")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.length()").value(1))
+        .andExpect(jsonPath("$.data[0].id").value(deRex));
+
+    mockMvc
+        .perform(
+            get("/api/v1/tickets/pendientes")
+                .param("propietarioId", String.valueOf(ana))
+                .param("mascotaId", String.valueOf(michi))
+                .header("Authorization", como("recepcionista")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.length()").value(1))
+        .andExpect(jsonPath("$.data[0].id").value(deMichi));
+
+    mockMvc
+        .perform(
+            get("/api/v1/tickets/pendientes")
+                .param("propietarioId", String.valueOf(beto))
+                .param("mascotaId", String.valueOf(luna))
+                .header("Authorization", como("recepcionista")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.length()").value(0));
+  }
+
+  @Test
+  void los_pendientes_exigen_rol_de_caja_y_plan_de_ventas() throws Exception {
+    creaTicket("{\"conceptoId\":1,\"cantidad\":1}");
+
+    for (String rol : List.of("veterinario", "cliente")) {
+      mockMvc
+          .perform(get("/api/v1/tickets/pendientes").header("Authorization", como(rol)))
+          .andExpect(status().isForbidden());
+    }
+    mockMvc.perform(get("/api/v1/tickets/pendientes")).andExpect(status().isUnauthorized());
+
+    Long plan =
+        jdbc.queryForObject(
+            "SELECT plan_id FROM catalogo.clinica WHERE id = ?", Long.class, clinica.id());
+    jdbc.update("DELETE FROM catalogo.plan_funcion WHERE plan_id = ? AND funcion = 'ventas'", plan);
+    mockMvc
+        .perform(get("/api/v1/tickets/pendientes").header("Authorization", como("recepcionista")))
+        .andExpect(status().is(422))
+        .andExpect(jsonPath("$.success").value(false));
+  }
+
+  @Test
+  void un_pendiente_de_importe_cero_se_lista_sin_inventar_concepto_ni_precio() throws Exception {
+    jdbc.update(
+        "INSERT INTO "
+            + clinica.esquema()
+            + ".concepto (nombre, tipo, precio) VALUES ('Cortesía', 'SERVICIO', 0)");
+    long id = creaTicket("{\"conceptoId\":3,\"cantidad\":1}");
+
+    mockMvc
+        .perform(get("/api/v1/tickets/pendientes").header("Authorization", como("recepcionista")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.length()").value(1))
+        .andExpect(jsonPath("$.data[0].id").value(id))
+        .andExpect(jsonPath("$.data[0].importe").value(0))
+        .andExpect(jsonPath("$.data[0].conceptos[0].nombre").value("Cortesía"))
+        .andExpect(jsonPath("$.data[0].conceptos[0].precioUnitario").value(0));
+  }
+
+  private long propietario(String nombre) {
+    return jdbc.queryForObject(
+        "INSERT INTO "
+            + clinica.esquema()
+            + ".propietario (nombre, telefono) VALUES (?, '551234') RETURNING id",
+        Long.class,
+        nombre);
+  }
+
+  private long mascota(long propietarioId, String nombre) {
+    return jdbc.queryForObject(
+        "INSERT INTO "
+            + clinica.esquema()
+            + ".mascota (propietario_id, nombre, especie) VALUES (?, ?, 'PERRO') RETURNING id",
+        Long.class,
+        propietarioId,
+        nombre);
   }
 
   @Test
