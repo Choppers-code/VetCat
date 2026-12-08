@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vetcat_admin/datos/modelos_de_personal.dart';
+import 'package:vetcat_admin/features/clinica/personal.dart';
+import 'package:vetcat_admin/sesion/controlador_de_sesion.dart';
+import 'package:vetcat_ui/vetcat_ui.dart';
 
 import 'apoyo.dart';
 
@@ -263,6 +267,138 @@ void main() {
     });
   });
 
+  group('alta', () {
+    setUp(() {
+      e.personal.lista = [
+        miembro('a', nombre: 'Ana Torres', roles: ['clinica_admin']),
+      ];
+    });
+
+    Future<void> abrirAlta(WidgetTester tester) async {
+      await abrirPersonal(tester);
+      await tester.tap(find.text('Nueva persona'));
+      await tester.pumpAndSettle();
+    }
+
+    Finder campo(String etiqueta) =>
+        find.widgetWithText(TextFormField, etiqueta);
+    Finder casilla(String rol) => find.widgetWithText(CheckboxListTile, rol);
+
+    Future<void> elegirRol(WidgetTester tester, String rol) async {
+      await tester.ensureVisible(casilla(rol));
+      await tester.tap(casilla(rol));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> llenarValido(WidgetTester tester) async {
+      await tester.enterText(campo('Correo'), 'nueva@vetcat.mx');
+      await tester.enterText(campo('Nombre'), 'Nora Vega');
+      await elegirRol(tester, 'Veterinario');
+    }
+
+    testWidgets('da de alta con roles múltiples y refresca la lista', (
+      tester,
+    ) async {
+      await abrirAlta(tester);
+      final listadosAntes = e.personal.listados;
+
+      await tester.enterText(campo('Correo'), ' nueva@vetcat.mx ');
+      await tester.enterText(campo('Nombre'), ' Nora Vega ');
+      await elegirRol(tester, 'Veterinario');
+      await elegirRol(tester, 'Recepción');
+      await tester.tap(find.text('Dar de alta'));
+      await tester.pumpAndSettle();
+
+      expect(e.personal.altas.single.aJson(), {
+        'correo': 'nueva@vetcat.mx',
+        'nombre': 'Nora Vega',
+        'roles': ['veterinario', 'recepcionista'],
+      });
+      expect(e.personal.listados, greaterThan(listadosAntes));
+      expect(find.text('Nora Vega'), findsOneWidget);
+      expect(find.text('Persona agregada al personal.'), findsOneWidget);
+    });
+
+    testWidgets('un correo inválido no llama al backend', (tester) async {
+      await abrirAlta(tester);
+
+      await tester.enterText(campo('Correo'), 'sin-arroba');
+      await tester.enterText(campo('Nombre'), 'Nora Vega');
+      await elegirRol(tester, 'Veterinario');
+      await tester.tap(find.text('Dar de alta'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Correo no válido'), findsOneWidget);
+      expect(e.personal.altas, isEmpty);
+    });
+
+    testWidgets('sin ningún rol no deja enviar', (tester) async {
+      await abrirAlta(tester);
+
+      await tester.enterText(campo('Correo'), 'nueva@vetcat.mx');
+      await tester.enterText(campo('Nombre'), 'Nora Vega');
+
+      expect(find.text('Elige al menos un rol.'), findsOneWidget);
+      expect(
+        tester
+            .widget<TextButton>(find.widgetWithText(TextButton, 'Dar de alta'))
+            .onPressed,
+        isNull,
+      );
+      expect(e.personal.altas, isEmpty);
+    });
+
+    for (final (estado, mensaje) in [
+      (409, 'La clínica se quedaría sin administrador activo'),
+      (422, 'El plan de la clínica no permite más usuarios'),
+    ]) {
+      testWidgets('un $estado muestra el mensaje del backend', (tester) async {
+        e.personal.error = errorDeApi(estado, mensaje);
+        await abrirAlta(tester);
+
+        await llenarValido(tester);
+        await tester.tap(find.text('Dar de alta'));
+        await tester.pumpAndSettle();
+
+        expect(find.text(mensaje), findsOneWidget);
+        expect(find.byType(AlertDialog), findsOneWidget);
+        expect(e.personal.altas, isEmpty);
+      });
+    }
+
+    testWidgets('un 503 avisa que cuentas o correo no están disponibles', (
+      tester,
+    ) async {
+      e.personal.error = errorDeApi(
+        503,
+        'KeycloakConnectionException: no se pudo crear el usuario',
+      );
+      await abrirAlta(tester);
+
+      await llenarValido(tester);
+      await tester.tap(find.text('Dar de alta'));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('KeycloakConnectionException'), findsNothing);
+      expect(find.textContaining('no está disponible'), findsOneWidget);
+      expect(e.personal.altas, isEmpty);
+    });
+  });
+
+  testWidgets('el administrador de la clínica ve el botón de alta', (
+    tester,
+  ) async {
+    await _abrirPantallaConRoles(tester, e, ['clinica_admin']);
+
+    expect(find.text('Nueva persona'), findsOneWidget);
+  });
+
+  testWidgets('otro rol de la clínica no ve el botón de alta', (tester) async {
+    await _abrirPantallaConRoles(tester, e, ['veterinario']);
+
+    expect(find.text('Nueva persona'), findsNothing);
+  });
+
   test('el modelo lee el contrato y el cuerpo omite un nombre vacío', () {
     final m = MiembroDelPersonal.desdeJson({
       'keycloakId': '7b0c',
@@ -278,5 +414,53 @@ void main() {
     expect(const RolesRequest(roles: ['veterinario']).aJson(), {
       'roles': ['veterinario'],
     });
+    expect(
+      const PersonalRequest(
+        correo: ' nora@vetcat.mx ',
+        nombre: ' Nora Vega ',
+        roles: ['veterinario', 'recepcionista'],
+      ).aJson(),
+      {
+        'correo': 'nora@vetcat.mx',
+        'nombre': 'Nora Vega',
+        'roles': ['veterinario', 'recepcionista'],
+      },
+    );
   });
+}
+
+/// Abre la pantalla de personal directamente, sin el router, para probar qué
+/// ofrece según el rol de la clínica.
+Future<void> _abrirPantallaConRoles(
+  WidgetTester tester,
+  Entorno entorno,
+  List<String> roles,
+) async {
+  final estado = ConSesion(
+    identidad: SesionFalsa(rolesDePrueba: {'otro'}),
+    clinicas: [clinica(1, roles: roles)],
+    clinica: sesionDe(1, roles: roles),
+  );
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [
+        ...entorno.overrides,
+        sesionProvider.overrideWith(() => _SesionFija(estado)),
+      ],
+      child: MaterialApp(
+        theme: VetcatTema.claro,
+        home: const Scaffold(body: PantallaDePersonal()),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+class _SesionFija extends ControladorDeSesion {
+  _SesionFija(this.estado);
+
+  final EstadoDeSesion estado;
+
+  @override
+  EstadoDeSesion build() => estado;
 }

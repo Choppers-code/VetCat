@@ -37,6 +37,26 @@ class MiembroDelPersonal {
   final String? nombre;
 }
 
+/// Cuerpo de `POST /clinica/personal`: alta (o actualización) de una persona
+/// por su correo (CON-002).
+class PersonalRequest {
+  const PersonalRequest({
+    required this.correo,
+    required this.nombre,
+    required this.roles,
+  });
+
+  final String correo;
+  final String nombre;
+  final List<String> roles;
+
+  Map<String, Object?> aJson() => {
+    'correo': correo.trim(),
+    'nombre': nombre.trim(),
+    'roles': roles,
+  };
+}
+
 /// Cuerpo de `PUT /clinica/personal/{keycloakId}/roles`. Un [nombre] vacío no
 /// cambia el que ya tiene.
 class RolesRequest {
