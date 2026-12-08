@@ -6,14 +6,15 @@ import '../../datos/errores.dart';
 import '../../datos/modelos_de_plataforma.dart';
 import '../../datos/proveedores.dart';
 import '../comunes.dart';
+import 'alta_de_clinica.dart';
 
 String _fechaIso(DateTime fecha) =>
     '${fecha.year.toString().padLeft(4, '0')}-'
     '${fecha.month.toString().padLeft(2, '0')}-'
     '${fecha.day.toString().padLeft(2, '0')}';
 
-/// Clínicas de la plataforma con plan, vigencia y uso; desde aquí se asigna
-/// plan y se registra un pago.
+/// Clínicas de la plataforma con plan, vigencia y uso; desde aquí se da de
+/// alta una clínica, se asigna plan y se registra un pago.
 class PantallaDeClinicasDePlataforma extends ConsumerWidget {
   const PantallaDeClinicasDePlataforma({super.key});
 
@@ -36,6 +37,15 @@ class PantallaDeClinicasDePlataforma extends ConsumerWidget {
                   style: Theme.of(context).textTheme.headlineMedium,
                 ),
               ),
+              SizedBox(
+                width: 180,
+                child: FilledButton.icon(
+                  onPressed: () => _darDeAlta(context, ref, planes),
+                  icon: const Icon(Icons.add_business_outlined),
+                  label: const Text('Nueva clínica'),
+                ),
+              ),
+              const SizedBox(width: VetcatEspaciado.s),
               IconButton(
                 tooltip: 'Actualizar',
                 onPressed: () {
@@ -129,6 +139,28 @@ class PantallaDeClinicasDePlataforma extends ConsumerWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Future<void> _darDeAlta(
+    BuildContext context,
+    WidgetRef ref,
+    List<PlanDePlataforma> planes,
+  ) async {
+    final resultado = await showDialog<AltaRealizada>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => DialogoDeAltaDeClinica(planes: planes),
+    );
+    if (resultado == null || !context.mounted) return;
+    ref.invalidate(clinicasDePlataformaProvider);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          '${resultado.clinica.nombre} creada. ${resultado.administrador} '
+          'recibirá un correo para fijar su contraseña.',
+        ),
       ),
     );
   }
