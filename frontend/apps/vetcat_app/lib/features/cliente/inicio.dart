@@ -138,10 +138,7 @@ class InicioDeCliente extends ConsumerWidget {
               alReintentar: () => ref.invalidate(misMascotasProvider),
             ),
             data: (lista) => lista.isEmpty
-                ? const VetcatMensaje(
-                    'Aún no tienes mascotas vinculadas. '
-                    'Pídele a tu clínica un código de vinculación.',
-                  )
+                ? const VetcatMensaje(mensajeSinMascotas)
                 : _ResumenDeMascotas(lista),
           ),
         ],
