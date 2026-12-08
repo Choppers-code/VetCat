@@ -572,6 +572,7 @@ class _DialogoTicketDetalleState extends ConsumerState<DialogoTicketDetalle> {
       if (!mounted) return false;
       ref.invalidate(ticketDeCajaProvider(widget.ticketId));
       ref.invalidate(ticketsDeCajaProvider);
+      ref.invalidate(cargosPendientesDeCajaProvider);
       if (cerrar) {
         Navigator.of(context).pop();
         return true;
@@ -584,6 +585,10 @@ class _DialogoTicketDetalleState extends ConsumerState<DialogoTicketDetalle> {
       return true;
     } on Object catch (error) {
       if (!mounted) return false;
+      // El cargo pudo cambiar en otra sesión: se recarga la ficha para
+      // mostrar su estado real (por ejemplo, ya cobrado) y no un borrador
+      // que ya no lo es.
+      ref.invalidate(ticketDeCajaProvider(widget.ticketId));
       setState(() {
         _trabajando = false;
         _error = mensajeDeError(error);

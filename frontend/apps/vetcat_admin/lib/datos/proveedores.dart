@@ -221,3 +221,11 @@ final ticketDeCajaProvider = FutureProvider.autoDispose.family<Ticket, int>((
   ref.watch(clinicaActivaProvider);
   return ref.watch(repositorioDeCajaProvider).ticket(id);
 });
+
+/// Cargos en borrador pendientes de cobro de la clínica activa, filtrados por
+/// propietario y/o mascota (FAC-002 y VAC-006).
+final cargosPendientesDeCajaProvider = FutureProvider.autoDispose
+    .family<List<CargoPendiente>, FiltrosDeCargosPendientes>((ref, filtros) {
+      ref.watch(clinicaActivaProvider);
+      return ref.watch(repositorioDeCajaProvider).cargosPendientes(filtros);
+    });

@@ -281,6 +281,104 @@ class ListadoDeTickets {
   final Dinero total;
 }
 
+/// Línea de un cargo pendiente: el nombre y el precio que se copiaron del
+/// concepto al abrir el borrador.
+class ConceptoPendiente {
+  const ConceptoPendiente({
+    required this.nombre,
+    required this.cantidad,
+    required this.precioUnitario,
+    required this.subtotal,
+  });
+
+  factory ConceptoPendiente.desdeJson(Map<String, Object?> json) =>
+      ConceptoPendiente(
+        nombre: json['nombre']! as String,
+        cantidad: (json['cantidad']! as num).toInt(),
+        precioUnitario: Dinero.desdeJson(json['precioUnitario']),
+        subtotal: Dinero.desdeJson(json['subtotal']),
+      );
+
+  final String nombre;
+  final int cantidad;
+  final Dinero precioUnitario;
+  final Dinero subtotal;
+}
+
+/// Cargo en borrador pendiente de cobro (FAC-002 y VAC-006): lo que dejó una
+/// vacuna o lo abierto a mano. No lleva datos clínicos; el importe es el del
+/// backend y no se recalcula aquí.
+class CargoPendiente {
+  const CargoPendiente({
+    required this.id,
+    required this.estado,
+    required this.origen,
+    required this.conceptos,
+    required this.importe,
+    required this.mascotaId,
+    required this.propietarioId,
+    required this.creadoEn,
+  });
+
+  factory CargoPendiente.desdeJson(Map<String, Object?> json) => CargoPendiente(
+    id: (json['id']! as num).toInt(),
+    estado: json['estado']! as String,
+    origen: json['origen']! as String,
+    conceptos: [
+      for (final concepto in (json['conceptos'] as List<Object?>? ?? const []))
+        ConceptoPendiente.desdeJson(concepto! as Map<String, Object?>),
+    ],
+    importe: Dinero.desdeJson(json['importe']),
+    mascotaId: (json['mascotaId'] as num?)?.toInt(),
+    propietarioId: (json['propietarioId'] as num?)?.toInt(),
+    creadoEn: json['creadoEn'] as String?,
+  );
+
+  final int id;
+  final String estado;
+  final String origen;
+  final List<ConceptoPendiente> conceptos;
+  final Dinero importe;
+  final int? mascotaId;
+  final int? propietarioId;
+  final String? creadoEn;
+
+  String get origenVisible => switch (origen) {
+    'VACUNA' => 'Vacuna',
+    'RECEPCION' => 'Recepción',
+    _ => origen,
+  };
+
+  /// Conceptos anotados, con la cantidad solo cuando no es uno.
+  String get conceptosResumen => conceptos.isEmpty
+      ? 'Sin conceptos'
+      : conceptos
+            .map(
+              (concepto) => concepto.cantidad == 1
+                  ? concepto.nombre
+                  : '${concepto.nombre} ×${concepto.cantidad}',
+            )
+            .join(', ');
+
+  String get nombreCorto => 'Cargo #$id';
+}
+
+/// Filtros de los cargos pendientes: propietario y/o mascota, como los acepta
+/// la API. Es un record para que el provider se refresque solo cuando cambian.
+typedef FiltrosDeCargosPendientes = ({int? propietarioId, int? mascotaId});
+
+const FiltrosDeCargosPendientes sinFiltrosDeCargos = (
+  propietarioId: null,
+  mascotaId: null,
+);
+
+extension ParametrosDeCargosPendientes on FiltrosDeCargosPendientes {
+  Map<String, Object?> aParametros() => {
+    if (propietarioId != null) 'propietarioId': propietarioId,
+    if (mascotaId != null) 'mascotaId': mascotaId,
+  };
+}
+
 /// Filtros de FAC-008. Es un record para que el provider se refresque solo
 /// cuando cambian de verdad.
 typedef FiltrosDeTickets = ({

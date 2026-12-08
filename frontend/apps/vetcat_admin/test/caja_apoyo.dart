@@ -50,6 +50,32 @@ Ticket ticketDePrueba(
   mascotaId: null,
 );
 
+CargoPendiente cargoDePrueba(
+  int id, {
+  String origen = 'VACUNA',
+  String concepto = 'Vacuna antirrábica',
+  Dinero importe = const Dinero.centavos(25000),
+  int? mascotaId = 1,
+  int? propietarioId = 1,
+  String? creadoEn = '2026-12-07T10:30:00Z',
+}) => CargoPendiente(
+  id: id,
+  estado: 'BORRADOR',
+  origen: origen,
+  conceptos: [
+    ConceptoPendiente(
+      nombre: concepto,
+      cantidad: 1,
+      precioUnitario: importe,
+      subtotal: importe,
+    ),
+  ],
+  importe: importe,
+  mascotaId: mascotaId,
+  propietarioId: propietarioId,
+  creadoEn: creadoEn,
+);
+
 ResumenDeTicket resumen(Ticket t) => ResumenDeTicket(
   id: t.id,
   folio: t.folio,
@@ -84,6 +110,9 @@ class RepositorioDeCajaFalso implements RepositorioDeCaja {
   Dinero esperadoAlCerrar = const Dinero.centavos(125000);
   final Map<int, Ticket> fichas = {1: ticketDePrueba(1)};
   Object? errorAlListarTickets;
+  List<CargoPendiente> cargos = [];
+  Object? errorAlListarCargos;
+  final List<FiltrosDeCargosPendientes> filtrosDeCargosPedidos = [];
 
   final List<ConceptoRequest> conceptosCreados = [];
   final List<(int, ConceptoRequest)> conceptosEditados = [];
@@ -180,6 +209,21 @@ class RepositorioDeCajaFalso implements RepositorioDeCaja {
   }
 
   @override
+  Future<List<CargoPendiente>> cargosPendientes(
+    FiltrosDeCargosPendientes filtros,
+  ) async {
+    filtrosDeCargosPedidos.add(filtros);
+    if (errorAlListarCargos != null) throw errorAlListarCargos!;
+    return [
+      for (final cargo in cargos)
+        if ((filtros.propietarioId == null ||
+                cargo.propietarioId == filtros.propietarioId) &&
+            (filtros.mascotaId == null || cargo.mascotaId == filtros.mascotaId))
+          cargo,
+    ];
+  }
+
+  @override
   Future<Ticket> ticket(int id) async => fichas[id]!;
 
   @override
@@ -226,6 +270,7 @@ class RepositorioDeCajaFalso implements RepositorioDeCaja {
       cambio: recibido - anterior.total,
     );
     fichas[id] = pagada;
+    cargos.removeWhere((cargo) => cargo.id == id);
     return pagada;
   }
 
