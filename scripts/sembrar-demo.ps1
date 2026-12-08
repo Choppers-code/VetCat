@@ -26,7 +26,11 @@
       4. Propietarios y mascotas: Ana Torres (Luna y Rocky) y Beto Ruiz (Michi)
          en Norte; Carla Mendez (Nube) en Sur.
       5. Agenda de Norte: «Consultorio 1» con horario de 08:00 a 20:00 todos los
-         días, para crear citas (paso 8) sin SQL a mano.
+         días, y el mismo horario laboral para el veterinario de Norte
+         (dos.clinicas@vetcat.dev). Sin los dos no hay franjas libres (CON-006,
+         #562): ni «Nueva cita» ni «Pedir cita» ofrecen horarios. Si el
+         veterinario ya tiene horario ese día (por ejemplo, desde la consola), se
+         respeta y no se toca.
       6. Portal: vincula cliente@vetcat.dev con la ficha de Ana Torres, para que
          el cliente vea sus mascotas y sus citas sin canjear nada.
       7. Código de vinculación de un solo uso para la ficha de Beto Ruiz, con
@@ -352,8 +356,23 @@ SELECT m.id FROM $esquema.mascota m JOIN $esquema.propietario p ON p.id = m.prop
 WHERE m.nombre = 'Luna' AND p.telefono_normalizado = '5551110001' LIMIT 1;
 "@ | Select-Object -Last 1
     if (-not $veterinarioId -or -not $mascotaId) { throw "faltan datos: veterinarioId=$veterinarioId mascotaId=$mascotaId" }
+    # Horario laboral del veterinario (V30, CON-006): sin él no tiene franjas libres
+    # aunque el consultorio esté abierto (#562). Solo llena los días que no tienen
+    # ningún horario activo, así que repetir la semilla no choca con la restricción
+    # horario_veterinario_sin_solapes ni pisa un horario puesto desde la consola.
+    $diasConHorario = Invoke-Psql @"
+INSERT INTO $esquema.horario_veterinario (veterinario_id, dia_semana, inicio, fin)
+SELECT $veterinarioId, d, '08:00', '20:00' FROM generate_series(1, 7) AS d
+WHERE NOT EXISTS (
+    SELECT 1 FROM $esquema.horario_veterinario h
+    WHERE h.veterinario_id = $veterinarioId AND h.dia_semana = d AND h.activo
+);
+SELECT count(DISTINCT dia_semana) FROM $esquema.horario_veterinario
+WHERE veterinario_id = $veterinarioId AND activo;
+"@ | Select-Object -Last 1
+    if ($diasConHorario -ne '7') { throw "el veterinario $veterinarioId tiene horario en $diasConHorario de 7 días" }
     $paso8 = "veterinarioId=$veterinarioId, consultorioId=$consultorioId, mascotaId=$mascotaId (Luna)"
-    Add-Resultado '5. Agenda de Norte' 'OK' "consultorio $consultorioId con horario de 08:00 a 20:00 todos los días"
+    Add-Resultado '5. Agenda de Norte' 'OK' "consultorio $consultorioId y veterinario $veterinarioId con horario de 08:00 a 20:00 todos los días"
 } catch {
     Add-Resultado '5. Agenda de Norte' 'FALLA' $_.Exception.Message
 }
