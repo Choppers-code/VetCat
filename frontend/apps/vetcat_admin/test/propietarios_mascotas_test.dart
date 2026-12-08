@@ -258,6 +258,8 @@ void main() {
       activo: false,
       mascotas: [mascota(10, 1, 'Firulais')],
     );
+    // Solo se encuentra incluyendo lo dado de baja.
+    await tester.tap(find.text('Incluir dados de baja'));
     await buscar(tester, 'Ana');
     await tester.tap(find.text('Ana Torres'));
     await tester.pumpAndSettle();

@@ -6,10 +6,12 @@ import 'package:vetcat_ui/vetcat_ui.dart';
 
 import '../../datos/errores.dart';
 import '../../datos/proveedores.dart';
+import '../../datos/repositorio_de_mascotas.dart';
 import '../../datos/repositorio_de_propietarios.dart';
 import '../../navegacion/destinos.dart';
 import '../../sesion/controlador_de_sesion.dart';
 import '../comunes.dart';
+import 'dialogo_de_baja.dart';
 import 'dialogo_de_mascota.dart';
 import 'dialogo_de_propietario.dart';
 
@@ -32,13 +34,34 @@ class BusquedaDePropietarios extends Notifier<String> {
   void buscar(String texto) => state = texto.trim();
 }
 
+/// Si la búsqueda incluye lo dado de baja. Solo el administrador la ve y la
+/// usa: al resto el backend se lo niega.
+final incluirDadosDeBajaProvider = NotifierProvider<IncluirDadosDeBaja, bool>(
+  IncluirDadosDeBaja.new,
+);
+
+class IncluirDadosDeBaja extends Notifier<bool> {
+  @override
+  bool build() {
+    ref.watch(clinicaActivaProvider);
+    return false;
+  }
+
+  void cambiar({required bool incluir}) => state = incluir;
+}
+
 /// `null` mientras la búsqueda es demasiado corta.
 final resultadosDePropietariosProvider =
     FutureProvider.autoDispose<Pagina<ResultadoDeBusqueda>?>((ref) async {
       ref.watch(clinicaActivaProvider);
       final texto = ref.watch(busquedaDePropietariosProvider);
       if (texto.length < minimoDeLetras) return null;
-      return ref.watch(repositorioDePropietariosProvider).buscar(texto);
+      final inactivos =
+          ref.watch(incluirDadosDeBajaProvider) &&
+          _esAdmin(ref.watch(sesionProvider));
+      return ref
+          .watch(repositorioDePropietariosProvider)
+          .buscar(texto, incluirInactivos: inactivos);
     });
 
 final fichaDePropietarioProvider = FutureProvider.autoDispose
@@ -50,6 +73,32 @@ final fichaDePropietarioProvider = FutureProvider.autoDispose
 /// Si el plan incluye `visitas_domicilio` (PLA-004), según la sesión.
 bool _conDireccion(EstadoDeSesion estado) =>
     estado is ConSesion && estado.funciones.contains('visitas_domicilio');
+
+/// La baja y la reactivación son solo del `clinica_admin` (PRO-004, PRO-007).
+bool _esAdmin(EstadoDeSesion estado) =>
+    estado is ConSesion && estado.esAdminDeClinica;
+
+/// Ejecuta una baja o reactivación ya decidida, refresca la búsqueda y la
+/// ficha del propietario y avisa del resultado.
+Future<void> _cambiarEstado(
+  BuildContext context,
+  WidgetRef ref, {
+  required int propietarioId,
+  required Future<void> Function() accion,
+  required String exito,
+}) async {
+  final avisos = ScaffoldMessenger.of(context);
+  try {
+    await accion();
+  } on Object catch (e) {
+    avisos.showSnackBar(SnackBar(content: Text(mensajeDeError(e))));
+    return;
+  }
+  ref
+    ..invalidate(resultadosDePropietariosProvider)
+    ..invalidate(fichaDePropietarioProvider(propietarioId));
+  avisos.showSnackBar(SnackBar(content: Text(exito)));
+}
 
 /// Abre el alta o la edición; tras guardar refresca la búsqueda y la ficha.
 Future<PropietarioResponse?> _abrirDialogo(
@@ -157,6 +206,28 @@ class _PantallaDePropietariosState
                   child: const Text('Buscar'),
                 ),
               ),
+              if (_esAdmin(ref.watch(sesionProvider))) ...[
+                const SizedBox(width: VetcatEspaciado.m),
+                // Sin `CheckboxListTile`: su tinta falla al cambiar de
+                // clínica con la pantalla abierta.
+                InkWell(
+                  onTap: () => ref
+                      .read(incluirDadosDeBajaProvider.notifier)
+                      .cambiar(incluir: !ref.read(incluirDadosDeBajaProvider)),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Checkbox(
+                        value: ref.watch(incluirDadosDeBajaProvider),
+                        onChanged: (valor) => ref
+                            .read(incluirDadosDeBajaProvider.notifier)
+                            .cambiar(incluir: valor ?? false),
+                      ),
+                      const Text('Incluir dados de baja'),
+                    ],
+                  ),
+                ),
+              ],
             ],
           ),
           const SizedBox(height: VetcatEspaciado.m),
@@ -195,15 +266,22 @@ class _PantallaDePropietariosState
   }
 }
 
-class _Resultado extends StatelessWidget {
+class _Resultado extends ConsumerWidget {
   const _Resultado({required this.resultado});
 
   final ResultadoDeBusqueda resultado;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final propietario = resultado.propietario;
     final mascota = resultado.mascota;
+    // La ficha solo lista mascotas activas: una dada de baja se reactiva
+    // desde aquí, y antes debe estar activo su propietario.
+    final reactivable =
+        mascota != null &&
+        !mascota.activo &&
+        propietario.activo &&
+        _esAdmin(ref.watch(sesionProvider));
     return Card(
       child: ListTile(
         leading: const Icon(Icons.person_outline),
@@ -212,10 +290,29 @@ class _Resultado extends StatelessWidget {
           [
             propietario.telefono,
             if (mascota != null)
-              'Mascota: ${mascota.nombre} (${mascota.especie.etiqueta})',
+              'Mascota: ${mascota.nombre} (${mascota.especie.etiqueta})'
+                  '${mascota.activo ? '' : ', dada de baja'}',
           ].join(' · '),
         ),
-        trailing: propietario.activo
+        trailing: reactivable
+            ? SizedBox(
+                width: 140,
+                child: OutlinedButton.icon(
+                  onPressed: () => _cambiarEstado(
+                    context,
+                    ref,
+                    propietarioId: propietario.id,
+                    accion: () => ref
+                        .read(repositorioDeMascotasProvider)
+                        .reactivar(mascota.id),
+                    exito: '${mascota.nombre} reactivada.',
+                  ),
+                  icon: const Icon(Icons.restore),
+                  // El subtítulo ya nombra a la mascota.
+                  label: const Text('Reactivar'),
+                ),
+              )
+            : propietario.activo
             ? const Icon(Icons.chevron_right)
             : const EtiquetaDeEstado('DADO DE BAJA'),
         onTap: () => context.go(Rutas.propietario(propietario.id)),
@@ -310,10 +407,68 @@ class _Ficha extends ConsumerWidget {
     );
   }
 
+  Future<void> _darDeBaja(BuildContext context, WidgetRef ref) async {
+    final mascotas = propietario.mascotas;
+    final hecho = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => DialogoDeBaja(
+        titulo: 'Dar de baja a ${propietario.nombre}',
+        explicacion: [
+          if (mascotas.isEmpty)
+            'No tiene mascotas activas.'
+          else
+            'También quedan de baja sus mascotas activas: '
+                '${mascotas.map((m) => m.nombre).join(', ')}.',
+        ],
+        mascotaIds: {for (final m in mascotas) m.id},
+        darDeBaja: () => ref
+            .read(repositorioDePropietariosProvider)
+            .darDeBaja(propietario.id),
+      ),
+    );
+    if (hecho != true || !context.mounted) return;
+    ref
+      ..invalidate(fichaDePropietarioProvider(propietario.id))
+      ..invalidate(resultadosDePropietariosProvider);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('${propietario.nombre} dado de baja.')),
+    );
+  }
+
+  Future<void> _darDeBajaMascota(
+    BuildContext context,
+    WidgetRef ref,
+    MascotaResponse mascota,
+  ) async {
+    final hecho = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => DialogoDeBaja(
+        titulo: 'Dar de baja a ${mascota.nombre}',
+        explicacion: [
+          '${mascota.nombre} deja de aparecer en la ficha de '
+              '${propietario.nombre}.',
+        ],
+        mascotaIds: {mascota.id},
+        darDeBaja: () =>
+            ref.read(repositorioDeMascotasProvider).darDeBaja(mascota.id),
+      ),
+    );
+    if (hecho != true || !context.mounted) return;
+    ref
+      ..invalidate(fichaDePropietarioProvider(propietario.id))
+      ..invalidate(resultadosDePropietariosProvider);
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text('${mascota.nombre} dada de baja.')));
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final textos = Theme.of(context).textTheme;
     final conDireccion = _conDireccion(ref.watch(sesionProvider));
+    final admin = _esAdmin(ref.watch(sesionProvider));
     final direccion = propietario.direccion;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -338,19 +493,54 @@ class _Ficha extends ConsumerWidget {
         if (conDireccion || direccion != null)
           Text('Dirección: ${direccion ?? 'sin dirección'}'),
         if (propietario.activo)
-          SizedBox(
-            width: 160,
-            child: OutlinedButton.icon(
-              onPressed: () => _editar(context, ref),
-              icon: const Icon(Icons.edit_outlined),
-              label: const Text('Editar datos'),
-            ),
+          Row(
+            spacing: VetcatEspaciado.m,
+            children: [
+              SizedBox(
+                width: 160,
+                child: OutlinedButton.icon(
+                  onPressed: () => _editar(context, ref),
+                  icon: const Icon(Icons.edit_outlined),
+                  label: const Text('Editar datos'),
+                ),
+              ),
+              if (admin)
+                SizedBox(
+                  width: 160,
+                  child: OutlinedButton.icon(
+                    onPressed: () => _darDeBaja(context, ref),
+                    icon: const Icon(Icons.person_off_outlined),
+                    label: const Text('Dar de baja'),
+                  ),
+                ),
+            ],
           )
-        else
+        else ...[
           const Text(
             'El propietario está dado de baja: su ficha se conserva, pero no '
             'se edita.',
           ),
+          if (admin)
+            SizedBox(
+              width: 160,
+              child: FilledButton.icon(
+                onPressed: () => _cambiarEstado(
+                  context,
+                  ref,
+                  propietarioId: propietario.id,
+                  accion: () => ref
+                      .read(repositorioDePropietariosProvider)
+                      .reactivar(propietario.id),
+                  exito:
+                      '${propietario.nombre} reactivado. Sus mascotas siguen '
+                      'de baja: reactívalas desde la búsqueda con «Incluir '
+                      'dados de baja».',
+                ),
+                icon: const Icon(Icons.restore),
+                label: const Text('Reactivar'),
+              ),
+            ),
+        ],
         const SizedBox(height: VetcatEspaciado.m),
         Row(
           children: [
@@ -367,28 +557,46 @@ class _Ficha extends ConsumerWidget {
               ),
           ],
         ),
-        if (propietario.mascotas.isEmpty)
-          const Text('Sin mascotas activas.')
-        else
-          for (final mascota in propietario.mascotas)
-            Card(
-              child: ListTile(
-                leading: const Icon(Icons.pets_outlined),
-                title: Text(mascota.nombre),
-                subtitle: Text(_detalleDeMascota(mascota)),
-                trailing: propietario.activo
-                    ? SizedBox(
-                        width: 110,
-                        child: TextButton.icon(
-                          onPressed: () =>
-                              _mascota(context, ref, original: mascota),
-                          icon: const Icon(Icons.edit_outlined),
-                          label: const Text('Editar'),
+        if (propietario.mascotas.isEmpty) const Text('Sin mascotas activas.'),
+        if (admin)
+          const Text(
+            'Las mascotas dadas de baja no aparecen aquí: búscalas con '
+            '«Incluir dados de baja» para reactivarlas.',
+          ),
+        for (final mascota in propietario.mascotas)
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.pets_outlined),
+              title: Text(mascota.nombre),
+              subtitle: Text(_detalleDeMascota(mascota)),
+              trailing: propietario.activo
+                  ? Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        SizedBox(
+                          width: 110,
+                          child: TextButton.icon(
+                            onPressed: () =>
+                                _mascota(context, ref, original: mascota),
+                            icon: const Icon(Icons.edit_outlined),
+                            label: const Text('Editar'),
+                          ),
                         ),
-                      )
-                    : null,
-              ),
+                        if (admin)
+                          SizedBox(
+                            width: 140,
+                            child: TextButton.icon(
+                              onPressed: () =>
+                                  _darDeBajaMascota(context, ref, mascota),
+                              icon: const Icon(Icons.remove_circle_outline),
+                              label: const Text('Dar de baja'),
+                            ),
+                          ),
+                      ],
+                    )
+                  : null,
             ),
+          ),
       ],
     );
   }

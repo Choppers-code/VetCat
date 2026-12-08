@@ -37,6 +37,7 @@ MascotaResponse mascota(
   DateTime? fechaNacimiento,
   num? pesoKg,
   String? notas,
+  bool activo = true,
 }) => MascotaResponse(
   id: id,
   propietarioId: propietarioId,
@@ -47,7 +48,20 @@ MascotaResponse mascota(
   fechaNacimiento: fechaNacimiento,
   pesoKg: pesoKg,
   notas: notas,
-  activo: true,
+  activo: activo,
+);
+
+/// Cita pendiente de [mascotaId] con el veterinario 7.
+CitaResponse citaFutura(int id, int mascotaId, DateTime inicio) => CitaResponse(
+  id: id,
+  mascotaId: mascotaId,
+  veterinarioId: 7,
+  tipo: TipoDeCita.consultorio,
+  inicio: inicio,
+  fin: inicio.add(const Duration(minutes: 30)),
+  estado: EstadoDeCita.pendiente,
+  mascotaNombre: 'Mascota $mascotaId',
+  veterinarioNombre: 'Dra. Ruiz',
 );
 
 /// Propietarios por clínica, como el esquema de cada una: lo que se pide
@@ -75,6 +89,18 @@ class RepositorioDePropietariosFalso implements RepositorioDePropietarios {
   Object? errorAlLeer;
   int _siguiente = 100;
 
+  /// Lo que se pidió con `incluirInactivos`, en orden.
+  final List<bool> conInactivos = [];
+
+  /// `('baja' | 'reactivar', propietarioId)`.
+  final List<(String, int)> cambiosDeEstado = [];
+  final List<Object> erroresDeEstado = [];
+
+  /// Lo que devuelve `GET /citas`; `citasFuturas` filtra como el real.
+  final List<CitaResponse> citas = [];
+  final List<Set<int>> revisionesDeCitas = [];
+  Object? errorAlRevisarCitas;
+
   /// El falso de mascotas que comparte estos datos.
   late final RepositorioDeMascotasFalso mascotas;
 
@@ -82,17 +108,23 @@ class RepositorioDePropietariosFalso implements RepositorioDePropietarios {
       porClinica.putIfAbsent(_clinicaActiva(), () => {});
 
   @override
-  Future<Pagina<ResultadoDeBusqueda>> buscar(String texto) async {
+  Future<Pagina<ResultadoDeBusqueda>> buscar(
+    String texto, {
+    bool incluirInactivos = false,
+  }) async {
     busquedas.add((_clinicaActiva(), texto));
+    conInactivos.add(incluirInactivos);
     if (errorAlBuscar != null) throw errorAlBuscar!;
     final buscado = texto.toLowerCase();
     final resultados = <ResultadoDeBusqueda>[];
     for (final p in _datos.values) {
+      if (!p.activo && !incluirInactivos) continue;
       if (p.nombre.toLowerCase().contains(buscado) ||
           p.telefono.contains(buscado)) {
         resultados.add(ResultadoDeBusqueda(propietario: p));
       }
       for (final m in p.mascotas) {
+        if (!m.activo && !incluirInactivos) continue;
         if (m.nombre.toLowerCase().contains(buscado)) {
           resultados.add(ResultadoDeBusqueda(propietario: p, mascota: m));
         }
@@ -109,7 +141,40 @@ class RepositorioDePropietariosFalso implements RepositorioDePropietarios {
   @override
   Future<PropietarioResponse> ficha(int id) async {
     if (errorAlLeer != null) throw errorAlLeer!;
-    return _datos[id] ?? (throw errorDeApi(404, 'No existe'));
+    final p = _datos[id] ?? (throw errorDeApi(404, 'No existe'));
+    // Como el backend: la ficha solo trae las mascotas activas.
+    return p.copyWith(mascotas: [...p.mascotas.where((m) => m.activo)]);
+  }
+
+  @override
+  Future<PropietarioResponse> darDeBaja(int id) async {
+    cambiosDeEstado.add(('baja', id));
+    if (erroresDeEstado.isNotEmpty) throw erroresDeEstado.removeAt(0);
+    final p = _datos[id]!;
+    return _datos[id] = p.copyWith(
+      activo: false,
+      mascotas: [for (final m in p.mascotas) m.copyWith(activo: false)],
+    );
+  }
+
+  @override
+  Future<PropietarioResponse> reactivar(int id) async {
+    cambiosDeEstado.add(('reactivar', id));
+    if (erroresDeEstado.isNotEmpty) throw erroresDeEstado.removeAt(0);
+    return _datos[id] = _datos[id]!.copyWith(activo: true);
+  }
+
+  @override
+  Future<List<CitaResponse>> citasFuturas(
+    Set<int> mascotaIds,
+    DateTime ahora,
+  ) async {
+    revisionesDeCitas.add(mascotaIds);
+    if (errorAlRevisarCitas != null) throw errorAlRevisarCitas!;
+    return [
+      for (final c in citas)
+        if (mascotaIds.contains(c.mascotaId)) c,
+    ];
   }
 
   PropietarioResponse _guardar(int? id, PropietarioRequest datos) {
@@ -143,7 +208,8 @@ class RepositorioDeMascotasFalso implements RepositorioDeMascotas {
 
   final RepositorioDePropietariosFalso propietarios;
 
-  /// `('alta', propietarioId, cuerpo)` o `('editar', mascotaId, cuerpo)`.
+  /// `('alta', propietarioId, cuerpo)`, o `('editar' | 'baja' | 'reactivar',
+  /// mascotaId, cuerpo)`.
   final List<(String, int, Map<String, Object?>)> guardadas = [];
   final List<Object> errores = [];
   int _siguiente = 500;
@@ -186,10 +252,39 @@ class RepositorioDeMascotasFalso implements RepositorioDeMascotas {
   Future<MascotaResponse> editar(int id, MascotaRequest datos) async {
     guardadas.add(('editar', id, datos.aJson()));
     if (errores.isNotEmpty) throw errores.removeAt(0);
-    final dueno = propietarios._datos.values.firstWhere(
-      (p) => p.mascotas.any((m) => m.id == id),
+    return _guardar(_duenoDe(id).id, id, datos);
+  }
+
+  PropietarioResponse _duenoDe(int mascotaId) => propietarios._datos.values
+      .firstWhere((p) => p.mascotas.any((m) => m.id == mascotaId));
+
+  MascotaResponse _marcar(int id, {required bool activo}) {
+    final dueno = _duenoDe(id);
+    late MascotaResponse cambiada;
+    propietarios._datos[dueno.id] = dueno.copyWith(
+      mascotas: [
+        for (final m in dueno.mascotas)
+          if (m.id == id) cambiada = m.copyWith(activo: activo) else m,
+      ],
     );
-    return _guardar(dueno.id, id, datos);
+    return cambiada;
+  }
+
+  @override
+  Future<MascotaResponse> darDeBaja(int id) async {
+    guardadas.add(('baja', id, const {}));
+    if (errores.isNotEmpty) throw errores.removeAt(0);
+    return _marcar(id, activo: false);
+  }
+
+  @override
+  Future<MascotaResponse> reactivar(int id) async {
+    guardadas.add(('reactivar', id, const {}));
+    if (errores.isNotEmpty) throw errores.removeAt(0);
+    if (!_duenoDe(id).activo) {
+      throw errorDeApi(409, 'Reactiva primero al propietario de la mascota');
+    }
+    return _marcar(id, activo: true);
   }
 }
 
