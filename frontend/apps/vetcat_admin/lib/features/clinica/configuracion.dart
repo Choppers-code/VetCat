@@ -5,6 +5,7 @@ import 'package:vetcat_ui/vetcat_ui.dart';
 import '../../datos/errores.dart';
 import '../../datos/modelos_de_configuracion.dart';
 import '../../datos/proveedores.dart';
+import 'consultorios.dart';
 import 'logo_de_la_clinica.dart';
 
 /// Correo con forma mínima: algo, «@», algo, punto, algo. El backend lo
@@ -21,24 +22,32 @@ String? Function(String?) _maximo(int largo) =>
     ? 'Máximo $largo caracteres.'
     : null;
 
-/// Configuración de la clínica activa: datos generales y logo (CON-001,
-/// CON-010). Solo la ve `clinica_admin`: la guarda del router y el backend lo
-/// deciden.
+/// Configuración de la clínica activa: datos, logo y consultorios
+/// (CON-001, CON-005 y CON-010). Solo la ve `clinica_admin`: la guarda del
+/// router y el backend lo deciden.
 class PantallaDeConfiguracion extends StatelessWidget {
   const PantallaDeConfiguracion({super.key});
 
   @override
   Widget build(BuildContext context) => const DefaultTabController(
-    length: 2,
+    length: 3,
     child: Column(
       children: [
         TabBar(
           isScrollable: true,
-          tabs: [Tab(text: 'Datos'), Tab(text: 'Logo')],
+          tabs: [
+            Tab(text: 'Datos'),
+            Tab(text: 'Logo'),
+            Tab(text: 'Consultorios'),
+          ],
         ),
         Expanded(
           child: TabBarView(
-            children: [_DatosDeLaClinica(), SeccionLogo()],
+            children: [
+              _DatosDeLaClinica(),
+              SeccionLogo(),
+              SeccionConsultorios(),
+            ],
           ),
         ),
       ],
