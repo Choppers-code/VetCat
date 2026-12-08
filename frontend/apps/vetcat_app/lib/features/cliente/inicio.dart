@@ -6,6 +6,7 @@ import 'package:vetcat_ui/vetcat_ui.dart';
 
 import '../../navegacion/destinos.dart';
 import '../sesion/controlador_de_clinica.dart';
+import 'pedir_cita.dart';
 import 'repositorio_del_portal.dart';
 import 'textos_del_portal.dart';
 
@@ -94,6 +95,12 @@ class InicioDeCliente extends ConsumerWidget {
         children: [
           _Bienvenida(clinica: clinica),
           const SizedBox(height: VetcatEspaciado.l),
+          FilledButton.icon(
+            onPressed: () => abrirPedirCita(context, ref),
+            icon: const Icon(Icons.add),
+            label: const Text('Pedir cita'),
+          ),
+          const SizedBox(height: VetcatEspaciado.m),
           Row(
             children: [
               Expanded(

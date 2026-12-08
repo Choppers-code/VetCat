@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:vetcat_app/features/cliente/inicio.dart';
+import 'package:vetcat_app/features/cliente/pedir_cita.dart';
 import 'package:vetcat_app/features/cliente/repositorio_del_portal.dart';
 import 'package:vetcat_app/navegacion/destinos.dart';
 import 'package:vetcat_core/vetcat_core.dart';
@@ -58,6 +59,7 @@ void main() {
       expect(find.text('Hola, te damos la bienvenida'), findsOneWidget);
       expect(find.text('Ver mascotas'), findsOneWidget);
       expect(find.text('Ver citas'), findsOneWidget);
+      expect(find.text('Pedir cita'), findsOneWidget);
       // Luna aparece en la cita y en el resumen de mascotas.
       expect(find.text('Luna'), findsNWidgets(2));
       expect(find.textContaining('vie 4 dic · 09:30'), findsOneWidget);
@@ -129,6 +131,37 @@ void main() {
       await tester.tap(find.text('Reintentar'));
       await tester.pumpAndSettle();
       expect(find.text('Toby'), findsOneWidget);
+    });
+
+    testWidgets('«Pedir cita» abre la pantalla completa del portal', (
+      tester,
+    ) async {
+      await entrar(tester);
+
+      await tester.tap(find.text('Pedir cita'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(PantallaPedirCita), findsOneWidget);
+      // Se abre fuera de la barra del portal.
+      expect(find.byType(NavigationBar), findsNothing);
+    });
+
+    testWidgets('«Pedir cita» es del cliente, no de la vista profesional', (
+      tester,
+    ) async {
+      e.repositorio
+        ..lista = [
+          clinica(1, roles: const ['veterinario', 'cliente']),
+        ]
+        ..alAbrir[1] = sesionDe(1, roles: const ['veterinario', 'cliente']);
+      await entrar(tester);
+
+      expect(find.text('Pedir cita'), findsNothing);
+
+      await tocarMenu(tester, 'Cambiar de vista');
+      await tester.pumpAndSettle();
+
+      expect(find.text('Pedir cita'), findsOneWidget);
     });
 
     testWidgets('un 422 sí muestra el mensaje del plan', (tester) async {
