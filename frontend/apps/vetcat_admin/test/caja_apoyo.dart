@@ -94,6 +94,10 @@ class RepositorioDeCajaFalso implements RepositorioDeCaja {
   final List<int> ticketsDescartados = [];
   final List<(int, Dinero)> cobros = [];
   Object? errorAlCobrar;
+  final List<(int, String)> cancelaciones = [];
+  final List<int> comprobantes = [];
+  final List<FiltrosDeTickets> filtrosPedidos = [];
+  Object? errorAlCancelar;
 
   @override
   dynamic noSuchMethod(Invocation invocacion) =>
@@ -163,7 +167,8 @@ class RepositorioDeCajaFalso implements RepositorioDeCaja {
   );
 
   @override
-  Future<ListadoDeTickets> tickets() async {
+  Future<ListadoDeTickets> tickets(FiltrosDeTickets filtros) async {
+    filtrosPedidos.add(filtros);
     if (errorAlListarTickets != null) throw errorAlListarTickets!;
     final lista = fichas.values.map(resumen).toList();
     return ListadoDeTickets(
@@ -222,6 +227,29 @@ class RepositorioDeCajaFalso implements RepositorioDeCaja {
     );
     fichas[id] = pagada;
     return pagada;
+  }
+
+  @override
+  Future<Ticket> cancelarTicket(int id, String motivo) async {
+    if (errorAlCancelar != null) throw errorAlCancelar!;
+    cancelaciones.add((id, motivo));
+    final anterior = fichas[id]!;
+    final cancelada = ticketDePrueba(
+      id,
+      folio: anterior.folio,
+      estado: 'CANCELADO',
+      total: anterior.total,
+      recibido: anterior.recibido,
+      cambio: anterior.cambio,
+    );
+    fichas[id] = cancelada;
+    return cancelada;
+  }
+
+  @override
+  Future<List<int>> comprobante(int id) async {
+    comprobantes.add(id);
+    return const [37, 80, 68, 70];
   }
 }
 

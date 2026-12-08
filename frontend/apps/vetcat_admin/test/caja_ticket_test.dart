@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vetcat_admin/datos/modelos_de_caja.dart';
+import 'package:vetcat_admin/features/caja/descarga.dart';
 
 import 'apoyo.dart';
 import 'caja_apoyo.dart';
@@ -59,6 +60,12 @@ void main() {
     expect(enElDialogo(find.text('Ticket #7')), findsOneWidget);
     expect(enElDialogo(find.text('Pagado')), findsOneWidget);
     expect(enElDialogo(find.text('Cambio: \$250.00')), findsOneWidget);
+
+    await tester.tap(find.text('Comprobante PDF'));
+    await tester.pumpAndSettle();
+
+    expect(caja.comprobantes.single, 1);
+    expect(descargasDePrueba.last.nombre, 'comprobante-7.pdf');
   });
 
   testWidgets('con efectivo insuficiente no cobra', (tester) async {
@@ -87,7 +94,10 @@ void main() {
     await tester.tap(find.text('Editar'));
     await tester.pumpAndSettle();
     await tester.enterText(
-      find.widgetWithText(TextField, 'Propietario (id)'),
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.widgetWithText(TextField, 'Propietario (id)'),
+      ),
       '3',
     );
     await tester.tap(find.text('Guardar borrador'));
