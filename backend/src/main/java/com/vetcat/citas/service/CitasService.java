@@ -429,6 +429,7 @@ public class CitasService {
               solicitud.resolver(
                   "APROBADA", miembroId, "La clínica canceló la cita", reloj.instant());
               solicitudesCancelacion.save(solicitud);
+              avisos.solicitudResuelta(solicitud);
             });
     return respuesta(cita);
   }

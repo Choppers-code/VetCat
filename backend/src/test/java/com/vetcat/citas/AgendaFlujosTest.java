@@ -572,6 +572,9 @@ class AgendaFlujosTest {
         .isEqualTo("Emergencia en quirófano");
     assertThat(texto("SELECT estado FROM " + esquemaA + ".solicitud_cancelacion_cita"))
         .isEqualTo("APROBADA");
+    assertThat(String.join("\n", avisos(esquemaA)))
+        .contains("CITA_CANCELADA:1", "SOLICITUD_RESUELTA:1")
+        .contains("Motivo: La clínica canceló la cita");
     mockMvc
         .perform(
             get("/api/v1/citas/solicitudes-cancelacion")
@@ -842,8 +845,9 @@ class AgendaFlujosTest {
     assertThat(avisos(esquemaA))
         .containsExactly(
             CLIENTE_A
-                + "|CITA|Cita cancelada|Tu cita fue cancelada por un bloqueo de la agenda"
-                + "|cita|1|CITA_CANCELADA_POR_BLOQUEO:1");
+                + "|CITA|Cita cancelada|Tu cita fue cancelada por un bloqueo de la agenda."
+                + " Mascota: Luna. Fecha de la cita: 04/01/2027 10:00."
+                + " Motivo: Cirugía de Luna.|cita|1|CITA_CANCELADA_POR_BLOQUEO:1");
     assertThat(avisos(esquemaB)).isEmpty();
   }
 
@@ -862,7 +866,8 @@ class AgendaFlujosTest {
     assertThat(avisos(esquemaA))
         .containsExactly(
             VETERINARIO
-                + "|SOLICITUD|Solicitud por revisar|Tienes una solicitud de cancelación por revisar"
+                + "|SOLICITUD|Solicitud por revisar|Tienes una solicitud de cancelación por revisar."
+                + " Mascota: Luna. Fecha de la cita: 04/01/2027 10:00."
                 + "|solicitud_cancelacion|1|SOLICITUD_PENDIENTE:1");
     assertThat(avisos(esquemaB)).isEmpty();
 
@@ -894,7 +899,8 @@ class AgendaFlujosTest {
                 .toList())
         .containsExactly(
             CLIENTE_A
-                + "|SOLICITUD|Solicitud resuelta|Tu solicitud de cancelación fue resuelta"
+                + "|SOLICITUD|Solicitud resuelta|Tu solicitud de cancelación fue resuelta."
+                + " Resultado: APROBADA. Motivo: Cancelación aprobada."
                 + "|solicitud_cancelacion|1|SOLICITUD_RESUELTA:1");
   }
 
@@ -919,7 +925,9 @@ class AgendaFlujosTest {
 
     assertThat(avisos(esquemaA))
         .containsExactly(
-            CLIENTE_A + "|CITA|Cita confirmada|Tu cita fue confirmada|cita|1|CITA_CONFIRMADA:1");
+            CLIENTE_A
+                + "|CITA|Cita confirmada|Tu cita fue confirmada."
+                + " Mascota: Luna. Estado: CONFIRMADA.|cita|1|CITA_CONFIRMADA:1");
   }
 
   private static Connection conexion() throws SQLException {

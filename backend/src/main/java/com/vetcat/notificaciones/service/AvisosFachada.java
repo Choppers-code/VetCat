@@ -7,7 +7,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Avisos de dominio de la agenda (NOT-001 a NOT-004) con texto general y referencia interna.
+ * Avisos de dominio de la agenda (NOT-001 a NOT-004) con texto de bandeja y referencia interna.
  *
  * <p>Se escriben en la misma transacción que el cambio que los provoca: o quedan los dos o ninguno.
  * Se eligió esa consistencia porque un aviso que sobrevive a un cambio revertido miente al usuario,
@@ -25,12 +25,12 @@ public class AvisosFachada {
 
   /** Aviso de una cita; la referencia es su id y el destino valida al abrirse. */
   @Transactional(value = "tenantTransactionManager", propagation = Propagation.MANDATORY)
-  public boolean deCita(UUID destinatario, long citaId, EventoAviso evento) {
+  public boolean deCita(UUID destinatario, long citaId, EventoAviso evento, DetalleAviso detalle) {
     return notificaciones.crearSiFalta(
         destinatario,
         evento.tipo(),
         evento.titulo(),
-        evento.texto(),
+        evento.texto(detalle),
         "cita",
         citaId,
         evento.clave(citaId));
@@ -38,12 +38,13 @@ public class AvisosFachada {
 
   /** Aviso de una solicitud de cancelación; una sola por solicitud y evento (NOT-004). */
   @Transactional(value = "tenantTransactionManager", propagation = Propagation.MANDATORY)
-  public boolean deSolicitud(UUID destinatario, long solicitudId, EventoAviso evento) {
+  public boolean deSolicitud(
+      UUID destinatario, long solicitudId, EventoAviso evento, DetalleAviso detalle) {
     return notificaciones.crearSiFalta(
         destinatario,
         evento.tipo(),
         evento.titulo(),
-        evento.texto(),
+        evento.texto(detalle),
         "solicitud_cancelacion",
         solicitudId,
         evento.clave(solicitudId));

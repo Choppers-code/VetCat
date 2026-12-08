@@ -109,7 +109,8 @@ public class NotificacionRepository {
                 INSERT INTO notificacion (usuario_keycloak_id, tipo, titulo, texto,
                     referencia_tipo, referencia_id, clave_dedupe)
                 VALUES (:usuario, :tipo, :titulo, :texto, :referenciaTipo, :referenciaId, :clave)
-                ON CONFLICT DO NOTHING
+                ON CONFLICT (usuario_keycloak_id, clave_dedupe)
+                    WHERE clave_dedupe IS NOT NULL DO NOTHING
                 """)
             .setParameter("usuario", usuario)
             .setParameter("tipo", tipo)
