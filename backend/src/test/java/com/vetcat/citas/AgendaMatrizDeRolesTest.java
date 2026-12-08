@@ -259,6 +259,7 @@ class AgendaMatrizDeRolesTest {
               null,
               PERSONAL),
           new Operacion("GET /api/v1/citas", "GET", "/api/v1/citas", null, PERSONAL),
+          new Operacion("GET /api/v1/citas/{id}", "GET", "/api/v1/citas/1", null, PERSONAL),
           new Operacion("GET /api/v1/veterinarios", "GET", "/api/v1/veterinarios", null, PERSONAL));
 
   @Container

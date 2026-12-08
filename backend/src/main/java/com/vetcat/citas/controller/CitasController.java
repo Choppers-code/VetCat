@@ -42,6 +42,11 @@ public class CitasController {
     return Sobre.ok(citas.consultarAgenda(desde, hasta, veterinarioId, consultorioId));
   }
 
+  @GetMapping("/citas/{id}")
+  public Sobre<CitaAgendaResponse> consultar(@PathVariable long id) {
+    return Sobre.ok(citas.consultarCita(id));
+  }
+
   @GetMapping("/veterinarios")
   public Sobre<List<VeterinarioResponse>> veterinarios() {
     return Sobre.ok(citas.veterinarios());

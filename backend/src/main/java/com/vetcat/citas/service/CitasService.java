@@ -127,6 +127,23 @@ public class CitasService {
         .toList();
   }
 
+  /** Una cita de la agenda, para abrirla desde un aviso (NOT-009). La ve quien ve la agenda. */
+  @Transactional(value = "tenantTransactionManager", readOnly = true)
+  @PreAuthorize("hasAnyRole('clinica_admin', 'recepcionista', 'veterinario')")
+  public CitaAgendaResponse consultarCita(long id) {
+    long clinicaId =
+        TenantContext.actual()
+            .orElseThrow(() -> error(HttpStatus.FORBIDDEN, "La clínica activa no está disponible"));
+    ZoneId zona =
+        catalogo
+            .zonaHorariaActiva(clinicaId)
+            .orElseThrow(() -> error(HttpStatus.FORBIDDEN, "La clínica activa no está disponible"));
+    return citas
+        .buscarEnAgenda(clinicaId, id)
+        .map(fila -> CitaAgendaResponse.de(fila, zona))
+        .orElseThrow(() -> error(HttpStatus.NOT_FOUND, "No se encontró la cita"));
+  }
+
   @Transactional(value = "tenantTransactionManager", readOnly = true)
   @PreAuthorize("hasAnyRole('clinica_admin', 'recepcionista', 'veterinario')")
   public List<VeterinarioResponse> veterinarios() {
