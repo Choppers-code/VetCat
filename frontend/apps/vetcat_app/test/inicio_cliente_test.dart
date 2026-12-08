@@ -131,23 +131,6 @@ void main() {
       expect(find.text('Toby'), findsOneWidget);
     });
 
-    testWidgets('el botón de pedir cita es del rol cliente', (tester) async {
-      e.repositorio
-        ..lista = [
-          clinica(1, roles: const ['veterinario', 'cliente']),
-        ]
-        ..alAbrir[1] = sesionDe(1, roles: const ['veterinario', 'cliente']);
-      await entrar(tester);
-
-      // La vista profesional no ofrece pedir cita desde el portal.
-      expect(find.text('Pedir cita'), findsNothing);
-
-      await tocarMenu(tester, 'Cambiar de vista');
-      await tester.pumpAndSettle();
-
-      expect(find.text('Pedir cita'), findsOneWidget);
-    });
-
     testWidgets('un 422 sí muestra el mensaje del plan', (tester) async {
       portal.error = errorDeApi(422, 'Tu clínica no incluye el portal.');
       await entrar(tester);

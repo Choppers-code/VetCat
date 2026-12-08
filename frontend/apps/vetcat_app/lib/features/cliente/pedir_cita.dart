@@ -1,36 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:vetcat_core/vetcat_core.dart';
 import 'package:vetcat_ui/vetcat_ui.dart';
 
-import '../../navegacion/destinos.dart';
-import '../agenda/repositorio_de_agenda.dart' show ahoraProvider;
-import '../sesion/controlador_de_clinica.dart';
+import '../agenda/repositorio_de_agenda.dart';
+import 'modelos_de_pedir_cita.dart';
 import 'repositorio_del_portal.dart';
 import 'textos_del_portal.dart';
 
-/// Duración de la cita que se pide desde el portal, en minutos. Es la misma
-/// con la que se piden las franjas y con la que se envía la solicitud.
-const duracionDeCitaDelPortal = 30;
+/// El cliente no elige duración: el portal ofrece franjas de media hora.
+const _duracion = 30;
 
-String _dos(int n) => n.toString().padLeft(2, '0');
-
-/// `aaaa-mm-dd`: el formato del parámetro `fecha` del contrato.
-String _fechaIso(DateTime f) =>
-    '${f.year.toString().padLeft(4, '0')}-${_dos(f.month)}-${_dos(f.day)}';
-
-String _fechaVisible(DateTime f) => '${_dos(f.day)}/${_dos(f.month)}/${f.year}';
-
-/// La hora de pared de la clínica, tal como la lee [HoraDeClinica].
-String _hora(DateTime h) => '${_dos(h.hour)}:${_dos(h.minute)}';
-
-DateTime _soloDia(DateTime f) => DateTime(f.year, f.month, f.day);
-
-/// En 409 y 422 el mensaje del sobre es del dominio (3 pendientes, franja
-/// ocupada, plan sin portal) y se muestra; el resto lleva el texto fijo de su
-/// tipo, como en el resto del portal.
-String _textoDeLaSolicitud(Object error) => switch (error) {
+/// En 409 y 422 el mensaje del sobre es del dominio (franja tomada, límite de
+/// solicitudes) y se muestra; el resto lleva el texto fijo del portal.
+String _texto(Object error) => switch (error) {
   ErrorDeApi(
     tipo: TipoDeError.conflicto || TipoDeError.entradaInvalida,
     :final mensaje,
@@ -39,33 +22,13 @@ String _textoDeLaSolicitud(Object error) => switch (error) {
   _ => textoDelPortal(error),
 };
 
-/// Botón principal «Pedir cita» del inicio y de «Mis citas». Solo lo ve el
-/// rol cliente; aun así el backend decide si puede pedirla.
-class BotonPedirCita extends ConsumerWidget {
-  const BotonPedirCita({super.key});
+String _fechaIso(DateTime f) =>
+    '${f.year.toString().padLeft(4, '0')}-'
+    '${f.month.toString().padLeft(2, '0')}-${f.day.toString().padLeft(2, '0')}';
 
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final roles = ref.watch(
-      clinicaProvider.select(
-        (e) => e is EnClinica ? e.sesion.roles : const <String>[],
-      ),
-    );
-    if (!roles.contains(ClinicaDelUsuario.rolCliente)) {
-      return const SizedBox.shrink();
-    }
-    return FilledButton.icon(
-      onPressed: () => context.push(Rutas.clientePedirCita),
-      icon: const Icon(Icons.add),
-      label: const Text('Pedir cita'),
-    );
-  }
-}
-
-/// Pedir cita desde el portal (AGE-017, AGE-018): mascota vinculada,
-/// veterinario, día, franja libre y motivo. El cliente no elige consultorio:
-/// se manda el de la franja y la hora tal como la dio el backend, en la zona
-/// de la clínica. La cita nace PENDIENTE.
+/// «Pedir cita» del cliente (AGE-017): mascota, veterinario, día y una franja
+/// que el backend dice libre. La cita nace pendiente y la confirma la clínica.
+/// Devuelve `true` al cerrar si la solicitud se envió.
 class PantallaPedirCita extends ConsumerStatefulWidget {
   const PantallaPedirCita({super.key});
 
@@ -78,16 +41,15 @@ class _Estado extends ConsumerState<PantallaPedirCita> {
 
   int? _mascotaId;
   int? _veterinarioId;
-  late DateTime _fecha;
-  FranjaPortalResponse? _franja;
+  late DateTime _fecha = _hoy();
+  List<FranjaDelPortal>? _franjas;
+  FranjaDelPortal? _franja;
+  bool _cargandoFranjas = false;
   bool _enviando = false;
   String? _error;
 
-  @override
-  void initState() {
-    super.initState();
-    _fecha = _soloDia(ref.read(ahoraProvider));
-  }
+  /// Ignora respuestas de franjas que llegan después de cambiar la elección.
+  int _consulta = 0;
 
   @override
   void dispose() {
@@ -95,44 +57,68 @@ class _Estado extends ConsumerState<PantallaPedirCita> {
     super.dispose();
   }
 
-  /// Clave de las franjas que se están mostrando; `null` hasta elegir
-  /// veterinario.
-  ConsultaDeFranjas? get _consulta {
-    final veterinario = _veterinarioId;
-    if (veterinario == null) return null;
-    return (
-      fecha: _fechaIso(_fecha),
-      veterinarioId: veterinario,
-      duracionMinutos: duracionDeCitaDelPortal,
-    );
+  DateTime _hoy() {
+    final ahora = ref.read(relojProvider)();
+    return DateTime(ahora.year, ahora.month, ahora.day);
   }
 
   Future<void> _elegirFecha() async {
-    final hoy = _soloDia(ref.read(ahoraProvider));
+    final hoy = _hoy();
     final elegida = await showDatePicker(
       context: context,
-      initialDate: _fecha.isBefore(hoy) ? hoy : _fecha,
+      initialDate: _fecha,
       firstDate: hoy,
       lastDate: hoy.add(const Duration(days: 365)),
     );
     if (elegida == null || !mounted) return;
+    setState(() => _fecha = elegida);
+    await _cargarFranjas();
+  }
+
+  Future<void> _cargarFranjas({bool conservarError = false}) async {
+    final veterinario = _veterinarioId;
+    final numero = ++_consulta;
     setState(() {
-      _fecha = _soloDia(elegida);
       _franja = null;
+      _franjas = null;
+      if (!conservarError) _error = null;
+      _cargandoFranjas = veterinario != null;
     });
+    if (veterinario == null) return;
+    try {
+      final franjas = await ref
+          .read(repositorioDelPortalProvider)
+          .disponibilidad(
+            fecha: _fechaIso(_fecha),
+            veterinarioId: veterinario,
+            duracionMinutos: _duracion,
+          );
+      if (!mounted || numero != _consulta) return;
+      setState(() {
+        _franjas = franjas;
+        _cargandoFranjas = false;
+      });
+    } on Object catch (e) {
+      if (!mounted || numero != _consulta) return;
+      setState(() {
+        _cargandoFranjas = false;
+        _error = _texto(e);
+      });
+    }
   }
 
   Future<void> _enviar() async {
     final mascota = _mascotaId;
     final veterinario = _veterinarioId;
     final franja = _franja;
-    if (mascota == null || veterinario == null || franja == null) return;
-    final mensajes = ScaffoldMessenger.of(context);
-    final motivo = _motivo.text.trim();
+    if (_enviando || mascota == null || veterinario == null || franja == null) {
+      return;
+    }
     setState(() {
       _enviando = true;
       _error = null;
     });
+    final motivo = _motivo.text.trim();
     try {
       await ref
           .read(repositorioDelPortalProvider)
@@ -142,183 +128,170 @@ class _Estado extends ConsumerState<PantallaPedirCita> {
               veterinarioId: veterinario,
               consultorioId: franja.consultorioId,
               inicio: franja.inicioTexto,
-              duracionMinutos: duracionDeCitaDelPortal,
+              duracionMinutos: _duracion,
               motivo: motivo.isEmpty ? null : motivo,
             ),
           );
-      // Nace PENDIENTE: cambian las dos listas de «Mis citas».
-      ref
-        ..invalidate(misCitasProvider(true))
-        ..invalidate(misCitasProvider(false));
       if (!mounted) return;
-      mensajes.showSnackBar(
-        const SnackBar(
-          content: Text('Solicitud enviada. La clínica te confirmará la cita.'),
-        ),
-      );
-      context.go(Rutas.clienteCitas);
+      Navigator.of(context).pop(true);
     } on Object catch (e) {
       if (!mounted) return;
       setState(() {
         _enviando = false;
-        _error = _textoDeLaSolicitud(e);
+        _error = _texto(e);
       });
-      // Otra persona pudo tomar la franja: se piden las que quedan.
+      // Otra persona pudo tomar la franja: se muestran las que quedan.
       if (e is ErrorDeApi && e.tipo == TipoDeError.conflicto) {
-        final consulta = _consulta;
-        if (consulta != null) {
-          ref.invalidate(franjasDelPortalProvider(consulta));
-        }
-        setState(() => _franja = null);
+        await _cargarFranjas(conservarError: true);
       }
     }
   }
 
-  Widget _titulo(ThemeData tema, String texto) => Padding(
-    padding: const EdgeInsets.only(bottom: VetcatEspaciado.s),
-    child: Text(texto, style: tema.textTheme.titleMedium),
-  );
-
   @override
   Widget build(BuildContext context) {
-    final tema = Theme.of(context);
     final mascotas = ref.watch(misMascotasProvider);
-    final veterinarios = ref.watch(veterinariosDelPortalProvider);
-    final consulta = _consulta;
-    final franjas = consulta == null
-        ? null
-        : ref.watch(franjasDelPortalProvider(consulta));
-    final puedeEnviar =
-        _mascotaId != null &&
-        _veterinarioId != null &&
-        _franja != null &&
-        !_enviando;
-    return ListView(
+    return Scaffold(
+      appBar: AppBar(title: const Text('Pedir cita')),
+      body: mascotas.when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (e, _) => VetcatMensaje(
+          textoDelPortal(e),
+          alReintentar: () => ref.invalidate(misMascotasProvider),
+        ),
+        data: (lista) => lista.isEmpty
+            ? const VetcatMensaje(mensajeSinMascotas)
+            : _formulario(context, lista),
+      ),
+    );
+  }
+
+  Widget _formulario(BuildContext context, List<MascotaPortalResponse> lista) {
+    final titulo = Theme.of(context).textTheme.titleSmall;
+    return SingleChildScrollView(
       padding: const EdgeInsets.all(VetcatEspaciado.m),
-      children: [
-        const Align(alignment: Alignment.centerLeft, child: BackButton()),
-        Text('Pedir cita', style: tema.textTheme.headlineMedium),
-        const SizedBox(height: VetcatEspaciado.xs),
-        Text(
-          'Elige mascota, veterinario y horario. La cita queda pendiente '
-          'hasta que la clínica la confirme.',
-          style: tema.textTheme.bodyMedium?.copyWith(
-            color: VetcatColores.textoSecundario,
-          ),
-        ),
-        const SizedBox(height: VetcatEspaciado.l),
-        _titulo(tema, 'Mascota'),
-        mascotas.when(
-          loading: () => const LinearProgressIndicator(),
-          error: (e, _) => VetcatMensaje(
-            textoDelPortal(e),
-            alReintentar: () => ref.invalidate(misMascotasProvider),
-          ),
-          data: (lista) => lista.isEmpty
-              ? const Text(mensajeSinMascotas)
-              : DropdownButtonFormField<int>(
-                  initialValue: _mascotaId,
-                  decoration: const InputDecoration(
-                    labelText: '¿Para cuál mascota?',
-                  ),
-                  items: [
-                    for (final m in lista)
-                      DropdownMenuItem(value: m.id, child: Text(m.nombre)),
-                  ],
-                  onChanged: (id) => setState(() => _mascotaId = id),
-                ),
-        ),
-        const SizedBox(height: VetcatEspaciado.l),
-        _titulo(tema, 'Veterinario'),
-        veterinarios.when(
-          loading: () => const LinearProgressIndicator(),
-          error: (e, _) => VetcatMensaje(
-            textoDelPortal(e),
-            alReintentar: () => ref.invalidate(veterinariosDelPortalProvider),
-          ),
-          data: (lista) => lista.isEmpty
-              ? const Text('No hay veterinarios disponibles en esta clínica.')
-              : DropdownButtonFormField<int>(
-                  initialValue: _veterinarioId,
-                  decoration: const InputDecoration(
-                    labelText: '¿Quién te atiende?',
-                  ),
-                  items: [
-                    for (final v in lista)
-                      DropdownMenuItem(value: v.id, child: Text(v.etiqueta)),
-                  ],
-                  onChanged: (id) => setState(() {
-                    _veterinarioId = id;
-                    _franja = null;
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          DropdownButtonFormField<int>(
+            initialValue: _mascotaId,
+            decoration: const InputDecoration(labelText: 'Mascota'),
+            items: [
+              for (final m in lista)
+                DropdownMenuItem(value: m.id, child: Text(m.nombre)),
+            ],
+            onChanged: _enviando
+                ? null
+                : (id) => setState(() {
+                    _mascotaId = id;
+                    _error = null;
                   }),
-                ),
-        ),
-        const SizedBox(height: VetcatEspaciado.l),
-        _titulo(tema, 'Día'),
-        OutlinedButton.icon(
-          onPressed: _elegirFecha,
-          icon: const Icon(Icons.event),
-          label: Text(_fechaVisible(_fecha)),
-        ),
-        const SizedBox(height: VetcatEspaciado.l),
-        _titulo(tema, 'Horario'),
-        if (franjas == null)
-          const Text('Elige veterinario para ver los horarios libres.')
-        else
-          franjas.when(
-            loading: () => const LinearProgressIndicator(),
-            error: (e, _) => VetcatMensaje(
-              textoDelPortal(e),
-              alReintentar: () =>
-                  ref.invalidate(franjasDelPortalProvider(consulta!)),
+          ),
+          const SizedBox(height: VetcatEspaciado.m),
+          _selectorDeVeterinario(),
+          const SizedBox(height: VetcatEspaciado.m),
+          Text('Día', style: titulo),
+          OutlinedButton.icon(
+            onPressed: _enviando ? null : _elegirFecha,
+            icon: const Icon(Icons.event),
+            label: Text(dia(_fecha)),
+          ),
+          const SizedBox(height: VetcatEspaciado.m),
+          Text('Horario', style: titulo),
+          _seccionFranjas(context),
+          const SizedBox(height: VetcatEspaciado.m),
+          TextField(
+            controller: _motivo,
+            maxLength: 500,
+            maxLines: 3,
+            minLines: 1,
+            decoration: const InputDecoration(labelText: 'Motivo (opcional)'),
+          ),
+          if (_error != null)
+            Padding(
+              padding: const EdgeInsets.only(top: VetcatEspaciado.s),
+              child: Text(
+                _error!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
             ),
-            data: (lista) => lista.isEmpty
-                ? const Text(
-                    'No hay horarios libres ese día. '
-                    'Elige otro día o veterinario.',
-                  )
-                : Wrap(
-                    spacing: VetcatEspaciado.s,
-                    runSpacing: VetcatEspaciado.s,
-                    children: [
-                      for (final f in lista)
-                        ChoiceChip(
-                          label: Text(_hora(f.inicio)),
-                          selected: _franja?.inicioTexto == f.inicioTexto,
-                          onSelected: (_) => setState(() => _franja = f),
-                        ),
-                    ],
-                  ),
+          const SizedBox(height: VetcatEspaciado.m),
+          FilledButton(
+            onPressed:
+                _mascotaId == null ||
+                    _veterinarioId == null ||
+                    _franja == null ||
+                    _enviando
+                ? null
+                : _enviar,
+            child: Text(_enviando ? 'Enviando…' : 'Enviar solicitud'),
           ),
-        const SizedBox(height: VetcatEspaciado.l),
-        TextField(
-          controller: _motivo,
-          maxLength: 500,
-          maxLines: 3,
-          decoration: const InputDecoration(labelText: 'Motivo (opcional)'),
-        ),
-        if (_error != null)
-          Padding(
-            padding: const EdgeInsets.only(top: VetcatEspaciado.s),
-            child: Text(
-              _error!,
-              style: TextStyle(color: tema.colorScheme.error),
+          const SizedBox(height: VetcatEspaciado.s),
+          Text(
+            'La clínica confirmará la cita; mientras tanto queda pendiente.',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _selectorDeVeterinario() {
+    final veterinarios = ref.watch(veterinariosDelPortalProvider);
+    return veterinarios.when(
+      loading: () => const LinearProgressIndicator(),
+      error: (e, _) => VetcatMensaje(
+        textoDelPortal(e),
+        alReintentar: () => ref.invalidate(veterinariosDelPortalProvider),
+      ),
+      data: (lista) => lista.isEmpty
+          ? const Text(
+              'La clínica no tiene veterinarios disponibles por ahora.',
+            )
+          : DropdownButtonFormField<int>(
+              initialValue: _veterinarioId,
+              decoration: const InputDecoration(labelText: 'Veterinario'),
+              items: [
+                for (final v in lista)
+                  DropdownMenuItem(value: v.id, child: Text(v.etiqueta)),
+              ],
+              onChanged: _enviando
+                  ? null
+                  : (id) {
+                      setState(() => _veterinarioId = id);
+                      _cargarFranjas();
+                    },
             ),
+    );
+  }
+
+  Widget _seccionFranjas(BuildContext context) {
+    if (_veterinarioId == null) {
+      return const Text('Elige un veterinario para ver sus horarios libres.');
+    }
+    if (_cargandoFranjas) return const LinearProgressIndicator();
+    final franjas = _franjas;
+    if (franjas == null) return const SizedBox.shrink();
+    if (franjas.isEmpty) {
+      return const Text(
+        'No hay horarios libres ese día. Prueba con otro día u otro '
+        'veterinario.',
+      );
+    }
+    return Wrap(
+      spacing: VetcatEspaciado.s,
+      runSpacing: VetcatEspaciado.s,
+      children: [
+        for (final f in franjas)
+          ChoiceChip(
+            label: Text(hora(f.inicio)),
+            selected: identical(_franja, f),
+            onSelected: _enviando
+                ? null
+                : (_) => setState(() {
+                    _franja = f;
+                    _error = null;
+                  }),
           ),
-        const SizedBox(height: VetcatEspaciado.m),
-        FilledButton(
-          onPressed: puedeEnviar ? _enviar : null,
-          child: Text(_enviando ? 'Enviando…' : 'Enviar solicitud'),
-        ),
-        const SizedBox(height: VetcatEspaciado.s),
-        Text(
-          'Cada cita dura $duracionDeCitaDelPortal minutos. Queda pendiente '
-          'hasta que la clínica la confirme.',
-          style: tema.textTheme.bodySmall?.copyWith(
-            color: VetcatColores.textoSecundario,
-          ),
-          textAlign: TextAlign.center,
-        ),
       ],
     );
   }

@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:vetcat_app/features/cliente/modelos_de_pedir_cita.dart';
 import 'package:vetcat_app/features/cliente/repositorio_del_portal.dart';
 import 'package:vetcat_core/vetcat_core.dart';
 
@@ -17,18 +20,6 @@ const toby = MascotaPortalResponse(
 );
 
 class PortalFalso implements RepositorioDelPortal {
-  List<VeterinarioPortalResponse> veterinariosDe = const [
-    VeterinarioPortalResponse(id: 7, nombre: 'Dra. Paz'),
-  ];
-  Object? errorDeVeterinarios;
-
-  final consultasDeFranjas = <ConsultaDeFranjas>[];
-  List<FranjaPortalResponse> franjasDe = [];
-  Object? errorDeFranjas;
-
-  final solicitudes = <CitaRequest>[];
-  Object? errorAlSolicitar;
-
   List<MascotaPortalResponse> lista = [luna, toby];
   Object? error;
   List<CitaPortalResponse> citasDe = [];
@@ -55,58 +46,6 @@ class PortalFalso implements RepositorioDelPortal {
     carnetsPedidos.add(mascotaId);
     if (errorDelCarnet != null) throw errorDelCarnet!;
     return carnetDe;
-  }
-
-  @override
-  Future<List<VeterinarioPortalResponse>> veterinarios() async {
-    if (errorDeVeterinarios != null) throw errorDeVeterinarios!;
-    return veterinariosDe;
-  }
-
-  @override
-  Future<List<FranjaPortalResponse>> franjas({
-    required String fecha,
-    required int veterinarioId,
-    int duracionMinutos = 30,
-  }) async {
-    consultasDeFranjas.add((
-      fecha: fecha,
-      veterinarioId: veterinarioId,
-      duracionMinutos: duracionMinutos,
-    ));
-    if (errorDeFranjas != null) throw errorDeFranjas!;
-    return franjasDe;
-  }
-
-  @override
-  Future<CitaResponse> solicitarCita(CitaRequest solicitud) async {
-    solicitudes.add(solicitud);
-    if (errorAlSolicitar != null) throw errorAlSolicitar!;
-    final inicio = DateTime.utc(2026, 12, 8, 10);
-    citasDe = [
-      ...citasDe,
-      CitaPortalResponse(
-        id: 100,
-        mascotaId: solicitud.mascotaId,
-        mascotaNombre: 'Luna',
-        inicio: inicio,
-        fin: inicio.add(const Duration(minutes: 30)),
-        estado: EstadoDeCita.pendiente,
-        tipo: 'CONSULTORIO',
-        motivo: solicitud.motivo,
-      ),
-    ];
-    return CitaResponse(
-      id: 100,
-      mascotaId: solicitud.mascotaId,
-      veterinarioId: solicitud.veterinarioId,
-      tipo: TipoDeCita.consultorio,
-      consultorioId: solicitud.consultorioId,
-      inicio: inicio,
-      fin: inicio.add(const Duration(minutes: 30)),
-      estado: EstadoDeCita.pendiente,
-      motivo: solicitud.motivo,
-    );
   }
 
   @override
@@ -145,4 +84,48 @@ class PortalFalso implements RepositorioDelPortal {
       motivo: motivo,
     );
   }
+
+  List<VeterinarioDelPortal> veterinariosDe = const [
+    VeterinarioDelPortal(id: 5, nombre: 'Dra. Ruiz'),
+  ];
+  Object? errorDeVeterinarios;
+
+  @override
+  Future<List<VeterinarioDelPortal>> veterinarios() async {
+    if (errorDeVeterinarios != null) throw errorDeVeterinarios!;
+    return veterinariosDe;
+  }
+
+  List<FranjaDelPortal> franjasDe = [];
+  final franjasPedidas = <(String, int, int)>[];
+
+  @override
+  Future<List<FranjaDelPortal>> disponibilidad({
+    required String fecha,
+    required int veterinarioId,
+    required int duracionMinutos,
+  }) async {
+    franjasPedidas.add((fecha, veterinarioId, duracionMinutos));
+    return franjasDe;
+  }
+
+  final solicitudes = <Map<String, Object?>>[];
+  Object? errorAlSolicitar;
+
+  /// Si está, la solicitud espera a que la prueba la complete.
+  Completer<void>? esperaAlSolicitar;
+
+  @override
+  Future<void> solicitarCita(CitaRequest datos) async {
+    solicitudes.add(datos.toJson());
+    await esperaAlSolicitar?.future;
+    if (errorAlSolicitar != null) throw errorAlSolicitar!;
+  }
 }
+
+FranjaDelPortal franja(String inicio, String fin, {int consultorioId = 2}) =>
+    FranjaDelPortal.fromJson({
+      'inicio': inicio,
+      'fin': fin,
+      'consultorioId': consultorioId,
+    });

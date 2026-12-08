@@ -101,37 +101,4 @@ void main() {
     expect(c.proximaDosis, DateTime(2026, 12, 1));
     expect(c.vencida, isTrue);
   });
-
-  test(
-    'la franja del portal conserva la hora y el consultorio del backend',
-    () {
-      final f = FranjaPortalResponse.fromJson({
-        'inicio': '2026-12-04T23:30:00+09:00',
-        'fin': '2026-12-05T00:00:00+09:00',
-        'consultorioId': 4,
-      });
-
-      // La hora de pared tal como llegó, sin convertirla a la zona del equipo.
-      expect(f.inicio, DateTime.utc(2026, 12, 4, 23, 30));
-      expect(f.fin, DateTime.utc(2026, 12, 5));
-      expect(f.consultorioId, 4);
-      // El texto se reenvía intacto en la solicitud.
-      expect(f.inicioTexto, '2026-12-04T23:30:00+09:00');
-    },
-  );
-
-  test('el veterinario del portal usa su nombre o el id', () {
-    final v = VeterinarioPortalResponse.fromJson({
-      'id': 7,
-      'nombre': 'Dra. Paz',
-    });
-    expect(v.id, 7);
-    expect(v.etiqueta, 'Dra. Paz');
-
-    final sinNombre = VeterinarioPortalResponse.fromJson({
-      'id': 8,
-      'nombre': null,
-    });
-    expect(sinNombre.etiqueta, 'Veterinario 8');
-  });
 }

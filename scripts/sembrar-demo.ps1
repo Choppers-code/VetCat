@@ -5,8 +5,8 @@
 
 .DESCRIPTION
     Con el stack levantado (`docker compose up -d`) y el catálogo migrado
-    (`docker compose run --rm migraciones`), hace siete cosas y se puede repetir
-    sin duplicar nada:
+    (`docker compose run --rm migraciones`), hace siete cosas, comprueba la
+    agenda de la demo y se puede repetir sin duplicar nada:
 
       1. Crea las clínicas «Veterinaria Norte» y «Veterinaria Sur» si no existen.
          Les asigna el plan «Demo completo», con todas las funciones (portal,
@@ -26,7 +26,9 @@
       4. Propietarios y mascotas: Ana Torres (Luna y Rocky) y Beto Ruiz (Michi)
          en Norte; Carla Mendez (Nube) en Sur.
       5. Agenda de Norte: «Consultorio 1» con horario de 08:00 a 20:00 todos los
-         días, para crear citas (paso 8) sin SQL a mano.
+         días y el veterinario de la demo con el mismo horario semanal, para
+         crear citas (paso 8) sin SQL a mano. Al final se comprueba que la
+         agenda deja franjas disponibles.
       6. Portal: vincula cliente@vetcat.dev con la ficha de Ana Torres, para que
          el cliente vea sus mascotas y sus citas sin canjear nada.
       7. Código de vinculación de un solo uso para la ficha de Beto Ruiz, con
@@ -319,9 +321,10 @@ WHERE NOT EXISTS (
 }
 
 # --- 5. Agenda de Norte (paso 8) -------------------------------------------------------
-# Un consultorio con horario todos los días, para que la cita del paso 8 caiga
-# dentro del horario sea cual sea el día de la demo.
+# El consultorio y el veterinario con horario todos los días, para que la cita
+# del paso 8 caiga dentro del horario sea cual sea el día de la demo.
 $paso8 = $null
+$agendaNorte = $null
 try {
     $norte = $idDe['Veterinaria Norte']
     $esquema = (Invoke-Psql "SELECT esquema FROM catalogo.clinica WHERE id = $norte;" | Select-Object -Last 1)
@@ -347,13 +350,39 @@ SELECT 'ok';
     $sub = $subDe['dos.clinicas@vetcat.dev']
     if (-not $sub) { throw 'no se creó dos.clinicas@vetcat.dev (ver paso 3)' }
     $veterinarioId = Invoke-Psql "SELECT id FROM catalogo.usuario_clinica WHERE keycloak_id = '$sub' AND clinica_id = $norte AND rol = 'veterinario' AND estado = 'ACTIVO';" | Select-Object -Last 1
+    if (-not $veterinarioId) { throw 'no se encontró el veterinario de dos.clinicas@vetcat.dev en Norte' }
+    # Sin horario del veterinario no hay franjas (#562, CON-006). Se siembra
+    # 08:00-20:00 los 7 días, en hora local de la clínica: la API interpreta
+    # estos `time` con la zona de la clínica. Es idempotente: crea el día que
+    # falta, ajusta el que tiene una sola fila activa y deja intacto el que ya
+    # está configurado a mano con varias (unificarlas podría solaparse).
+    Invoke-Psql @"
+INSERT INTO $esquema.horario_veterinario (veterinario_id, dia_semana, inicio, fin)
+SELECT $veterinarioId, d, '08:00', '20:00'
+FROM generate_series(1, 7) AS d
+WHERE NOT EXISTS (
+    SELECT 1 FROM $esquema.horario_veterinario h
+    WHERE h.veterinario_id = $veterinarioId AND h.dia_semana = d AND h.activo
+);
+
+UPDATE $esquema.horario_veterinario h
+SET inicio = '08:00', fin = '20:00', actualizado_en = now()
+WHERE h.veterinario_id = $veterinarioId AND h.activo
+  AND (h.inicio <> '08:00' OR h.fin <> '20:00')
+  AND (SELECT count(*) FROM $esquema.horario_veterinario h2
+       WHERE h2.veterinario_id = $veterinarioId AND h2.dia_semana = h.dia_semana AND h2.activo) = 1;
+
+SELECT count(*) FROM $esquema.horario_veterinario
+WHERE veterinario_id = $veterinarioId AND activo;
+"@ | Out-Null
+    $agendaNorte = @{ Esquema = $esquema; VeterinarioId = $veterinarioId; ConsultorioId = $consultorioId }
     $mascotaId = Invoke-Psql @"
 SELECT m.id FROM $esquema.mascota m JOIN $esquema.propietario p ON p.id = m.propietario_id
 WHERE m.nombre = 'Luna' AND p.telefono_normalizado = '5551110001' LIMIT 1;
 "@ | Select-Object -Last 1
     if (-not $veterinarioId -or -not $mascotaId) { throw "faltan datos: veterinarioId=$veterinarioId mascotaId=$mascotaId" }
     $paso8 = "veterinarioId=$veterinarioId, consultorioId=$consultorioId, mascotaId=$mascotaId (Luna)"
-    Add-Resultado '5. Agenda de Norte' 'OK' "consultorio $consultorioId con horario de 08:00 a 20:00 todos los días"
+    Add-Resultado '5. Agenda de Norte' 'OK' "consultorio $consultorioId y veterinario $veterinarioId con horario de 08:00 a 20:00 todos los días"
 } catch {
     Add-Resultado '5. Agenda de Norte' 'FALLA' $_.Exception.Message
 }
@@ -390,6 +419,47 @@ if ($LASTEXITCODE -eq 0 -and $salida) {
     Add-Resultado '7. Código de vinculación' 'OK' "$codigo para Beto Ruiz en Norte (vence en 2 días)"
 } else {
     Add-Resultado '7. Código de vinculación' 'FALLA' 'codigo-vinculacion-demo.ps1 falló (detalle arriba)'
+}
+
+# --- Verificación: la agenda de la demo sí ofrece franjas -----------------------------
+# El paso 8 y la app dependen de que el veterinario tenga horario y de que cruce
+# con el del consultorio. Se valida con la misma regla que DisponibilidadService:
+# franjas de 30 minutos del consultorio contenidas en el horario del veterinario.
+try {
+    if (-not $agendaNorte) { throw 'no se sembró la agenda de Norte (ver paso 5)' }
+    $esquema = $agendaNorte.Esquema
+    $veterinarioId = $agendaNorte.VeterinarioId
+    $consultorioId = $agendaNorte.ConsultorioId
+    $activos = Invoke-Psql "SELECT count(*) FROM $esquema.horario_veterinario WHERE veterinario_id = $veterinarioId AND activo;" | Select-Object -Last 1
+    if ([int]$activos -lt 1) { throw "el veterinario $veterinarioId no tiene horario activo" }
+    $franjas = Invoke-Psql @"
+WITH consultorio AS (
+    SELECT h.dia_semana, h.inicio, h.fin
+    FROM $esquema.horario_consultorio h
+    WHERE h.consultorio_id = $consultorioId AND h.activo
+      AND h.fecha_excepcion IS NULL AND NOT h.es_cierre
+), franjas AS (
+    SELECT c.dia_semana, g AS inicio
+    FROM consultorio c
+    CROSS JOIN LATERAL generate_series(
+        timestamp '2000-01-01' + c.inicio,
+        timestamp '2000-01-01' + c.fin - interval '30 minutes',
+        interval '30 minutes') AS g
+)
+SELECT count(*)
+FROM franjas f
+WHERE EXISTS (
+    SELECT 1 FROM $esquema.horario_veterinario v
+    WHERE v.veterinario_id = $veterinarioId AND v.activo
+      AND v.dia_semana = f.dia_semana
+      AND f.inicio::time >= v.inicio
+      AND (f.inicio + interval '30 minutes')::time <= v.fin
+);
+"@ | Select-Object -Last 1
+    if ([int]$franjas -lt 1) { throw 'la consulta de disponibilidad no tendría franjas' }
+    Add-Resultado 'Verificación de agenda' 'OK' "$activos horario(s) activo(s) y $franjas franja(s) de 30 min en la semana"
+} catch {
+    Add-Resultado 'Verificación de agenda' 'FALLA' $_.Exception.Message
 }
 
 Write-Host ''

@@ -42,6 +42,9 @@ final repositorioDePropietariosProvider = Provider<RepositorioDePropietarios>(
 
 /// Si el plan de la clínica incluye `visitas_domicilio` (PLA-004): sale de las
 /// funciones de la sesión. Sin la función la dirección no se ofrece.
-final visitasDomicilioProvider = Provider<bool>(
+///
+/// `autoDispose` como [funcionesProvider]: uno que no se libera mantendría
+/// viva la clínica después de cerrar sesión (#561).
+final visitasDomicilioProvider = Provider.autoDispose<bool>(
   (ref) => ref.watch(funcionesProvider).contains('visitas_domicilio'),
 );
