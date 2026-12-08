@@ -3,6 +3,7 @@ package com.vetcat.citas;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -691,6 +692,118 @@ class AgendaFlujosTest {
                         + "\"duracionMinutos\":30}"))
         .andExpect(status().isUnprocessableEntity())
         .andExpect(jsonPath("$.message", containsString("visitas_domicilio")));
+  }
+
+  /** Agenda y bandeja muestran los nombres de la clínica del token, nunca los de otra (#440). */
+  @Test
+  void la_agenda_muestra_los_nombres_y_solo_los_de_su_clinica() throws Exception {
+    mascota(clinicaA, esquemaA, CLIENTE_A, "Luna");
+    mascota(clinicaB, esquemaB, CLIENTE_B, "Milo");
+    ejecuta("INSERT INTO " + esquemaA + ".consultorio(nombre) VALUES ('Central')");
+    ejecuta("INSERT INTO " + esquemaB + ".consultorio(nombre) VALUES ('Norte')");
+    ejecuta("UPDATE catalogo.usuario_clinica SET nombre='Dra. Ana' WHERE id=" + veterinarioIdA);
+    ejecuta("UPDATE catalogo.usuario_clinica SET nombre='Dr. Beto' WHERE id=" + veterinarioIdB);
+    ejecuta(
+        "INSERT INTO "
+            + esquemaA
+            + ".cita(mascota_id,veterinario_id,tipo,consultorio_id,inicio,fin,estado,origen) "
+            + "VALUES (1,"
+            + veterinarioIdA
+            + ",'CONSULTORIO',1,'2027-01-04T10:00:00Z','2027-01-04T10:30:00Z','PENDIENTE','PERSONAL')");
+    ejecuta(
+        "INSERT INTO "
+            + esquemaB
+            + ".cita(mascota_id,veterinario_id,tipo,consultorio_id,inicio,fin,estado,origen) "
+            + "VALUES (1,"
+            + veterinarioIdB
+            + ",'CONSULTORIO',1,'2027-01-04T10:00:00Z','2027-01-04T10:30:00Z','PENDIENTE','PERSONAL')");
+
+    mockMvc
+        .perform(
+            get("/api/v1/citas")
+                .param("desde", "2027-01-04T00:00:00")
+                .param("hasta", "2027-01-05T00:00:00")
+                .header("Authorization", token(VETERINARIO, clinicaA, "veterinario")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.length()").value(1))
+        .andExpect(jsonPath("$.data[0].mascotaNombre").value("Luna"))
+        .andExpect(jsonPath("$.data[0].consultorioNombre").value("Central"))
+        .andExpect(jsonPath("$.data[0].veterinarioNombre").value("Dra. Ana"));
+
+    mockMvc
+        .perform(
+            get("/api/v1/citas")
+                .param("desde", "2027-01-04T00:00:00")
+                .param("hasta", "2027-01-05T00:00:00")
+                .header("Authorization", token(VETERINARIO, clinicaB, "veterinario")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.length()").value(1))
+        .andExpect(jsonPath("$.data[0].mascotaNombre").value("Milo"))
+        .andExpect(jsonPath("$.data[0].consultorioNombre").value("Norte"))
+        .andExpect(jsonPath("$.data[0].veterinarioNombre").value("Dr. Beto"));
+  }
+
+  @Test
+  void la_bandeja_de_cancelaciones_muestra_los_tres_nombres_y_respeta_la_clinica()
+      throws Exception {
+    citaConfirmadaDelClienteA();
+    pideCancelar(CLIENTE_A);
+    ejecuta("UPDATE catalogo.usuario_clinica SET nombre='Dra. Ana' WHERE id=" + veterinarioIdA);
+    ejecuta("UPDATE catalogo.usuario_clinica SET nombre='Dr. Beto' WHERE id=" + veterinarioIdB);
+
+    mockMvc
+        .perform(
+            get("/api/v1/citas/solicitudes-cancelacion")
+                .header("Authorization", token(VETERINARIO, clinicaA, "veterinario")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.length()").value(1))
+        .andExpect(jsonPath("$.data[0].cita.mascotaNombre").value("Luna"))
+        .andExpect(jsonPath("$.data[0].cita.consultorioNombre").value("Central"))
+        .andExpect(jsonPath("$.data[0].cita.veterinarioNombre").value("Dra. Ana"));
+
+    mockMvc
+        .perform(
+            get("/api/v1/citas/solicitudes-cancelacion")
+                .header("Authorization", token(VETERINARIO, clinicaB, "veterinario")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.length()").value(0));
+  }
+
+  @Test
+  void sin_nombre_guardado_la_agenda_devuelve_el_campo_nulo() throws Exception {
+    mascota(clinicaA, esquemaA, CLIENTE_A, "Luna");
+    ejecuta("INSERT INTO " + esquemaA + ".consultorio(nombre) VALUES ('Central')");
+    ejecuta(
+        "INSERT INTO "
+            + esquemaA
+            + ".cita(mascota_id,veterinario_id,tipo,consultorio_id,inicio,fin,estado,origen) "
+            + "VALUES (1,"
+            + veterinarioIdA
+            + ",'CONSULTORIO',1,'2027-01-04T10:00:00Z','2027-01-04T10:30:00Z','PENDIENTE','PERSONAL')");
+
+    mockMvc
+        .perform(
+            get("/api/v1/citas")
+                .param("desde", "2027-01-04T00:00:00")
+                .param("hasta", "2027-01-05T00:00:00")
+                .header("Authorization", token(VETERINARIO, clinicaA, "veterinario")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data[0].veterinarioNombre").value(nullValue()));
+  }
+
+  @Test
+  void el_listado_de_veterinarios_trae_el_nombre_de_su_clinica() throws Exception {
+    ejecuta("UPDATE catalogo.usuario_clinica SET nombre='Dra. Ana' WHERE id=" + veterinarioIdA);
+    ejecuta("UPDATE catalogo.usuario_clinica SET nombre='Dr. Beto' WHERE id=" + veterinarioIdB);
+
+    mockMvc
+        .perform(
+            get("/api/v1/veterinarios")
+                .header("Authorization", token(VETERINARIO, clinicaA, "veterinario")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.length()").value(1))
+        .andExpect(jsonPath("$.data[0].id").value(veterinarioIdA))
+        .andExpect(jsonPath("$.data[0].nombre").value("Dra. Ana"));
   }
 
   private static Connection conexion() throws SQLException {

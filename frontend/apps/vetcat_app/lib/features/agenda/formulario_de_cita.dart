@@ -345,7 +345,7 @@ class _Estado extends ConsumerState<FormularioDeCita> {
             datos: veterinarios,
             valor: _veterinarioId,
             id: (v) => v.id,
-            nombre: (v) => nombreDeVeterinario(v.id),
+            nombre: (v) => nombreDeVeterinario(v.id, v.nombre),
             alElegir: (id) {
               setState(() => _veterinarioId = id);
               _cargarFranjas();

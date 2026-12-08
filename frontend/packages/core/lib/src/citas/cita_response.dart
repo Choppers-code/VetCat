@@ -28,8 +28,9 @@ enum EstadoDeCita {
 }
 
 /// Una cita (`GET /citas`, AGE-012; también la respuesta de `POST /citas`).
-/// Los nombres solo vienen en el listado de la agenda (`CitaAgendaResponse`),
-/// por eso son opcionales: sin ellos se muestran los identificadores.
+/// Los nombres solo vienen cuando el endpoint los resuelve (la agenda y la
+/// bandeja de cancelaciones), por eso son opcionales: sin ellos se muestran
+/// los identificadores.
 /// [inicio] y [fin] llegan como instante UTC y se leen en la hora del
 /// dispositivo (ver [InstanteEnHoraLocal]).
 @freezed
@@ -50,9 +51,10 @@ abstract class CitaResponse with _$CitaResponse {
     String? mascotaNombre,
     String? propietarioNombre,
     String? consultorioNombre,
+    String? veterinarioNombre,
 
-    /// Identidad del veterinario; solo viene en el listado de la agenda. Sirve
-    /// para saber si la cita es del usuario, no para autorizar nada.
+    /// Identidad del veterinario; viene cuando el endpoint resuelve la agenda.
+    /// Sirve para saber si la cita es del usuario, no para autorizar nada.
     String? veterinarioKeycloakId,
   }) = _CitaResponse;
 
@@ -67,4 +69,7 @@ extension EtiquetasDeCita on CitaResponse {
   String get lugarEtiqueta => tipo == TipoDeCita.domicilio
       ? 'A domicilio'
       : consultorioNombre ?? 'Consultorio';
+
+  String get veterinarioEtiqueta =>
+      veterinarioNombre ?? 'Veterinario $veterinarioId';
 }
