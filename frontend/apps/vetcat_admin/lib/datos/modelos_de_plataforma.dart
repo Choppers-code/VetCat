@@ -179,3 +179,58 @@ class PagoPlan {
   final String vigenteHasta;
   final bool reactivada;
 }
+
+/// Cuerpo de `POST /plataforma/clinicas` (CLI-001, CLI-002): la clínica y su
+/// primer administrador. Los datos de contacto vacíos no se mandan.
+class AltaClinicaRequest {
+  const AltaClinicaRequest({
+    required this.nombre,
+    required this.zonaHoraria,
+    required this.nombreAdministrador,
+    required this.correoAdministrador,
+    required this.planId,
+    this.correoContacto,
+    this.telefonoContacto,
+  });
+
+  final String nombre;
+  final String? correoContacto;
+  final String? telefonoContacto;
+
+  /// Zona IANA, p. ej. `America/Mexico_City`.
+  final String zonaHoraria;
+  final String nombreAdministrador;
+  final String correoAdministrador;
+  final int planId;
+
+  Map<String, Object?> aJson() => {
+    'nombre': nombre,
+    if (correoContacto case final correo? when correo.isNotEmpty)
+      'correoContacto': correo,
+    if (telefonoContacto case final telefono? when telefono.isNotEmpty)
+      'telefonoContacto': telefono,
+    'zonaHoraria': zonaHoraria,
+    'nombreAdministrador': nombreAdministrador,
+    'correoAdministrador': correoAdministrador,
+    'planId': planId,
+  };
+}
+
+/// Clínica recién creada (`ClinicaResponse`).
+class ClinicaCreada {
+  const ClinicaCreada({
+    required this.id,
+    required this.nombre,
+    required this.estado,
+  });
+
+  factory ClinicaCreada.desdeJson(Map<String, Object?> json) => ClinicaCreada(
+    id: _entero(json['id']),
+    nombre: json['nombre']! as String,
+    estado: json['estado'] as String? ?? '',
+  );
+
+  final int id;
+  final String nombre;
+  final String estado;
+}

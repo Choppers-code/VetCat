@@ -110,6 +110,7 @@ class RepositorioDePlataformaFalso implements RepositorioDePlataforma {
   final List<(int, PlanRequest)> planesEditados = [];
   final List<(int, int)> planesAsignados = [];
   final List<(int, PagoPlanRequest)> pagos = [];
+  final List<AltaClinicaRequest> altas = [];
 
   @override
   Future<List<PlanDePlataforma>> planes() async {
@@ -151,6 +152,15 @@ class RepositorioDePlataformaFalso implements RepositorioDePlataforma {
       funciones: plan.funciones,
       limites: plan.limites,
     );
+  }
+
+  @override
+  Future<ClinicaCreada> darDeAlta(AltaClinicaRequest alta) async {
+    altas.add(alta);
+    if (errorAlGuardar != null) throw errorAlGuardar!;
+    final nueva = clinicaDePlataforma(50, alta.nombre);
+    listaDeClinicas = [...listaDeClinicas, nueva];
+    return ClinicaCreada(id: 50, nombre: alta.nombre, estado: 'ACTIVA');
   }
 
   @override

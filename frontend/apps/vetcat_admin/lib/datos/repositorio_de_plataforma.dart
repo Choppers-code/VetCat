@@ -39,6 +39,14 @@ class RepositorioDePlataforma {
     ],
   );
 
+  /// Alta de una clínica con su administrador (CLI-001, CLI-002).
+  Future<ClinicaCreada> darDeAlta(AltaClinicaRequest alta) => _api.enviar(
+    '/plataforma/clinicas',
+    cuerpo: alta.aJson(),
+    convertir: (datos) =>
+        ClinicaCreada.desdeJson(datos! as Map<String, Object?>),
+  );
+
   Future<PlanAsignado> asignarPlan({
     required int clinicaId,
     required int planId,
