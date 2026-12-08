@@ -86,6 +86,18 @@ void main() {
       expect(find.text('Ana Torres'), findsOneWidget);
     });
 
+    testWidgets('el menú marca Propietarios en la ficha', (tester) async {
+      await abrirPropietarios(tester, e);
+      await buscar(tester, 'Ana');
+
+      await tester.tap(find.text('Ana Torres'));
+      await tester.pumpAndSettle();
+
+      final menu = tester.widget<NavigationRail>(find.byType(NavigationRail));
+      final marcado = menu.destinations[menu.selectedIndex!].label as Text;
+      expect(marcado.data, 'Propietarios');
+    });
+
     testWidgets('uno dado de baja no se edita', (tester) async {
       final p = await abrirPropietarios(tester, e);
       p.porClinica[1]![1] = propietario(1, 'Ana Torres', activo: false);
