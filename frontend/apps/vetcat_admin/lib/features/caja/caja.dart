@@ -6,6 +6,7 @@ import '../../datos/errores.dart';
 import '../../datos/proveedores.dart';
 import '../../sesion/controlador_de_sesion.dart';
 import 'conceptos.dart';
+import 'turnos.dart';
 
 /// Caja de la clínica (FAC-001 a FAC-010). El módulo solo existe si el plan
 /// incluye `ventas`; el turno, si incluye `turno_caja` (PLA-004). El backend
@@ -68,10 +69,11 @@ class _ContenidoDeCaja extends StatelessWidget {
         ),
       );
     }
+    final conTurno = funciones.contains('turno_caja');
     return Padding(
       padding: const EdgeInsets.all(VetcatEspaciado.l),
       child: DefaultTabController(
-        length: 1,
+        length: conTurno ? 2 : 1,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -90,9 +92,22 @@ class _ContenidoDeCaja extends StatelessWidget {
               ],
             ),
             const SizedBox(height: VetcatEspaciado.s),
-            const TabBar(isScrollable: true, tabs: [Tab(text: 'Conceptos')]),
+            TabBar(
+              isScrollable: true,
+              tabs: [
+                const Tab(text: 'Conceptos'),
+                if (conTurno) const Tab(text: 'Turno de caja'),
+              ],
+            ),
             const SizedBox(height: VetcatEspaciado.m),
-            const Expanded(child: TabBarView(children: [PestanaDeConceptos()])),
+            Expanded(
+              child: TabBarView(
+                children: [
+                  const PestanaDeConceptos(),
+                  if (conTurno) const PestanaDeTurnos(),
+                ],
+              ),
+            ),
           ],
         ),
       ),
