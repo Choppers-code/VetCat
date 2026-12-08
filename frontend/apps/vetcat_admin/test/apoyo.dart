@@ -566,11 +566,20 @@ class RepositorioDeConfiguracionFalso implements RepositorioDeConfiguracion {
   List<Consultorio> listaDeConsultorios = [
     const Consultorio(id: 1, nombre: 'Consultorio 1', activo: true),
   ];
+  List<Horario> listaDeHorarios = [];
+  List<HorarioVeterinario> listaDeHorariosVeterinario = [];
   List<CitaAfectada> afectadas = [];
+  List<Veterinario> listaDeVeterinarios = [
+    const Veterinario(id: 1, nombre: 'Dra. Ana'),
+  ];
   Object? errorAlListar;
   Object? errorAlGuardarConsultorio;
+  Object? errorAlGuardarHorario;
   final List<String> consultoriosCreados = [];
   final List<(int, String, bool)> consultoriosEditados = [];
+  final List<HorarioRequest> horariosCreados = [];
+  final List<(int, HorarioRequest)> horariosEditados = [];
+  final List<HorarioVeterinarioRequest> horariosVeterinarioCreados = [];
 
   @override
   Future<List<Consultorio>> consultorios() async {
@@ -617,6 +626,77 @@ class RepositorioDeConfiguracionFalso implements RepositorioDeConfiguracion {
     return afectadas;
   }
 
+  @override
+  Future<List<Horario>> horarios() async {
+    if (errorAlListar != null) throw errorAlListar!;
+    return listaDeHorarios;
+  }
+
+  @override
+  Future<Horario> crearHorario(HorarioRequest horario) async {
+    if (errorAlGuardarHorario != null) throw errorAlGuardarHorario!;
+    horariosCreados.add(horario);
+    final nuevo = Horario(
+      id: listaDeHorarios.length + 1,
+      consultorioId: horario.consultorioId,
+      esCierre: horario.esCierre,
+      activo: true,
+      diaSemana: horario.diaSemana,
+      fecha: horario.fecha,
+      horaInicio: horario.horaInicio,
+      horaFin: horario.horaFin,
+    );
+    listaDeHorarios = [...listaDeHorarios, nuevo];
+    return nuevo;
+  }
+
+  @override
+  Future<Horario> editarHorario(int id, HorarioRequest horario) async {
+    if (errorAlGuardarHorario != null) throw errorAlGuardarHorario!;
+    horariosEditados.add((id, horario));
+    return listaDeHorarios.firstWhere((h) => h.id == id);
+  }
+
+  @override
+  Future<List<HorarioVeterinario>> horariosVeterinario({
+    int? veterinarioId,
+  }) async {
+    if (errorAlListar != null) throw errorAlListar!;
+    return listaDeHorariosVeterinario;
+  }
+
+  @override
+  Future<HorarioVeterinario> crearHorarioVeterinario(
+    HorarioVeterinarioRequest horario,
+  ) async {
+    if (errorAlGuardarHorario != null) throw errorAlGuardarHorario!;
+    horariosVeterinarioCreados.add(horario);
+    final nuevo = HorarioVeterinario(
+      id: listaDeHorariosVeterinario.length + 1,
+      veterinarioId: horario.veterinarioId,
+      diaSemana: horario.diaSemana,
+      horaInicio: horario.horaInicio,
+      horaFin: horario.horaFin,
+      activo: true,
+    );
+    listaDeHorariosVeterinario = [...listaDeHorariosVeterinario, nuevo];
+    return nuevo;
+  }
+
+  @override
+  Future<HorarioVeterinario> editarHorarioVeterinario(
+    int id,
+    HorarioVeterinarioRequest horario,
+  ) async {
+    if (errorAlGuardarHorario != null) throw errorAlGuardarHorario!;
+    return listaDeHorariosVeterinario.firstWhere((h) => h.id == id);
+  }
+
+  @override
+  Future<List<Veterinario>> veterinarios() async {
+    if (errorAlListar != null) throw errorAlListar!;
+    return listaDeVeterinarios;
+  }
 }
 
 /// Todo lo que una prueba necesita, ya conectado y sin red.

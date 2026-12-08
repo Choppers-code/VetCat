@@ -68,6 +68,57 @@ class RepositorioDeConfiguracion {
         convertir: (datos) => _lista(datos, CitaAfectada.desdeJson),
       );
 
+  Future<List<Horario>> horarios() => _api.obtener(
+    '/horarios',
+    convertir: (datos) => _lista(datos, Horario.desdeJson),
+  );
+
+  Future<Horario> crearHorario(HorarioRequest horario) => _api.enviar(
+    '/horarios',
+    cuerpo: horario.aJson(),
+    convertir: (datos) => Horario.desdeJson(datos! as Map<String, Object?>),
+  );
+
+  Future<Horario> editarHorario(int id, HorarioRequest horario) =>
+      _api.actualizar(
+        '/horarios/$id',
+        cuerpo: horario.aJson(),
+        convertir: (datos) =>
+            Horario.desdeJson(datos! as Map<String, Object?>),
+      );
+
+  /// Horarios semanales de veterinarios; `veterinarioId` filtra por persona.
+  Future<List<HorarioVeterinario>> horariosVeterinario({int? veterinarioId}) =>
+      _api.obtener(
+        '/horarios-veterinario',
+        parametros: {'veterinarioId': ?veterinarioId},
+        convertir: (datos) => _lista(datos, HorarioVeterinario.desdeJson),
+      );
+
+  Future<HorarioVeterinario> crearHorarioVeterinario(
+    HorarioVeterinarioRequest horario,
+  ) => _api.enviar(
+    '/horarios-veterinario',
+    cuerpo: horario.aJson(),
+    convertir: (datos) =>
+        HorarioVeterinario.desdeJson(datos! as Map<String, Object?>),
+  );
+
+  Future<HorarioVeterinario> editarHorarioVeterinario(
+    int id,
+    HorarioVeterinarioRequest horario,
+  ) => _api.actualizar(
+    '/horarios-veterinario/$id',
+    cuerpo: horario.aJson(),
+    convertir: (datos) =>
+        HorarioVeterinario.desdeJson(datos! as Map<String, Object?>),
+  );
+
+  Future<List<Veterinario>> veterinarios() => _api.obtener(
+    '/veterinarios',
+    convertir: (datos) => _lista(datos, Veterinario.desdeJson),
+  );
+
   static List<T> _lista<T>(
     Object? datos,
     T Function(Map<String, Object?> json) convertir,

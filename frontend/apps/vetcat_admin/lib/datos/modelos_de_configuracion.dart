@@ -79,6 +79,126 @@ class Consultorio {
   final bool activo;
 }
 
+/// Horario semanal, excepción por fecha o cierre de un consultorio
+/// (`/horarios`, CON-006).
+class Horario {
+  const Horario({
+    required this.id,
+    required this.consultorioId,
+    required this.esCierre,
+    required this.activo,
+    this.diaSemana,
+    this.fecha,
+    this.horaInicio,
+    this.horaFin,
+  });
+
+  factory Horario.desdeJson(Map<String, Object?> json) => Horario(
+    id: json['id']! as int,
+    consultorioId: json['consultorioId']! as int,
+    esCierre: json['esCierre']! as bool,
+    activo: json['activo']! as bool,
+    diaSemana: json['diaSemana'] as int?,
+    fecha: json['fecha'] as String?,
+    horaInicio: json['horaInicio'] as String?,
+    horaFin: json['horaFin'] as String?,
+  );
+
+  final int id;
+  final int consultorioId;
+  final bool esCierre;
+  final bool activo;
+  final int? diaSemana;
+  final String? fecha;
+  final String? horaInicio;
+  final String? horaFin;
+}
+
+/// Cuerpo de `POST/PUT /horarios`.
+class HorarioRequest {
+  const HorarioRequest({
+    required this.consultorioId,
+    required this.esCierre,
+    this.activo,
+    this.diaSemana,
+    this.fecha,
+    this.horaInicio,
+    this.horaFin,
+  });
+
+  final int consultorioId;
+  final bool esCierre;
+  final bool? activo;
+  final int? diaSemana;
+  final String? fecha;
+  final String? horaInicio;
+  final String? horaFin;
+
+  Map<String, Object?> aJson() => {
+    'consultorioId': consultorioId,
+    'esCierre': esCierre,
+    'activo': activo,
+    'diaSemana': diaSemana,
+    'fecha': fecha,
+    'horaInicio': horaInicio,
+    'horaFin': horaFin,
+  };
+}
+
+/// Horario semanal de un veterinario (`/horarios-veterinario`, CON-006).
+class HorarioVeterinario {
+  const HorarioVeterinario({
+    required this.id,
+    required this.veterinarioId,
+    required this.diaSemana,
+    required this.horaInicio,
+    required this.horaFin,
+    required this.activo,
+  });
+
+  factory HorarioVeterinario.desdeJson(Map<String, Object?> json) =>
+      HorarioVeterinario(
+        id: json['id']! as int,
+        veterinarioId: json['veterinarioId']! as int,
+        diaSemana: json['diaSemana']! as int,
+        horaInicio: json['horaInicio']! as String,
+        horaFin: json['horaFin']! as String,
+        activo: json['activo']! as bool,
+      );
+
+  final int id;
+  final int veterinarioId;
+  final int diaSemana;
+  final String horaInicio;
+  final String horaFin;
+  final bool activo;
+}
+
+/// Cuerpo de `POST/PUT /horarios-veterinario`.
+class HorarioVeterinarioRequest {
+  const HorarioVeterinarioRequest({
+    required this.veterinarioId,
+    required this.diaSemana,
+    required this.horaInicio,
+    required this.horaFin,
+    this.activo,
+  });
+
+  final int veterinarioId;
+  final int diaSemana;
+  final String horaInicio;
+  final String horaFin;
+  final bool? activo;
+
+  Map<String, Object?> aJson() => {
+    'veterinarioId': veterinarioId,
+    'diaSemana': diaSemana,
+    'horaInicio': horaInicio,
+    'horaFin': horaFin,
+    'activo': activo,
+  };
+}
+
 /// Cita futura afectada por desactivar un consultorio o cambiar un horario
 /// (`/consultorios/{id}/citas-afectadas`).
 class CitaAfectada {
@@ -104,3 +224,17 @@ class CitaAfectada {
   final String fin;
   final String estado;
 }
+
+/// Veterinario activo de la clínica (`GET /veterinarios`).
+class Veterinario {
+  const Veterinario({required this.id, required this.nombre});
+
+  factory Veterinario.desdeJson(Map<String, Object?> json) => Veterinario(
+    id: json['id']! as int,
+    nombre: json['nombre'] as String? ?? 'Veterinario',
+  );
+
+  final int id;
+  final String nombre;
+}
+

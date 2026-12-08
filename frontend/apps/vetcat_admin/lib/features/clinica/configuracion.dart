@@ -6,6 +6,7 @@ import '../../datos/errores.dart';
 import '../../datos/modelos_de_configuracion.dart';
 import '../../datos/proveedores.dart';
 import 'consultorios.dart';
+import 'horarios.dart';
 import 'logo_de_la_clinica.dart';
 
 /// Correo con forma mínima: algo, «@», algo, punto, algo. El backend lo
@@ -22,15 +23,15 @@ String? Function(String?) _maximo(int largo) =>
     ? 'Máximo $largo caracteres.'
     : null;
 
-/// Configuración de la clínica activa: datos, logo y consultorios
-/// (CON-001, CON-005 y CON-010). Solo la ve `clinica_admin`: la guarda del
-/// router y el backend lo deciden.
+/// Configuración de la clínica activa: datos, logo, consultorios y horarios
+/// (CON-001 a CON-006). Solo la ve `clinica_admin`: la guarda del router y el
+/// backend lo deciden.
 class PantallaDeConfiguracion extends StatelessWidget {
   const PantallaDeConfiguracion({super.key});
 
   @override
   Widget build(BuildContext context) => const DefaultTabController(
-    length: 3,
+    length: 4,
     child: Column(
       children: [
         TabBar(
@@ -39,6 +40,7 @@ class PantallaDeConfiguracion extends StatelessWidget {
             Tab(text: 'Datos'),
             Tab(text: 'Logo'),
             Tab(text: 'Consultorios'),
+            Tab(text: 'Horarios'),
           ],
         ),
         Expanded(
@@ -47,6 +49,7 @@ class PantallaDeConfiguracion extends StatelessWidget {
               _DatosDeLaClinica(),
               SeccionLogo(),
               SeccionConsultorios(),
+              SeccionHorarios(),
             ],
           ),
         ),

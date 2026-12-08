@@ -94,6 +94,24 @@ final consultoriosProvider = FutureProvider.autoDispose<List<Consultorio>>((
   return ref.watch(repositorioDeConfiguracionProvider).consultorios();
 });
 
+final horariosProvider = FutureProvider.autoDispose<List<Horario>>((ref) {
+  ref.watch(clinicaActivaProvider);
+  return ref.watch(repositorioDeConfiguracionProvider).horarios();
+});
+
+final horariosVeterinarioProvider =
+    FutureProvider.autoDispose<List<HorarioVeterinario>>((ref) {
+      ref.watch(clinicaActivaProvider);
+      return ref.watch(repositorioDeConfiguracionProvider).horariosVeterinario();
+    });
+
+final veterinariosProvider = FutureProvider.autoDispose<List<Veterinario>>((
+  ref,
+) {
+  ref.watch(clinicaActivaProvider);
+  return ref.watch(repositorioDeConfiguracionProvider).veterinarios();
+});
+
 /// Personal de la clínica activa; otra clínica no hereda la lista.
 final personalProvider = FutureProvider.autoDispose<List<MiembroDelPersonal>>((
   ref,
