@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -62,6 +64,10 @@ class AplicacionesFalsas implements RepositorioDeAplicaciones {
   final corregidas = <Map<String, Object?>>[];
   int _proximoId = 100;
 
+  /// Si está puesto, `aplicar` espera a que se complete: deja el guardado en
+  /// vuelo para probar qué pasa si se sale del formulario mientras guarda.
+  Completer<void>? bloqueoAlAplicar;
+
   @override
   Future<List<VacunaAplicada>> cartilla(int mascotaId) async {
     if (errorAlLeer != null) throw errorAlLeer!;
@@ -85,6 +91,8 @@ class AplicacionesFalsas implements RepositorioDeAplicaciones {
       'observaciones': observaciones,
       'proximaDosis': proximaDosis,
     });
+    final bloqueo = bloqueoAlAplicar;
+    if (bloqueo != null) await bloqueo.future;
     if (errorAlAplicar != null) throw errorAlAplicar!;
     final creada = aplicacion(
       id: _proximoId++,
@@ -443,6 +451,36 @@ void main() {
       );
       expect(find.text('(ajustada a mano)'), findsOneWidget);
     });
+
+    testWidgets(
+      'si se sale del formulario mientras guarda, la cartilla se refresca',
+      (tester) async {
+        catalogo.lista = [rabia];
+        await abrirCartilla(tester);
+        final bloqueo = Completer<void>();
+        vacunas.bloqueoAlAplicar = bloqueo;
+
+        await tester.tap(find.text('Aplicar vacuna'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Vacuna'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Rabia').last);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Guardar'));
+        await tester.pump(); // el guardado queda en vuelo
+
+        // Volver atrás desmonta el formulario antes de que llegue la respuesta.
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+        expect(find.byType(FormularioDeAplicacion), findsNothing);
+
+        bloqueo.complete();
+        await tester.pumpAndSettle();
+
+        expect(find.text('Aún no hay vacunas aplicadas.'), findsNothing);
+        expect(find.textContaining('Aplicada:'), findsOneWidget);
+      },
+    );
   });
 
   group('corregir', () {

@@ -119,21 +119,29 @@ class _Estado extends ConsumerState<FormularioDeAplicacion> {
       _error = null;
     });
     final repositorio = ref.read(repositorioDeAplicacionesProvider);
+    // Se capturan antes de los await: al volver de guardar el formulario
+    // puede estar desmontado y ni context ni widget sirven.
     final contenedor = ProviderScope.containerOf(context, listen: false);
+    final mascotaId = widget.mascotaId;
     try {
       final aplicacion = widget.aplicacion;
       if (aplicacion == null) {
         final creada = await repositorio.aplicar(
-          mascotaId: widget.mascotaId,
+          mascotaId: mascotaId,
           vacunaId: vacunaId!,
           fechaAplicacion: fecha,
           lote: _textoOpcional(_lote.text),
           observaciones: _textoOpcional(_observaciones.text),
         );
-        if (!mounted) return;
+        if (!mounted) {
+          // La aplicación ya quedó registrada: la cartilla se refresca igual
+          // aunque el formulario ya no exista, para no aplicarla dos veces.
+          contenedor.invalidate(cartillaDeVacunasProvider(mascotaId));
+          return;
+        }
         setState(() => _guardando = false);
         await _mostrarProximaDosis(creada);
-        contenedor.invalidate(cartillaDeVacunasProvider(widget.mascotaId));
+        contenedor.invalidate(cartillaDeVacunasProvider(mascotaId));
       } else {
         await repositorio.corregir(
           aplicacion.id,
