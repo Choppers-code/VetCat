@@ -1,4 +1,5 @@
 import '../sesion/controlador_de_sesion.dart';
+import '../sesion/credencial.dart';
 import 'destinos.dart';
 
 /// Guarda del router: a dónde ir desde [ubicacion] con [estado].
@@ -24,6 +25,17 @@ String? redirigir(EstadoDeSesion estado, Uri ubicacion) {
       return estado.clinicas.isEmpty ? Rutas.sinPermiso : Rutas.clinicas;
     }
     if (!estado.esAdminDeClinica) return Rutas.sinPermiso;
+  }
+  // La caja la usan el administrador y recepción (WEB-CLI); las demás rutas
+  // de clínica no se abren por esto.
+  if (Rutas.pertenece(ruta, Rutas.caja)) {
+    if (estado.clinica == null) {
+      return estado.clinicas.isEmpty ? Rutas.sinPermiso : Rutas.clinicas;
+    }
+    final roles = estado.clinica!.roles;
+    if (!roles.contains(rolClinicaAdmin) && !roles.contains('recepcionista')) {
+      return Rutas.sinPermiso;
+    }
   }
   return null;
 }

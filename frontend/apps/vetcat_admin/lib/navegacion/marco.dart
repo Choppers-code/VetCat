@@ -49,6 +49,14 @@ class MarcoDeConsola extends ConsumerWidget {
           Icons.workspace_premium_outlined,
           Rutas.miPlan,
         ),
+      // La caja se ofrece a quien puede usarla y el plan la enciende; la
+      // pantalla lo verifica contra GET /clinica/plan (PLA-004).
+      if (sesion != null &&
+          sesion.clinica != null &&
+          sesion.funciones.contains('ventas') &&
+          (sesion.esAdminDeClinica ||
+              sesion.clinica!.roles.contains('recepcionista')))
+        const _Destino('Caja', Icons.point_of_sale_outlined, Rutas.caja),
     ];
     final encontrado = destinos.indexWhere(
       (destino) => destino.ruta == ubicacion,
