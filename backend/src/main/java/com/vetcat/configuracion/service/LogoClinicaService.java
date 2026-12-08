@@ -45,14 +45,14 @@ public class LogoClinicaService {
     if (contenido.length > MAXIMO_BYTES) {
       throw new LogoInvalidoException("El logo no puede pasar de 500 KB");
     }
-    Clinica clinica = buscar(clinicaId);
+    Clinica clinica = bloquear(clinicaId);
     clinica.cambiarLogo(normalizado, contenido);
     return new LogoResponse(normalizado, clinica.getLogo());
   }
 
   @Transactional("catalogoTransactionManager")
   public void quitar(long clinicaId) {
-    buscar(clinicaId).quitarLogo();
+    bloquear(clinicaId).quitarLogo();
   }
 
   /** Tipo normalizado sin parámetros; {@code null} si no es PNG ni JPG. */
@@ -71,5 +71,13 @@ public class LogoClinicaService {
 
   private Clinica buscar(long clinicaId) {
     return clinicas.findById(clinicaId).orElseThrow(ClinicaNoEncontradaException::new);
+  }
+
+  /**
+   * Fila bloqueada antes de leer y escribir: el flush guarda la entidad completa, estado incluido
+   * (Clinica no es @DynamicUpdate), y una baja concurrente no puede quedar revertida.
+   */
+  private Clinica bloquear(long clinicaId) {
+    return clinicas.bloquearPorId(clinicaId).orElseThrow(ClinicaNoEncontradaException::new);
   }
 }
