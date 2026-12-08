@@ -20,7 +20,7 @@ void main() {
     await tester.tap(
       find.descendant(
         of: find.byType(NavigationRail),
-        matching: find.text('Configuración'),
+        matching: find.text('Ajustes'),
       ),
     );
     await tester.pumpAndSettle();
@@ -130,7 +130,7 @@ void main() {
     expect(
       find.descendant(
         of: find.byType(NavigationRail),
-        matching: find.text('Configuración'),
+        matching: find.text('Ajustes'),
       ),
       findsNothing,
     );

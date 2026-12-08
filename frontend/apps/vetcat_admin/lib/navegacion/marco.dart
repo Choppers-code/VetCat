@@ -63,7 +63,7 @@ class MarcoDeConsola extends ConsumerWidget {
             false)
           const _Destino('Reportes', Icons.bar_chart_outlined, Rutas.reportes),
         const _Destino(
-          'Configuración',
+          'Ajustes',
           Icons.settings_outlined,
           Rutas.configuracion,
         ),
