@@ -13,6 +13,7 @@ import com.vetcat.security.TokenTenantService;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.time.Clock;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
@@ -95,6 +96,9 @@ class PlanDeLaClinicaHttpTest {
   @Autowired TokenTenantService tokens;
   @Autowired JdbcTemplate jdbc;
 
+  /** El mismo reloj que usa la vigencia en producción; nunca el de la zona del equipo. */
+  @Autowired Clock reloj;
+
   private static AltaClinicaRequest alta(String nombre, String correo) {
     return new AltaClinicaRequest(nombre, correo, null, "America/Mexico_City", "Ana", correo);
   }
@@ -125,12 +129,13 @@ class PlanDeLaClinicaHttpTest {
       jdbc.update("UPDATE catalogo.clinica SET plan_id = ? WHERE id = ?", plan, conPlan.id());
     }
     jdbc.update("DELETE FROM catalogo.pago_plan WHERE clinica_id = ?", conPlan.id());
+    LocalDate hoy = LocalDate.now(reloj);
     jdbc.update(
         "INSERT INTO catalogo.pago_plan (clinica_id, monto, periodo_desde, periodo_hasta, autor)"
             + " VALUES (?, 100.00, ?, ?, 'prueba')",
         conPlan.id(),
-        LocalDate.now().minusMonths(1),
-        LocalDate.now().plusMonths(1));
+        hoy.minusMonths(1),
+        hoy.plusMonths(1));
   }
 
   private String como(String rol, ClinicaResponse clinica) {
@@ -158,10 +163,11 @@ class PlanDeLaClinicaHttpTest {
 
   @Test
   void durante_la_gracia_avisa_pero_deja_trabajar() throws Exception {
+    LocalDate hoy = LocalDate.now(reloj);
     jdbc.update(
         "UPDATE catalogo.pago_plan SET periodo_desde = ?, periodo_hasta = ? WHERE clinica_id = ?",
-        LocalDate.now().minusDays(32),
-        LocalDate.now().minusDays(2),
+        hoy.minusDays(32),
+        hoy.minusDays(2),
         conPlan.id());
 
     mockMvc

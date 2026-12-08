@@ -19,6 +19,8 @@ public interface CitaAgendaFila {
 
   UUID getVeterinarioKeycloakId();
 
+  String getVeterinarioNombre();
+
   String getTipo();
 
   Long getConsultorioId();

@@ -24,8 +24,9 @@ Color colorDeEstado(EstadoDeCita estado) => switch (estado) {
 Color colorDeVeterinario(int id) =>
     VetcatAgenda.veterinarios[id % VetcatAgenda.veterinarios.length];
 
-/// El contrato no trae el nombre del veterinario, solo su id.
-String nombreDeVeterinario(int id) => 'Veterinario $id';
+/// Nombre del veterinario cuando el contrato lo trae; si no, su id.
+String nombreDeVeterinario(int id, [String? nombre]) =>
+    nombre ?? 'Veterinario $id';
 
 /// Estado de la cita con texto y color.
 class EtiquetaDeEstado extends StatelessWidget {

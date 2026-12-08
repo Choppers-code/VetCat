@@ -1002,7 +1002,9 @@ paths:
       description: >-
         Roles: clinica_admin, recepcionista, veterinario. La respuesta incluye
         únicamente membresías activas de veterinario en la clínica del token.
-        El catálogo no almacena nombres; keycloakId identifica a la persona.
+        nombre es el nombre visible guardado en catalogo.usuario_clinica (V12);
+        puede faltar en membresías antiguas y la app muestra entonces
+        «Veterinario N». keycloakId identifica a la persona.
       operationId: listarVeterinarios
       responses:
         '200':
@@ -2685,8 +2687,9 @@ paths:
         Solo cliente con portal_cliente. Aplicaciones de la mascota con vacuna,
         fecha y próxima dosis, sin lote ni aplicador. El carnet se agrupa por
         vacuna: los grupos van del más reciente al más antiguo y, dentro de
-        cada uno, la aplicación más reciente primero. vencida es true cuando
-        proximaDosis es anterior a hoy en la zona de la clínica. Cada lectura se
+        cada uno, la aplicación más reciente primero. vencida solo puede ser
+        true en la aplicación más reciente de cada vacuna, cuando proximaDosis
+        es anterior a hoy en la zona de la clínica. Cada lectura se
         audita. Una mascota ajena, de otra clínica o inexistente responde 404;
         una mascota dada de baja conserva su carnet si el propietario está
         activo.
@@ -3267,6 +3270,12 @@ components:
             propietarioNombre: {type: string}
             veterinarioKeycloakId: {type: [string, 'null'], format: uuid}
             consultorioNombre: {type: [string, 'null']}
+            veterinarioNombre:
+              type: [string, 'null']
+              description: >-
+                Nombre de la persona veterinaria en la clínica. Opcional por
+                compatibilidad: las membresías anteriores a V12 no lo tienen y
+                la app muestra entonces «Veterinario <id>».
 
     VeterinarioResponse:
       type: object
@@ -3274,6 +3283,11 @@ components:
       properties:
         id: {type: integer, format: int64}
         keycloakId: {type: string, format: uuid}
+        nombre:
+          type: [string, 'null']
+          description: >-
+            Nombre visible de la persona en catalogo.usuario_clinica. Opcional
+            por compatibilidad con membresías anteriores a V12.
 
     SolicitudCancelacionRequest:
       type: object
@@ -4016,7 +4030,8 @@ components:
         id: {type: integer, format: int64}
         motivo: {type: string}
         solicitadaEn: {type: string, format: date-time}
-        cita: {$ref: '#/components/schemas/CitaResponse'}
+        cita:
+          $ref: '#/components/schemas/CitaAgendaResponse'
 
 
     ConceptoRequest:
@@ -4226,7 +4241,9 @@ components:
         proximaDosis: {type: string, format: date}
         vencida:
           type: boolean
-          description: proximaDosis anterior a hoy en la zona de la clínica.
+          description: >-
+            Solo aplica a la aplicación más reciente de cada vacuna: true cuando
+            proximaDosis es anterior a hoy en la zona de la clínica.
 
 
     AltaClinicaRequest:
@@ -4819,7 +4836,8 @@ components:
               - {type: object, properties: {data: {$ref: '#/components/schemas/ClinicaDetalleResponse'}}}
     ServicioNoDisponible:
       description: >-
-        El alta aún no puede registrar al administrador en Keycloak (#465); no se crea nada.
+        Keycloak no responde o rechaza el registro del administrador (CLI-002); la
+        operación se deshace y no queda nada creado.
       content:
         application/json:
           schema:

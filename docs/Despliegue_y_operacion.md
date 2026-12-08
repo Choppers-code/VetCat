@@ -48,6 +48,12 @@ Un cambio no se considera terminado si solo se probó en local. La Definition of
 | `KEYCLOAK_MANAGEMENT_PORT` | `9002` | Salud y métricas de Keycloak |
 | `KEYCLOAK_ADMIN` | `admin` | Administrador del realm, para la consola de Keycloak |
 | `KEYCLOAK_ADMIN_PASSWORD` | valor local | Contraseña de ese administrador |
+| `VETCAT_KEYCLOAK_URL` | `http://localhost:8080` | URL base de Keycloak para la Admin API del alta de clínicas |
+| `VETCAT_KEYCLOAK_REALM` | `vetcat` | Realm donde se crean los administradores de clínica |
+| `VETCAT_KEYCLOAK_ADMIN_CLIENTE` | `admin-cli` | Cliente con el que la API pide el token de la Admin API |
+| `VETCAT_KEYCLOAK_ADMIN_SECRETO` | vacío | Secreto del cliente; si está, se usa la cuenta de servicio (`client_credentials`). Obligatorio en nube |
+| `VETCAT_KEYCLOAK_ADMIN_USUARIO` | `admin` | Usuario administrador del realm maestro; solo local o emergencia. En nube, vacío |
+| `VETCAT_KEYCLOAK_ADMIN_CLAVE` | valor local | Contraseña de ese administrador; en local, la misma de `KEYCLOAK_ADMIN_PASSWORD`. En nube, vacía |
 | `MAILPIT_UI_PORT` | `8025` | UI web del buzón de correo de pruebas |
 | `KEYCLOAK_SMTP_FROM` | `no-reply@vetcat.dev` | Remitente de recuperaciones e invitaciones |
 | `VETCAT_APP_REDIRECT_URI` | `vetcat://callback` | `redirect_uri` del cliente `vetcat-app` |
@@ -60,6 +66,8 @@ Un cambio no se considera terminado si solo se probó en local. La Definition of
 | `PGADMIN_PORT` | `5050` | pgAdmin, solo con el perfil `admin` |
 | `PGADMIN_DEFAULT_EMAIL` | `admin@vetcat.dev` | Cuenta de pgAdmin; rechaza dominios reservados como `.local` |
 | `PGADMIN_DEFAULT_PASSWORD` | valor local | Contraseña de pgAdmin |
+
+**Admin API para el alta de clínicas (#465).** El backend crea al administrador de cada clínica llamando a la Admin API de Keycloak con `VETCAT_KEYCLOAK_URL` y `VETCAT_KEYCLOAK_REALM`. Con `VETCAT_KEYCLOAK_ADMIN_SECRETO` usa la cuenta de servicio de un cliente confidencial (`client_credentials` contra el realm `vetcat`); sin secreto usa `VETCAT_KEYCLOAK_ADMIN_USUARIO`/`VETCAT_KEYCLOAK_ADMIN_CLAVE` contra `admin-cli` del realm maestro, igual que los scripts locales. Es idempotente por correo: si la persona ya existe se reutiliza y solo se le asegura el rol `clinica_admin`. Al usuario se le envían las acciones `VERIFY_EMAIL` y `UPDATE_PASSWORD`; el enlace de administrador dura los 2 días de `actionTokenGeneratedByAdminLifespan` y el correo sale por el SMTP del realm (Mailpit en local). Si Keycloak no responde, el alta responde `503` y no deja clínica ni esquema. **En nube el modo obligatorio es la cuenta de servicio**: un cliente confidencial del realm `vetcat` con secreto (`VETCAT_KEYCLOAK_ADMIN_SECRETO`), y `VETCAT_KEYCLOAK_ADMIN_USUARIO`/`VETCAT_KEYCLOAK_ADMIN_CLAVE` vacíos. El usuario administrador del realm maestro (`admin-cli`) es solo para local o emergencia: son las credenciales de máxima autoridad del servidor y no deben ser el camino de un servicio en producción. Ese cliente confidencial necesita solo los roles de `realm-management` que se usan (`manage-users`, `view-users`, `query-users`).
 
 **Realm de Keycloak.** `--import-realm` solo importa `realm-vetcat.json` si el realm `vetcat` todavía no existe. Quien ya levantó el stack antes de un cambio en ese archivo no lo recibe con `up -d`: hay que borrar el realm desde la consola de Keycloak (*Realm settings → Action → Delete*) y reiniciar el servicio con `docker compose -f infrastructure\docker\compose.yaml restart keycloak`. Se pierden los usuarios de prueba de ese realm, nada más.
 

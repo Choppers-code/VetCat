@@ -44,10 +44,7 @@ class PantallaMisMascotas extends ConsumerWidget {
           alReintentar: () => ref.invalidate(misMascotasProvider),
         ),
         data: (mascotas) => mascotas.isEmpty
-            ? const VetcatMensaje(
-                'Aún no tienes mascotas vinculadas. '
-                'Pídele a tu clínica un código de vinculación.',
-              )
+            ? const VetcatMensaje(mensajeSinMascotas)
             : ListView(
                 padding: const EdgeInsets.all(VetcatEspaciado.m),
                 children: [

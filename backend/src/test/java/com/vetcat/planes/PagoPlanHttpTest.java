@@ -258,6 +258,14 @@ class PagoPlanHttpTest {
             jdbc.queryForObject(
                 "SELECT estado FROM catalogo.clinica WHERE id = ?", String.class, clinica))
         .isEqualTo("BAJA");
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT count(*) FROM catalogo.pago_plan WHERE clinica_id = ?",
+                Integer.class,
+                clinica))
+        .isZero();
+    assertThat(auditoria.ultimasDeClinica(clinica))
+        .noneMatch(fila -> fila.accion() == AccionDePlataforma.PAGO_REGISTRADO);
   }
 
   @Test

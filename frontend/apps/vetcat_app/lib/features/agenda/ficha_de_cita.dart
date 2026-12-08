@@ -63,7 +63,7 @@ class FichaDeCita extends StatelessWidget {
               Text('Dirección: ${cita.direccion}'),
             Text(cita.mascotaEtiqueta),
             if (cita.propietarioNombre != null) Text(cita.propietarioNombre!),
-            Text(nombreDeVeterinario(cita.veterinarioId)),
+            Text(cita.veterinarioEtiqueta),
             if (cita.motivo != null && cita.motivo!.isNotEmpty)
               Text('Motivo: ${cita.motivo}'),
             if (cita.estado == EstadoDeCita.cancelada)

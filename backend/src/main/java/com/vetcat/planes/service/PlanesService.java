@@ -141,7 +141,11 @@ public class PlanesService {
    */
   @Transactional("catalogoTransactionManager")
   public PlanAsignadoResponse asignar(long clinicaId, long planId, UUID actor) {
-    Clinica clinica = clinicas.findById(clinicaId).orElseThrow(ClinicaNoEncontradaException::new);
+    // La fila se bloquea antes de leer: la escritura de la entidad completa incluye estado
+    // (Clinica no es @DynamicUpdate) y una baja concurrente no puede quedar revertida. Orden de
+    // bloqueo: clinica -> auditoría (esta ruta no escribe pago_plan).
+    Clinica clinica =
+        clinicas.bloquearPorId(clinicaId).orElseThrow(ClinicaNoEncontradaException::new);
     Plan plan =
         planes.findById(planId).filter(Plan::isActivo).orElseThrow(PlanNoDisponibleException::new);
     Long anterior = clinica.getPlanId();

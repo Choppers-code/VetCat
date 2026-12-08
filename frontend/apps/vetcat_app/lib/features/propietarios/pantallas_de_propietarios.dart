@@ -6,6 +6,7 @@ import 'package:vetcat_ui/vetcat_ui.dart';
 
 import '../../navegacion/destinos.dart';
 import 'estado_de_propietarios.dart';
+import 'formulario_de_mascota.dart';
 import 'formulario_de_propietario.dart';
 
 /// Texto fijo por tipo de error: nunca el mensaje crudo del backend.
@@ -32,6 +33,9 @@ class ModuloDePropietarios extends ConsumerWidget {
         PasoLista() => const _Lista(),
         PasoFicha(:final id) => _Ficha(id: id),
         PasoFormulario(:final propietario) => FormularioDePropietario(
+          propietario: propietario,
+        ),
+        PasoNuevaMascota(:final propietario) => FormularioDeMascota(
           propietario: propietario,
         ),
       },
@@ -144,6 +148,18 @@ class _Ficha extends ConsumerWidget {
                     title: Text(m.nombre),
                     subtitle: Text([m.especie.etiqueta, ?m.raza].join(' · ')),
                     onTap: () => context.go(Rutas.mascota(m.id)),
+                  ),
+                // El backend rechaza el alta para un propietario dado de baja.
+                if (p.activo)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      onPressed: () => ref
+                          .read(pasoProvider.notifier)
+                          .ir(PasoNuevaMascota(p)),
+                      icon: const Icon(Icons.add),
+                      label: const Text('Nueva mascota'),
+                    ),
                   ),
               ],
             ),

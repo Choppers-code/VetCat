@@ -22,6 +22,7 @@ CitaResponse cita(
   String? mascotaNombre,
   String? propietarioNombre,
   String? consultorioNombre,
+  String? veterinarioNombre,
   String? veterinarioKeycloakId,
 }) => CitaResponse(
   id: id,
@@ -36,6 +37,7 @@ CitaResponse cita(
   mascotaNombre: mascotaNombre,
   propietarioNombre: propietarioNombre,
   consultorioNombre: consultorioNombre,
+  veterinarioNombre: veterinarioNombre,
   veterinarioKeycloakId: veterinarioKeycloakId,
 );
 
@@ -134,6 +136,24 @@ void main() {
         expect(find.textContaining('Mascota 3'), findsNothing);
       },
     );
+
+    testWidgets('con el nombre del contrato muestra el veterinario', (
+      tester,
+    ) async {
+      agenda.citas = [
+        cita(
+          1,
+          DateTime.utc(2026, 12, 3, 9),
+          mascotaNombre: 'Luna',
+          consultorioNombre: 'Consultorio 1',
+          veterinarioNombre: 'Dra. Ana',
+        ),
+      ];
+      await abrir(tester);
+
+      expect(find.textContaining('Luna · Dra. Ana'), findsOneWidget);
+      expect(find.textContaining('Veterinario 2'), findsNothing);
+    });
 
     testWidgets('una cita a domicilio se distingue y se ordena por hora', (
       tester,
@@ -303,6 +323,22 @@ void main() {
       expect(find.text('Veterinario 5'), findsWidgets);
     });
 
+    testWidgets('la leyenda y la ficha usan el nombre si viene', (
+      tester,
+    ) async {
+      agenda.citas = [
+        cita(1, nueve, veterinarioId: 5, veterinarioNombre: 'Dra. Ana'),
+      ];
+      await abrir(tester);
+
+      expect(find.widgetWithText(FilterChip, 'Dra. Ana'), findsOneWidget);
+      expect(find.text('Veterinario 5'), findsNothing);
+
+      await tester.tap(find.textContaining('09:00 – 09:30'));
+      await tester.pumpAndSettle();
+      expect(find.text('Dra. Ana'), findsWidgets);
+    });
+
     testWidgets('elegir un veterinario filtra sin volver a pedir la agenda', (
       tester,
     ) async {
@@ -379,6 +415,14 @@ void main() {
       expect(find.text('03/12/2026 · 09:00 – 09:30'), findsOneWidget);
       expect(find.text('Motivo: Vacuna anual'), findsOneWidget);
       expect(find.text('En consultorio'), findsOneWidget);
+      // Sin nombre en el contrato, la ficha respalda con el identificador.
+      expect(
+        find.descendant(
+          of: find.byType(FichaDeCita),
+          matching: find.text('Veterinario 2'),
+        ),
+        findsOneWidget,
+      );
 
       await tester.tapAt(const Offset(10, 10));
       await tester.pumpAndSettle();

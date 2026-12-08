@@ -20,7 +20,8 @@ import org.springframework.transaction.annotation.Transactional;
  * Registro de pagos manuales y vigencia derivada del último pago (PLA-006).
  *
  * <p>Si el pago llega antes del vencimiento, el nuevo periodo se suma al anterior. Un pago sobre
- * una clínica suspendida la reactiva.
+ * una clínica suspendida la reactiva. Una clínica dada de baja no se reactiva con un pago: la baja
+ * es terminal y el pago se rechaza (PLA-006 y ADR-0007).
  */
 @Service
 public class PagoPlanService {
@@ -43,7 +44,10 @@ public class PagoPlanService {
 
   @Transactional("catalogoTransactionManager")
   public PagoPlanResponse registrar(long clinicaId, PagoPlanRequest datos, UUID actor) {
-    Clinica clinica = clinicas.findById(clinicaId).orElseThrow(ClinicaNoEncontradaException::new);
+    // La fila se bloquea antes de leer el estado: baja, pago y suspensión programada se
+    // serializan sobre ella. Orden de bloqueo: clinica -> pago_plan -> auditoría.
+    Clinica clinica =
+        clinicas.bloquearPorId(clinicaId).orElseThrow(ClinicaNoEncontradaException::new);
     if (!datos.periodoHasta().isAfter(datos.periodoDesde())) {
       throw new PagoPlanInvalidoException("El periodo debe terminar después de empezar");
     }

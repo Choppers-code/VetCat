@@ -141,20 +141,29 @@ class AislamientoDeTenantTest {
    * transacción que Hikari revierte al cerrar; sin el arreglo de #140 la conexión vuelve al pool
    * con el esquema de la clínica. Se pide directo al pool, sin pasar por el provider, para ver lo
    * que quedó.
+   *
+   * <p>El arreglo pone {@code autoCommit=true} para vaciar; la conexión tiene que volver con el
+   * {@code autoCommit=false} del pool, o el resto de la aplicación recibiría conexiones que
+   * confirman cada sentencia por su cuenta.
    */
   @Test
   void no_conserva_el_search_path_con_auto_commit_desactivado() throws SQLException {
     try (HikariDataSource unico = nuevoPool(1, false)) {
       var provider = new SchemaMultiTenantConnectionProvider(unico);
       Connection conexion = provider.getConnection(1L);
-      try (Statement s = conexion.createStatement()) {
-        s.execute("SELECT 1");
-      }
+      String pidAntes = texto(conexion, "SELECT pg_backend_pid()");
       // El SET del tenant queda confirmado; el vaciado del release, no.
       conexion.commit();
       provider.releaseConnection(1L, conexion);
 
       try (Connection fisica = unico.getConnection()) {
+        assertThat(fisica.getAutoCommit())
+            .as("autoCommit de la conexión devuelta al pool")
+            .isFalse();
+        // Si fuera otra conexión física, las dos comprobaciones pasarían sin probar nada.
+        assertThat(texto(fisica, "SELECT pg_backend_pid()"))
+            .as("misma conexión física")
+            .isEqualTo(pidAntes);
         assertThat(texto(fisica, "SHOW search_path"))
             .as("search_path al devolver con autoCommit=false")
             .isEqualTo("\"\"");
