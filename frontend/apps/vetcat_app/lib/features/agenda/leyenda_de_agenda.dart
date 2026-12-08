@@ -13,7 +13,7 @@ class LeyendaDeAgenda extends StatelessWidget {
     super.key,
   });
 
-  final List<int> veterinarios;
+  final Map<int, String?> veterinarios;
   final int? elegido;
   final ValueChanged<int?> alElegir;
 
@@ -25,13 +25,18 @@ class LeyendaDeAgenda extends StatelessWidget {
       child: Wrap(
         spacing: VetcatEspaciado.s,
         children: [
-          for (final id in veterinarios)
+          for (final veterinario in veterinarios.entries)
             FilterChip(
               showCheckmark: false,
-              avatar: CircleAvatar(backgroundColor: colorDeVeterinario(id)),
-              label: Text(nombreDeVeterinario(id)),
-              selected: elegido == id,
-              onSelected: (marcado) => alElegir(marcado ? id : null),
+              avatar: CircleAvatar(
+                backgroundColor: colorDeVeterinario(veterinario.key),
+              ),
+              label: Text(
+                nombreDeVeterinario(veterinario.key, veterinario.value),
+              ),
+              selected: elegido == veterinario.key,
+              onSelected: (marcado) =>
+                  alElegir(marcado ? veterinario.key : null),
             ),
         ],
       ),

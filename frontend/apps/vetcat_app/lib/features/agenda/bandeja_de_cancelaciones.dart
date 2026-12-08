@@ -109,6 +109,7 @@ class _SolicitudState extends ConsumerState<_Solicitud> {
             Text(cita.mascotaEtiqueta),
             if (cita.propietarioNombre != null) Text(cita.propietarioNombre!),
             Text(cita.lugarEtiqueta),
+            Text(cita.veterinarioEtiqueta),
             const SizedBox(height: VetcatEspaciado.s),
             Text('Motivo del cliente: ${solicitud.motivo}'),
             const SizedBox(height: VetcatEspaciado.s),

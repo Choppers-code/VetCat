@@ -45,17 +45,22 @@ class CancelacionesFalsas implements RepositorioDeCancelaciones {
   }
 }
 
-SolicitudDeCancelacion solicitud(int id, int citaId, String motivo) =>
-    SolicitudDeCancelacion(
-      id: id,
-      motivo: motivo,
-      cita: cita(
-        citaId,
-        DateTime(2026, 12, 8, 10),
-        mascotaNombre: 'Luna',
-        propietarioNombre: 'Ana Torres',
-      ),
-    );
+SolicitudDeCancelacion solicitud(
+  int id,
+  int citaId,
+  String motivo, {
+  String? veterinarioNombre,
+}) => SolicitudDeCancelacion(
+  id: id,
+  motivo: motivo,
+  cita: cita(
+    citaId,
+    DateTime(2026, 12, 8, 10),
+    mascotaNombre: 'Luna',
+    propietarioNombre: 'Ana Torres',
+    veterinarioNombre: veterinarioNombre,
+  ),
+);
 
 void main() {
   late CancelacionesFalsas cancelaciones;
@@ -114,6 +119,20 @@ void main() {
     expect(find.text('Luna'), findsOneWidget);
     expect(find.text('Ana Torres'), findsOneWidget);
     expect(find.text('Motivo del cliente: Tengo un viaje'), findsOneWidget);
+  });
+
+  testWidgets('muestra el veterinario por nombre y respalda con el id', (
+    tester,
+  ) async {
+    cancelaciones.lista = [
+      solicitud(1, 10, 'Viaje', veterinarioNombre: 'Dra. Ana'),
+      solicitud(2, 11, 'Otro viaje'),
+    ];
+
+    await abrir(tester);
+
+    expect(find.text('Dra. Ana'), findsOneWidget);
+    expect(find.text('Veterinario 2'), findsOneWidget);
   });
 
   testWidgets('aprobar la saca de la lista', (tester) async {

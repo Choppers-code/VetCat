@@ -125,7 +125,10 @@ public class CitasService {
         TenantContext.actual()
             .orElseThrow(() -> error(HttpStatus.FORBIDDEN, "La clínica activa no está disponible"));
     return catalogo.veterinariosActivos(clinicaId).stream()
-        .map(veterinario -> new VeterinarioResponse(veterinario.id(), veterinario.keycloakId()))
+        .map(
+            veterinario ->
+                new VeterinarioResponse(
+                    veterinario.id(), veterinario.keycloakId(), veterinario.nombre()))
         .toList();
   }
 
@@ -426,11 +429,15 @@ public class CitasService {
             .orElseThrow(() -> error(HttpStatus.FORBIDDEN, "No se encontró al veterinario"));
     List<SolicitudCancelacionCita> pendientes =
         solicitudesCancelacion.pendientesDelVeterinario(veterinarioId);
-    Map<Long, Cita> porId = new HashMap<>();
-    citas
-        .findAllById(pendientes.stream().map(SolicitudCancelacionCita::getCitaId).toList())
-        .forEach(cita -> porId.put(cita.getId(), cita));
+    if (pendientes.isEmpty()) {
+      return List.of();
+    }
     ZoneId zona = zonaDeLaClinica();
+    Map<Long, CitaAgendaResponse> porId = new HashMap<>();
+    citas
+        .buscarAgendaPorIds(
+            clinicaId, pendientes.stream().map(SolicitudCancelacionCita::getCitaId).toList())
+        .forEach(fila -> porId.put(fila.getId(), CitaAgendaResponse.de(fila, zona)));
     return pendientes.stream()
         .map(
             solicitud ->
@@ -440,7 +447,8 @@ public class CitasService {
                     solicitud.getCreadaEn() == null
                         ? null
                         : solicitud.getCreadaEn().atZone(zona).toOffsetDateTime(),
-                    respuesta(porId.get(solicitud.getCitaId()))))
+                    Optional.ofNullable(porId.get(solicitud.getCitaId()))
+                        .orElseThrow(() -> error(HttpStatus.NOT_FOUND, "No se encontró la cita"))))
         .toList();
   }
 

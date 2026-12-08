@@ -4,7 +4,6 @@ import 'package:vetcat_core/vetcat_core.dart';
 import 'package:vetcat_ui/vetcat_ui.dart';
 
 import 'acciones_de_cita.dart';
-import 'estilo_de_cita.dart';
 import 'repositorio_de_agenda.dart';
 import 'repositorio_de_solicitudes.dart';
 
@@ -74,8 +73,7 @@ class _Solicitud extends ConsumerWidget {
             Text(cita.lugarEtiqueta),
             if (cita.motivo != null && cita.motivo!.isNotEmpty)
               Text('Motivo: ${cita.motivo}'),
-            if (!esMiCita(ref, cita))
-              Text(nombreDeVeterinario(cita.veterinarioId)),
+            if (!esMiCita(ref, cita)) Text(cita.veterinarioEtiqueta),
             AccionesDeCita(cita: cita),
           ],
         ),

@@ -18,7 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional("catalogoTransactionManager")
 public class CatalogoFachada {
 
-  public record VeterinarioActivo(Long id, UUID keycloakId) {}
+  public record VeterinarioActivo(Long id, UUID keycloakId, String nombre) {}
 
   /** Datos de la clínica que encabezan sus documentos (CON-010). */
   public record Membrete(
@@ -104,7 +104,10 @@ public class CatalogoFachada {
     return membresias.findByClinicaIdAndRolIn(clinicaId, List.of("veterinario")).stream()
         .filter(membresia -> "ACTIVO".equals(membresia.getEstado()))
         .sorted(Comparator.comparing(UsuarioClinica::getId))
-        .map(membresia -> new VeterinarioActivo(membresia.getId(), membresia.getKeycloakId()))
+        .map(
+            membresia ->
+                new VeterinarioActivo(
+                    membresia.getId(), membresia.getKeycloakId(), membresia.getNombre()))
         .toList();
   }
 

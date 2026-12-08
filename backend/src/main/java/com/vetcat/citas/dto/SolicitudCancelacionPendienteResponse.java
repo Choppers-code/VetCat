@@ -7,4 +7,4 @@ import java.time.OffsetDateTime;
  * Las horas van en la zona de la clínica.
  */
 public record SolicitudCancelacionPendienteResponse(
-    Long id, String motivo, OffsetDateTime solicitadaEn, CitaResponse cita) {}
+    Long id, String motivo, OffsetDateTime solicitadaEn, CitaAgendaResponse cita) {}

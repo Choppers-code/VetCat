@@ -93,9 +93,12 @@ class _PantallaDeAgendaState extends ConsumerState<PantallaDeAgenda> {
   /// La leyenda sale de las citas cargadas y filtra sin volver a pedirlas. Si
   /// el veterinario elegido no tiene citas en este rango, se muestran todas.
   Widget _conLeyenda(RangoDeAgenda rango, List<CitaResponse> citas) {
-    final veterinarios = {for (final c in citas) c.veterinarioId}.toList()
-      ..sort();
-    final elegido = veterinarios.contains(_veterinario) ? _veterinario : null;
+    final porId = {for (final c in citas) c.veterinarioId: c.veterinarioNombre};
+    final ids = porId.keys.toList()..sort();
+    final veterinarios = {for (final id in ids) id: porId[id]};
+    final elegido = veterinarios.containsKey(_veterinario)
+        ? _veterinario
+        : null;
     return Column(
       children: [
         LeyendaDeAgenda(
@@ -291,7 +294,7 @@ class _TarjetaDeCita extends StatelessWidget {
                 [
                   cita.mascotaEtiqueta,
                   if (cita.propietarioNombre != null) cita.propietarioNombre!,
-                  nombreDeVeterinario(cita.veterinarioId),
+                  cita.veterinarioEtiqueta,
                 ].join(' · '),
                 if (cita.motivo != null && cita.motivo!.isNotEmpty)
                   cita.motivo!,
