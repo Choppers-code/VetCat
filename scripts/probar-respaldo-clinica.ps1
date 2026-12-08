@@ -18,6 +18,11 @@
     Al terminar limpia la clínica y el usuario de prueba, salvo -Mantener. La
     contraseña del respaldo de la prueba se genera al vuelo y no se imprime.
 
+.PARAMETER Destino
+    Carpeta donde la prueba crea una subcarpeta única. Debe ser temporal o
+    llamarse *prueba*, *test*, *tmp* o *temp*: la prueba borra solo esa
+    subcarpeta, nunca esta carpeta. Por defecto, la carpeta temporal del sistema.
+
 .PARAMETER Mantener
     No borra la clínica restaurada, el usuario de Keycloak ni los respaldos, para
     poder inspeccionarlos.
@@ -115,8 +120,19 @@ if (-not $KeycloakUrl) {
 }
 $KeycloakUrl = $KeycloakUrl.TrimEnd('/')
 $realm = if ($entorno['VETCAT_KEYCLOAK_REALM']) { $entorno['VETCAT_KEYCLOAK_REALM'] } else { 'vetcat' }
-if (-not $Destino) { $Destino = [IO.Path]::Combine([IO.Path]::GetTempPath(), "vetcat-prueba-respaldo-$((Get-Date).ToString('yyyyMMdd-HHmmss'))") }
-if (-not (Test-Path $Destino)) { New-Item -ItemType Directory -Path $Destino -Force | Out-Null }
+# La prueba crea su propia subcarpeta y borra solo esa: nunca el destino raíz.
+if (-not $Destino) { $Destino = [IO.Path]::GetTempPath() }
+$destinoRaiz = [IO.Path]::GetFullPath($Destino)
+$tempSistema = [IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd('')
+$dentroDeTemp = $destinoRaiz.TrimEnd('').Equals($tempSistema, [StringComparison]::OrdinalIgnoreCase) -or
+    $destinoRaiz.StartsWith($tempSistema + '', [StringComparison]::OrdinalIgnoreCase)
+$hojaDestino = Split-Path -Leaf $destinoRaiz
+if (-not $dentroDeTemp -and $hojaDestino -notmatch '(?i)(prueba|test|tmp|temp)') {
+    throw "El destino $destinoRaiz no parece de prueba: usa una carpeta temporal o una que se llame *prueba*, *test* o *tmp* (o no pases -Destino)."
+}
+if (-not (Test-Path $destinoRaiz)) { New-Item -ItemType Directory -Path $destinoRaiz -Force | Out-Null }
+$carpetaPrueba = [IO.Path]::Combine($destinoRaiz, "prueba-$((Get-Date).ToString('yyyyMMdd-HHmmss'))-$([guid]::NewGuid().ToString('N').Substring(0, 8))")
+New-Item -ItemType Directory -Path $carpetaPrueba -Force | Out-Null
 
 # Contraseña efímera: los scripts hijos la leen de la variable de entorno.
 if (-not $env:VETCAT_RESPALDO_CLAVE) {
@@ -160,12 +176,12 @@ try {
     # --- 2. Clínica de prueba ---------------------------------------------------
     $previa = Invoke-Psql "SELECT id FROM catalogo.clinica WHERE nombre = '$NombreClinica' ORDER BY id;"
     foreach ($idPrevio in $previa) {
-        $esquemaPrevio = (Invoke-Psql "SELECT esquema FROM catalogo.clinica WHERE id = $idPrevio;")[0]
+        $esquemaPrevio = @(Invoke-Psql "SELECT esquema FROM catalogo.clinica WHERE id = $idPrevio;")[0]
         Remove-ClinicaPrueba ([long]$idPrevio) $esquemaPrevio
         Write-Host "[OK] Limpiada una clínica de prueba anterior (id $idPrevio)"
     }
-    $idClinica = [long]((Invoke-Psql "INSERT INTO catalogo.clinica (nombre, zona_horaria) VALUES ('$NombreClinica', 'America/Mexico_City') RETURNING id;")[0])
-    $esquema = (Invoke-Psql "SELECT esquema FROM catalogo.clinica WHERE id = $idClinica;")[0]
+    $idClinica = [long](@(Invoke-Psql "INSERT INTO catalogo.clinica (nombre, zona_horaria) VALUES ('$NombreClinica', 'America/Mexico_City') RETURNING id;")[0])
+    $esquema = @(Invoke-Psql "SELECT esquema FROM catalogo.clinica WHERE id = $idClinica;")[0]
     Invoke-Psql "INSERT INTO catalogo.usuario_clinica (keycloak_id, clinica_id, rol) VALUES ('$idKeycloak', $idClinica, 'veterinario');" | Out-Null
     Write-Host "[OK] Clínica de prueba creada: id $idClinica, esquema $esquema"
 
@@ -173,30 +189,30 @@ try {
         '-e', "FLYWAY_SCHEMAS=$esquema,ext", '-e', "FLYWAY_DEFAULT_SCHEMA=$esquema", 'migraciones-tenant') | Out-Null
     Write-Host '[OK] Esquema migrado con Flyway'
 
-    $propietario = (Invoke-Psql "INSERT INTO $($esquema).propietario (nombre, telefono, correo) VALUES ('Propietario de prueba 514', '5550000514', '$CorreoPrueba') RETURNING id;")[0]
+    $propietario = @(Invoke-Psql "INSERT INTO $($esquema).propietario (nombre, telefono, correo) VALUES ('Propietario de prueba 514', '5550000514', '$CorreoPrueba') RETURNING id;")[0]
     Invoke-Psql "INSERT INTO $($esquema).mascota (propietario_id, nombre, especie) VALUES ($propietario, 'Mascota de prueba 514', 'PERRO');" | Out-Null
     Write-Host "[OK] Datos de prueba sembrados en el esquema (propietario $propietario y su mascota)"
 
     # --- 3. Huella antes --------------------------------------------------------
     $huellaAntes = Get-HuellaClinica $idClinica $esquema
     $hashAntes = Get-HashTexto $huellaAntes
-    $otrasAntes = (Invoke-Psql "SELECT md5(coalesce(string_agg(c::text, '|' ORDER BY c.id), '')) FROM catalogo.clinica c WHERE c.id <> $idClinica;")[0]
+    $otrasAntes = @(Invoke-Psql "SELECT md5(coalesce(string_agg(c::text, '|' ORDER BY c.id), '')) FROM catalogo.clinica c WHERE c.id <> $idClinica;")[0]
     Write-Host "[OK] Huella antes: $hashAntes"
 
     # --- 4. Respaldo ------------------------------------------------------------
     $relojRespaldo = [Diagnostics.Stopwatch]::StartNew()
-    & powershell -NoProfile -ExecutionPolicy Bypass -File $scriptRespaldar -Clinica $esquema -Destino $Destino -EnvFile $EnvFile -ComposeFile $ComposeFile -KeycloakUrl $KeycloakUrl
+    & powershell -NoProfile -ExecutionPolicy Bypass -File $scriptRespaldar -Clinica $esquema -Destino $carpetaPrueba -EnvFile $EnvFile -ComposeFile $ComposeFile -KeycloakUrl $KeycloakUrl
     $codigo = $LASTEXITCODE
     $relojRespaldo.Stop()
     if ($codigo -ne 0) { throw "respaldar.ps1 falló (código $codigo)." }
-    $archivo = Get-ChildItem $Destino -Filter '*.vetcatbk' | Sort-Object LastWriteTime | Select-Object -Last 1
-    if (-not $archivo) { throw "No quedó ningún .vetcatbk en $Destino." }
+    $archivo = Get-ChildItem $carpetaPrueba -Filter '*.vetcatbk' | Sort-Object LastWriteTime | Select-Object -Last 1
+    if (-not $archivo) { throw "No quedó ningún .vetcatbk en $carpetaPrueba." }
     Write-Host "[OK] Respaldo: $($archivo.Name) ($([math]::Round($archivo.Length / 1KB, 1)) KB)"
 
     # --- 5. Borrar la clínica ---------------------------------------------------
     Remove-ClinicaPrueba $idClinica $esquema
-    $quedan = [int]((Invoke-Psql "SELECT count(*) FROM catalogo.clinica WHERE id = $idClinica;")[0])
-    $esquemaQueda = [int]((Invoke-Psql "SELECT count(*) FROM information_schema.schemata WHERE schema_name = '$esquema';")[0])
+    $quedan = [int](@(Invoke-Psql "SELECT count(*) FROM catalogo.clinica WHERE id = $idClinica;")[0])
+    $esquemaQueda = [int](@(Invoke-Psql "SELECT count(*) FROM information_schema.schemata WHERE schema_name = '$esquema';")[0])
     if ($quedan -ne 0 -or $esquemaQueda -ne 0) { throw 'La clínica de prueba no se borró del todo.' }
     Write-Host '[OK] Clínica borrada (esquema y catálogo)'
 
@@ -210,7 +226,7 @@ try {
     # --- 7. Huella después ------------------------------------------------------
     $huellaDespues = Get-HuellaClinica $idClinica $esquema
     $hashDespues = Get-HashTexto $huellaDespues
-    $otrasDespues = (Invoke-Psql "SELECT md5(coalesce(string_agg(c::text, '|' ORDER BY c.id), '')) FROM catalogo.clinica c WHERE c.id <> $idClinica;")[0]
+    $otrasDespues = @(Invoke-Psql "SELECT md5(coalesce(string_agg(c::text, '|' ORDER BY c.id), '')) FROM catalogo.clinica c WHERE c.id <> $idClinica;")[0]
     if ($hashAntes -ne $hashDespues) {
         Write-Host '[FALLA] La clínica restaurada no quedó igual. Diferencias:' -ForegroundColor Red
         Compare-Object ($huellaAntes -split [char]10) ($huellaDespues -split [char]10) | Select-Object -First 20 | Format-Table -AutoSize
@@ -225,7 +241,7 @@ try {
     Write-Host ("  respaldo ......... {0} s" -f (Formatear-Segundos $relojRespaldo.Elapsed.TotalSeconds))
     Write-Host ("  restauración ..... {0} s" -f (Formatear-Segundos $relojRestauracion.Elapsed.TotalSeconds))
     Write-Host ("  total de la prueba {0} s" -f (Formatear-Segundos $relojTotal.Elapsed.TotalSeconds))
-    Write-Host ("  respaldos en ..... {0}" -f $Destino)
+    Write-Host ("  respaldos en ..... {0}" -f $carpetaPrueba)
 } catch {
     $relojTotal.Stop()
     Write-Host ''
@@ -241,8 +257,8 @@ try {
         } catch {
             Write-Host "[AVISO] No se pudo limpiar del todo: $($_.Exception.Message)" -ForegroundColor Yellow
         }
-        Remove-Item $Destino -Recurse -Force -ErrorAction SilentlyContinue
+        if ($carpetaPrueba) { Remove-Item $carpetaPrueba -Recurse -Force -ErrorAction SilentlyContinue }
     } else {
-        Write-Host "[AVISO] -Mantener: quedan la clínica $esquema, el usuario $CorreoPrueba y los respaldos en $Destino." -ForegroundColor Yellow
+        Write-Host "[AVISO] -Mantener: quedan la clínica $esquema, el usuario $CorreoPrueba y los respaldos en $carpetaPrueba." -ForegroundColor Yellow
     }
 }

@@ -230,18 +230,18 @@ try {
     if ($idClinica -le 0) { throw "El manifiesto trae un id de clínica inválido: $idClinica" }
 
     # --- Guardas: no tocar otra clínica ni sobrescribir sin querer ---------------
-    $existe = [int]((Invoke-Psql "SELECT count(*) FROM catalogo.clinica WHERE id = $idClinica;" $usuarioVetcat $baseVetcat)[0])
+    $existe = [int](@(Invoke-Psql "SELECT count(*) FROM catalogo.clinica WHERE id = $idClinica;" $usuarioVetcat $baseVetcat)[0])
     $choque = Invoke-Psql "SELECT json_build_object('id', id, 'esquema', esquema, 'nombre', nombre) FROM catalogo.clinica WHERE esquema = '$esquema' AND id <> $idClinica;" $usuarioVetcat $baseVetcat
     if ($choque.Count -gt 0) { throw "El esquema $esquema ya pertenece a otra clínica ($($choque -join '; ')). No se toca nada." }
-    $esquemaExiste = [int]((Invoke-Psql "SELECT count(*) FROM information_schema.schemata WHERE schema_name = '$esquema';" $usuarioVetcat $baseVetcat)[0])
+    $esquemaExiste = [int](@(Invoke-Psql "SELECT count(*) FROM information_schema.schemata WHERE schema_name = '$esquema';" $usuarioVetcat $baseVetcat)[0])
     if (($existe -gt 0 -or $esquemaExiste -gt 0) -and -not $Forzar) {
-        $actual = if ($existe -gt 0) { (Invoke-Psql "SELECT nombre FROM catalogo.clinica WHERE id = $idClinica;" $usuarioVetcat $baseVetcat)[0] } else { '(sin fila en el catálogo)' }
+        $actual = if ($existe -gt 0) { @(Invoke-Psql "SELECT nombre FROM catalogo.clinica WHERE id = $idClinica;" $usuarioVetcat $baseVetcat)[0] } else { '(sin fila en el catálogo)' }
         throw "La clínica $idClinica ya existe («$actual») o su esquema $esquema está en la base. La restauración los sobrescribe: repite con -Forzar."
     }
 
     # Huella de las demás clínicas: al final tiene que ser la misma.
-    $huellaOtras = (Invoke-Psql "SELECT md5(coalesce(string_agg(c::text, '|' ORDER BY c.id), '')) FROM catalogo.clinica c WHERE c.id <> $idClinica;" $usuarioVetcat $baseVetcat)[0]
-    $huellaPertenencia = (Invoke-Psql "SELECT md5(coalesce(string_agg(u::text, '|' ORDER BY u.id), '')) FROM catalogo.usuario_clinica u WHERE u.clinica_id <> $idClinica;" $usuarioVetcat $baseVetcat)[0]
+    $huellaOtras = @(Invoke-Psql "SELECT md5(coalesce(string_agg(c::text, '|' ORDER BY c.id), '')) FROM catalogo.clinica c WHERE c.id <> $idClinica;" $usuarioVetcat $baseVetcat)[0]
+    $huellaPertenencia = @(Invoke-Psql "SELECT md5(coalesce(string_agg(u::text, '|' ORDER BY u.id), '')) FROM catalogo.usuario_clinica u WHERE u.clinica_id <> $idClinica;" $usuarioVetcat $baseVetcat)[0]
 
     $idContenedor = ((Invoke-Docker @('compose', '-f', $ComposeFile, '--env-file', $EnvFile, 'ps', '-q', 'postgres')) -join '').Trim()
     if (-not $idContenedor) { throw 'El contenedor postgres no está levantado. Corre: docker compose -f infrastructure\docker\compose.yaml up -d' }
@@ -260,16 +260,17 @@ try {
     # que los EXCLUDE USING gist no resolverían su clase de operadores. Se envuelve
     # en una transacción para que un error no deje el esquema a medias.
     $relojEsquema = [Diagnostics.Stopwatch]::StartNew()
-    Invoke-Psql "DROP SCHEMA IF EXISTS $esquema CASCADE;" $usuarioVetcat $baseVetcat | Out-Null
     $sqlEsquema = Invoke-DockerSalida @('compose', '-f', $ComposeFile, '--env-file', $EnvFile, 'exec', '-T', 'postgres',
         'pg_restore', '--no-owner', '--no-privileges', '-f', '-', "$dirContenedor/esquema.dump")
-    if (-not (@($sqlEsquema | Select-String -SimpleMatch "CREATE SCHEMA $esquema").Count)) {
-        Invoke-Psql "CREATE SCHEMA $esquema;" $usuarioVetcat $baseVetcat | Out-Null
-    }
+    $traeEsquema = @($sqlEsquema | Select-String -SimpleMatch "CREATE SCHEMA $esquema").Count -gt 0
     $sqlEsquema = @($sqlEsquema | ForEach-Object {
-        if ($_ -match "set_config('search_path'") { "SELECT pg_catalog.set_config('search_path', 'ext, public', false);" } else { $_ }
+        if ($_ -like "*set_config('search_path'*") { "SELECT pg_catalog.set_config('search_path', 'ext, public', false);" } else { $_ }
     })
-    $sqlEsquema = @('BEGIN;') + $sqlEsquema + @('COMMIT;')
+    # El DROP va en la misma transacción que la restauración: si algo falla,
+    # el esquema anterior no queda borrado.
+    $preludio = @('BEGIN;', "DROP SCHEMA IF EXISTS $esquema CASCADE;")
+    if (-not $traeEsquema) { $preludio += "CREATE SCHEMA $esquema;" }
+    $sqlEsquema = $preludio + $sqlEsquema + @('COMMIT;')
     Invoke-Psql ($sqlEsquema -join [Environment]::NewLine) $usuarioVetcat $baseVetcat | Out-Null
     $relojEsquema.Stop()
 
@@ -319,24 +320,24 @@ COMMIT;
 
     # --- 3. Verificación --------------------------------------------------------
     $relojVerificacion = [Diagnostics.Stopwatch]::StartNew()
-    $fila = Invoke-Psql "SELECT json_build_object('id', id, 'esquema', esquema, 'nombre', nombre, 'estado', estado) FROM catalogo.clinica WHERE id = $idClinica;" $usuarioVetcat $baseVetcat
+    $fila = @(Invoke-Psql "SELECT json_build_object('id', id, 'esquema', esquema, 'nombre', nombre, 'estado', estado) FROM catalogo.clinica WHERE id = $idClinica;" $usuarioVetcat $baseVetcat)
     if ($fila.Count -ne 1) { throw 'La clínica no quedó en catalogo.clinica.' }
     $clinica = $fila[0] | ConvertFrom-Json
     if ([string]$clinica.esquema -ne $esquema) { throw "El esquema restaurado no coincide: $($clinica.esquema) <> $esquema" }
     if ([string]$clinica.nombre -ne $nombre) { throw "El nombre restaurado no coincide: $($clinica.nombre) <> $nombre" }
 
-    $usuarios = [int]((Invoke-Psql "SELECT count(*) FROM catalogo.usuario_clinica WHERE clinica_id = $idClinica;" $usuarioVetcat $baseVetcat)[0])
+    $usuarios = [int](@(Invoke-Psql "SELECT count(*) FROM catalogo.usuario_clinica WHERE clinica_id = $idClinica;" $usuarioVetcat $baseVetcat)[0])
     if ($usuarios -ne [int]$manifiesto.usuarios_clinica) {
         throw "La pertenencia no coincide: $usuarios filas, el respaldo tenía $($manifiesto.usuarios_clinica)."
     }
-    $tablas = [int]((Invoke-Psql "SELECT count(*) FROM information_schema.tables WHERE table_schema = '$esquema' AND table_type = 'BASE TABLE';" $usuarioVetcat $baseVetcat)[0])
+    $tablas = [int](@(Invoke-Psql "SELECT count(*) FROM information_schema.tables WHERE table_schema = '$esquema' AND table_type = 'BASE TABLE';" $usuarioVetcat $baseVetcat)[0])
     if ($tablas -ne [int]$manifiesto.tablas_esquema) {
         throw "El esquema no coincide: $tablas tablas, el respaldo tenía $($manifiesto.tablas_esquema)."
     }
-    $version = (Invoke-Psql "SELECT coalesce(max(version), '0') FROM $esquema.flyway_schema_history WHERE success;" $usuarioVetcat $baseVetcat)[0]
+    $version = @(Invoke-Psql "SELECT coalesce(max(version), '0') FROM $esquema.flyway_schema_history WHERE success;" $usuarioVetcat $baseVetcat)[0]
 
-    $otrasDespues = (Invoke-Psql "SELECT md5(coalesce(string_agg(c::text, '|' ORDER BY c.id), '')) FROM catalogo.clinica c WHERE c.id <> $idClinica;" $usuarioVetcat $baseVetcat)[0]
-    $pertenenciaDespues = (Invoke-Psql "SELECT md5(coalesce(string_agg(u::text, '|' ORDER BY u.id), '')) FROM catalogo.usuario_clinica u WHERE u.clinica_id <> $idClinica;" $usuarioVetcat $baseVetcat)[0]
+    $otrasDespues = @(Invoke-Psql "SELECT md5(coalesce(string_agg(c::text, '|' ORDER BY c.id), '')) FROM catalogo.clinica c WHERE c.id <> $idClinica;" $usuarioVetcat $baseVetcat)[0]
+    $pertenenciaDespues = @(Invoke-Psql "SELECT md5(coalesce(string_agg(u::text, '|' ORDER BY u.id), '')) FROM catalogo.usuario_clinica u WHERE u.clinica_id <> $idClinica;" $usuarioVetcat $baseVetcat)[0]
     if ($otrasDespues -ne $huellaOtras -or $pertenenciaDespues -ne $huellaPertenencia) {
         throw 'Otra clínica cambió durante la restauración. Revisa el catálogo: no debería haber pasado.'
     }

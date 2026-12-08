@@ -379,7 +379,7 @@ FROM catalogo.clinica
 WHERE id::text = '$nombreSql' OR esquema = '$nombreSql' OR nombre = '$nombreSql'
 ORDER BY id;
 "@
-        $filas = Invoke-Psql $sqlClinica $usuarioVetcat $baseVetcat
+        $filas = @(Invoke-Psql $sqlClinica $usuarioVetcat $baseVetcat)
         if ($filas.Count -eq 0) { throw "No existe la clínica «$Clinica» en el catálogo." }
         if ($filas.Count -gt 1) {
             $lista = ($filas | ForEach-Object { $c = $_ | ConvertFrom-Json; "id $($c.id) ($($c.esquema)) «$($c.nombre)»" }) -join '; '
@@ -396,8 +396,8 @@ ORDER BY id;
         Invoke-Psql "\copy (SELECT * FROM catalogo.clinica WHERE id = $idClinica) TO '$dirContenedor/catalogo-clinica.csv' WITH (FORMAT csv, HEADER true)" $usuarioVetcat $baseVetcat | Out-Null
         Invoke-Psql "\copy (SELECT * FROM catalogo.usuario_clinica WHERE clinica_id = $idClinica ORDER BY id) TO '$dirContenedor/catalogo-usuario-clinica.csv' WITH (FORMAT csv, HEADER true)" $usuarioVetcat $baseVetcat | Out-Null
 
-        $usuarios = [int]((Invoke-Psql "SELECT count(*) FROM catalogo.usuario_clinica WHERE clinica_id = $idClinica;" $usuarioVetcat $baseVetcat)[0])
-        $tablas = [int]((Invoke-Psql "SELECT count(*) FROM information_schema.tables WHERE table_schema = '$esquema' AND table_type = 'BASE TABLE';" $usuarioVetcat $baseVetcat)[0])
+        $usuarios = [int](@(Invoke-Psql "SELECT count(*) FROM catalogo.usuario_clinica WHERE clinica_id = $idClinica;" $usuarioVetcat $baseVetcat)[0])
+        $tablas = [int](@(Invoke-Psql "SELECT count(*) FROM information_schema.tables WHERE table_schema = '$esquema' AND table_type = 'BASE TABLE';" $usuarioVetcat $baseVetcat)[0])
 
         foreach ($archivo in @('esquema.dump', 'catalogo-clinica.csv', 'catalogo-usuario-clinica.csv')) {
             Invoke-Docker @('cp', "$($idContenedor):$dirContenedor/$archivo", [IO.Path]::Combine($temporal, $archivo)) | Out-Null
