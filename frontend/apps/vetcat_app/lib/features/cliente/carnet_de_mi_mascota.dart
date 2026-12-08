@@ -37,12 +37,23 @@ class CarnetDeMiMascota extends ConsumerWidget {
                 alReintentar: () =>
                     ref.invalidate(carnetDeMiMascotaProvider(mascotaId)),
               ),
-              data: (dosis) => dosis.isEmpty
-                  ? const Text('Aún no hay vacunas registradas')
-                  : Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [for (final d in dosis) _TarjetaDeDosis(d)],
-                    ),
+              data: (dosis) {
+                if (dosis.isEmpty) {
+                  return const Text('Aún no hay vacunas registradas');
+                }
+                // El backend entrega el carnet agrupado por vacuna y, dentro de
+                // cada grupo, de la aplicación más reciente a la más antigua
+                // (fecha e id descendentes), así que la primera fila de cada
+                // vacunaId es la dosis vigente (POR-003).
+                final vigentes = <int>{};
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final d in dosis)
+                      _TarjetaDeDosis(d, vigente: vigentes.add(d.vacunaId)),
+                  ],
+                );
+              },
             ),
       ],
     );
@@ -50,9 +61,13 @@ class CarnetDeMiMascota extends ConsumerWidget {
 }
 
 class _TarjetaDeDosis extends StatelessWidget {
-  const _TarjetaDeDosis(this.dosis);
+  const _TarjetaDeDosis(this.dosis, {required this.vigente});
 
   final CarnetVacunaResponse dosis;
+
+  /// La aplicación más reciente de su vacuna: solo ella lleva etiqueta y
+  /// muestra su próxima dosis; las anteriores ya fueron superadas.
+  final bool vigente;
 
   @override
   Widget build(BuildContext context) {
@@ -69,23 +84,23 @@ class _TarjetaDeDosis extends StatelessWidget {
               children: [
                 Expanded(child: Text(d.vacunaNombre, style: tema.titleSmall)),
                 const SizedBox(width: VetcatEspaciado.s),
-                if (d.vencida)
-                  const _Etiqueta(
-                    'Vencida',
-                    fondo: VetcatColores.error,
-                    colorDelTexto: VetcatColores.sobreEstado,
-                  )
-                else
-                  const _Etiqueta(
-                    'Próxima',
-                    fondo: VetcatColores.suave,
-                    colorDelTexto: VetcatColores.principalOscuro,
-                  ),
+                if (vigente)
+                  d.vencida
+                      ? const _Etiqueta(
+                          'Vencida',
+                          fondo: VetcatColores.error,
+                          colorDelTexto: VetcatColores.sobreEstado,
+                        )
+                      : const _Etiqueta(
+                          'Próxima',
+                          fondo: VetcatColores.suave,
+                          colorDelTexto: VetcatColores.principalOscuro,
+                        ),
               ],
             ),
             const SizedBox(height: VetcatEspaciado.s),
             Text('Aplicada: ${_fecha(d.fechaAplicacion)}'),
-            Text('Próxima dosis: ${_fecha(d.proximaDosis)}'),
+            if (vigente) Text('Próxima dosis: ${_fecha(d.proximaDosis)}'),
           ],
         ),
       ),

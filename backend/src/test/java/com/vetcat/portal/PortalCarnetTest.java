@@ -170,8 +170,14 @@ class PortalCarnetTest {
   @Test
   void la_dosis_vencida_se_decide_en_la_zona_de_la_clinica_justo_en_el_borde() throws Exception {
     LocalDate hoy = LocalDate.now(ZONA);
+    // Una vacuna por fecha: el borde se prueba sin mezclarlo con la regla del refuerzo.
+    ejecuta(
+        ("INSERT INTO %s.vacuna_catalogo (nombre, especie, intervalo_dias)"
+                + " VALUES ('Moquillo', 'PERRO', 365)")
+            .formatted(clinicaA.esquema()));
+    long vacuna = 1;
     for (LocalDate proxima : List.of(hoy.minusDays(1), hoy, hoy.plusDays(1))) {
-      aplicacion(clinicaA, 1, 1, proxima.minusDays(365), proxima, null, 1);
+      aplicacion(clinicaA, 1, vacuna++, proxima.minusDays(365), proxima, null, 1);
     }
 
     como(ANA, "cliente", clinicaA, ruta(1))
@@ -183,6 +189,33 @@ class PortalCarnetTest {
         .andExpect(jsonPath("$.data[1].vencida").value(false))
         .andExpect(jsonPath("$.data[2].proximaDosis").value(hoy.minusDays(1).toString()))
         .andExpect(jsonPath("$.data[2].vencida").value(true));
+  }
+
+  @Test
+  void solo_la_aplicacion_mas_reciente_de_cada_vacuna_puede_marcarse_vencida() throws Exception {
+    LocalDate hoy = LocalDate.now(ZONA);
+    // Rabia: la dosis anterior ya venció, pero el refuerzo está vigente.
+    aplicacion(clinicaA, 1, 1, hoy.minusDays(400), hoy.minusDays(35), null, 1);
+    aplicacion(clinicaA, 1, 1, hoy.minusDays(30), hoy.plusDays(335), null, 1);
+    // Felina: la más reciente también venció; la anterior sigue sin marcarse.
+    aplicacion(clinicaA, 1, 2, hoy.minusDays(500), hoy.minusDays(320), null, 1);
+    aplicacion(clinicaA, 1, 2, hoy.minusDays(200), hoy.minusDays(20), null, 1);
+
+    como(ANA, "cliente", clinicaA, ruta(1))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.length()").value(4))
+        .andExpect(jsonPath("$.data[0].vacunaNombre").value("Rabia"))
+        .andExpect(jsonPath("$.data[0].proximaDosis").value(hoy.plusDays(335).toString()))
+        .andExpect(jsonPath("$.data[0].vencida").value(false))
+        .andExpect(jsonPath("$.data[1].vacunaNombre").value("Rabia"))
+        .andExpect(jsonPath("$.data[1].proximaDosis").value(hoy.minusDays(35).toString()))
+        .andExpect(jsonPath("$.data[1].vencida").value(false))
+        .andExpect(jsonPath("$.data[2].vacunaNombre").value("Felina"))
+        .andExpect(jsonPath("$.data[2].proximaDosis").value(hoy.minusDays(20).toString()))
+        .andExpect(jsonPath("$.data[2].vencida").value(true))
+        .andExpect(jsonPath("$.data[3].vacunaNombre").value("Felina"))
+        .andExpect(jsonPath("$.data[3].proximaDosis").value(hoy.minusDays(320).toString()))
+        .andExpect(jsonPath("$.data[3].vencida").value(false));
   }
 
   @Test

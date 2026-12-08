@@ -21,6 +21,7 @@ _CitaResponse _$CitaResponseFromJson(Map<String, dynamic> json) =>
       mascotaNombre: json['mascotaNombre'] as String?,
       propietarioNombre: json['propietarioNombre'] as String?,
       consultorioNombre: json['consultorioNombre'] as String?,
+      veterinarioNombre: json['veterinarioNombre'] as String?,
       veterinarioKeycloakId: json['veterinarioKeycloakId'] as String?,
     );
 
@@ -39,6 +40,7 @@ Map<String, dynamic> _$CitaResponseToJson(_CitaResponse instance) =>
       'mascotaNombre': instance.mascotaNombre,
       'propietarioNombre': instance.propietarioNombre,
       'consultorioNombre': instance.consultorioNombre,
+      'veterinarioNombre': instance.veterinarioNombre,
       'veterinarioKeycloakId': instance.veterinarioKeycloakId,
     };
 

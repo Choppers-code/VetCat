@@ -18,18 +18,24 @@ class ConsultorioResponse {
   final bool activo;
 }
 
-/// Veterinario activo de la clínica (`GET /veterinarios`). El catálogo no
-/// guarda nombres: el listado trae solo identificadores y la pantalla los
-/// muestra como «Veterinario N».
+/// Veterinario activo de la clínica (`GET /veterinarios`). [nombre] puede
+/// faltar en membresías anteriores a V12; la pantalla muestra entonces
+/// «Veterinario N».
 class VeterinarioResponse {
-  const VeterinarioResponse({required this.id, required this.keycloakId});
+  const VeterinarioResponse({
+    required this.id,
+    required this.keycloakId,
+    this.nombre,
+  });
 
   factory VeterinarioResponse.fromJson(Map<String, Object?> json) =>
       VeterinarioResponse(
         id: (json['id']! as num).toInt(),
         keycloakId: json['keycloakId']! as String,
+        nombre: json['nombre'] as String?,
       );
 
   final int id;
   final String keycloakId;
+  final String? nombre;
 }

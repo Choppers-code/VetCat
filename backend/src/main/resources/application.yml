@@ -36,3 +36,16 @@ vetcat:
   identidad:
     emisor: ${VETCAT_KEYCLOAK_EMISOR:http://localhost:8080/realms/vetcat}
     jwk-set-uri: ${VETCAT_KEYCLOAK_JWKS:http://localhost:8080/realms/vetcat/protocol/openid-connect/certs}
+
+  # Admin API de Keycloak: da de alta al administrador de cada clínica (CLI-002).
+  # Sin credenciales válidas el alta responde 503; la API arranca igual.
+  keycloak:
+    url: ${VETCAT_KEYCLOAK_URL:http://localhost:8080}
+    realm: ${VETCAT_KEYCLOAK_REALM:vetcat}
+    admin:
+      cliente: ${VETCAT_KEYCLOAK_ADMIN_CLIENTE:admin-cli}
+      # Con secreto se usa la cuenta de servicio del cliente (client_credentials);
+      # sin él, el usuario administrador del realm maestro (password).
+      secreto: ${VETCAT_KEYCLOAK_ADMIN_SECRETO:}
+      usuario: ${VETCAT_KEYCLOAK_ADMIN_USUARIO:admin}
+      clave: ${VETCAT_KEYCLOAK_ADMIN_CLAVE:}

@@ -27,6 +27,12 @@ class PasoFormulario extends Paso {
   final PropietarioResponse? propietario;
 }
 
+/// Alta de una mascota de [propietario] (PRO-005).
+class PasoNuevaMascota extends Paso {
+  const PasoNuevaMascota(this.propietario);
+  final PropietarioResponse propietario;
+}
+
 final pasoProvider = NotifierProvider.autoDispose<PasoActual, Paso>(
   PasoActual.new,
 );
@@ -40,11 +46,12 @@ class PasoActual extends Notifier<Paso> {
 
   void ir(Paso paso) => state = paso;
 
-  /// Atrás: del formulario a la ficha o la lista, de la ficha a la lista.
+  /// Atrás: de un formulario a la ficha o la lista, de la ficha a la lista.
   void atras() {
     final actual = state;
     state = switch (actual) {
       PasoFormulario(:final propietario?) => PasoFicha(propietario.id),
+      PasoNuevaMascota(:final propietario) => PasoFicha(propietario.id),
       _ => const PasoLista(),
     };
   }

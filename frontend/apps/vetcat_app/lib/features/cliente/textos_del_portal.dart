@@ -8,6 +8,13 @@ String textoDelPortal(Object error) => switch (error) {
   _ => ErrorDeApi.mensajePorTipo(TipoDeError.desconocido),
 };
 
+/// Lista de mascotas vacía (#469). El portal la devuelve vacía tanto si el
+/// propietario no tiene mascotas activas como si su ficha quedó inactiva: la
+/// app no distingue los casos, así que no manda a pedir un código.
+const mensajeSinMascotas =
+    'Todavía no vemos mascotas a tu nombre en esta clínica. '
+    'Pregunta en la clínica para que las registren o revisen tu cuenta.';
+
 const _dias = ['lun', 'mar', 'mié', 'jue', 'vie', 'sáb', 'dom'];
 const _meses = [
   'ene',

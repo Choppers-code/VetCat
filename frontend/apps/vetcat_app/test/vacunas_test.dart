@@ -14,14 +14,18 @@ import 'apoyo.dart';
 class VacunasFalsas implements RepositorioDeVacunas {
   List<VacunaDelCatalogo> lista = [];
   Object? error;
+  Object? errorAlLeer;
   final creadas = <Map<String, Object?>>[];
   final editadas = <Map<String, Object?>>[];
 
   @override
-  Future<List<VacunaDelCatalogo>> catalogo() async => [
-    for (final v in lista)
-      if (v.activo) v,
-  ];
+  Future<List<VacunaDelCatalogo>> catalogo() async {
+    if (errorAlLeer != null) throw errorAlLeer!;
+    return [
+      for (final v in lista)
+        if (v.activo) v,
+    ];
+  }
 
   @override
   Future<void> crear({
@@ -84,6 +88,12 @@ const rabia = VacunaDelCatalogo(
   intervaloDias: 365,
 );
 
+/// Sin alertas: el catálogo no necesita red para probarse.
+class SinAlertas implements RepositorioDeAlertas {
+  @override
+  Future<List<AlertaDeVacuna>> alertas() async => const [];
+}
+
 void main() {
   late VacunasFalsas vacunas;
 
@@ -100,6 +110,7 @@ void main() {
       ProviderScope(
         overrides: [
           repositorioDeVacunasProvider.overrideWithValue(vacunas),
+          repositorioDeAlertasProvider.overrideWithValue(SinAlertas()),
           clinicaIdProvider.overrideWithValue(1),
           rolesProvider.overrideWithValue(roles),
         ],

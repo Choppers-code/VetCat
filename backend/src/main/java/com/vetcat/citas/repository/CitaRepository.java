@@ -16,38 +16,48 @@ import org.springframework.data.repository.query.Param;
 
 public interface CitaRepository extends JpaRepository<Cita, Long> {
 
+  /**
+   * Cita con los nombres que muestra la agenda: mascota, propietario, consultorio y la persona
+   * veterinaria de la clínica indicada (catalogo.usuario_clinica.nombre, V12).
+   */
+  String CON_NOMBRES =
+      """
+      SELECT c.id AS "id",
+             c.mascota_id AS "mascotaId",
+             m.nombre AS "mascotaNombre",
+             p.id AS "propietarioId",
+             p.nombre AS "propietarioNombre",
+             c.veterinario_id AS "veterinarioId",
+             uc.keycloak_id AS "veterinarioKeycloakId",
+             uc.nombre AS "veterinarioNombre",
+             c.tipo AS "tipo",
+             c.consultorio_id AS "consultorioId",
+             co.nombre AS "consultorioNombre",
+             c.direccion AS "direccion",
+             c.inicio AS "inicio",
+             c.fin AS "fin",
+             c.estado AS "estado",
+             c.motivo AS "motivo",
+             c.reprogramada_de AS "reprogramadaDe"
+      FROM cita c
+      JOIN mascota m ON m.id = c.mascota_id
+      JOIN propietario p ON p.id = m.propietario_id
+      LEFT JOIN consultorio co ON co.id = c.consultorio_id
+      LEFT JOIN catalogo.usuario_clinica uc
+        ON uc.id = c.veterinario_id
+       AND uc.clinica_id = :clinicaId
+       AND uc.rol = 'veterinario'
+      """;
+
   @Query(
       value =
-          """
-          SELECT c.id AS "id",
-                 c.mascota_id AS "mascotaId",
-                 m.nombre AS "mascotaNombre",
-                 p.id AS "propietarioId",
-                 p.nombre AS "propietarioNombre",
-                 c.veterinario_id AS "veterinarioId",
-                 uc.keycloak_id AS "veterinarioKeycloakId",
-                 c.tipo AS "tipo",
-                 c.consultorio_id AS "consultorioId",
-                 co.nombre AS "consultorioNombre",
-                 c.direccion AS "direccion",
-                 c.inicio AS "inicio",
-                 c.fin AS "fin",
-                 c.estado AS "estado",
-                 c.motivo AS "motivo",
-                 c.reprogramada_de AS "reprogramadaDe"
-          FROM cita c
-          JOIN mascota m ON m.id = c.mascota_id
-          JOIN propietario p ON p.id = m.propietario_id
-          LEFT JOIN consultorio co ON co.id = c.consultorio_id
-          LEFT JOIN catalogo.usuario_clinica uc
-            ON uc.id = c.veterinario_id
-           AND uc.clinica_id = :clinicaId
-           AND uc.rol = 'veterinario'
-          WHERE c.inicio >= :desde AND c.inicio < :hasta
-            AND (:veterinarioId IS NULL OR c.veterinario_id = :veterinarioId)
-            AND (:consultorioId IS NULL OR c.consultorio_id = :consultorioId)
-          ORDER BY c.inicio, c.id
-          """,
+          CON_NOMBRES
+              + """
+              WHERE c.inicio >= :desde AND c.inicio < :hasta
+                AND (:veterinarioId IS NULL OR c.veterinario_id = :veterinarioId)
+                AND (:consultorioId IS NULL OR c.consultorio_id = :consultorioId)
+              ORDER BY c.inicio, c.id
+              """,
       nativeQuery = true)
   List<CitaAgendaFila> buscarAgenda(
       @Param("clinicaId") long clinicaId,
@@ -55,6 +65,11 @@ public interface CitaRepository extends JpaRepository<Cita, Long> {
       @Param("hasta") Instant hasta,
       @Param("veterinarioId") Long veterinarioId,
       @Param("consultorioId") Long consultorioId);
+
+  /** Las mismas filas de la agenda, por identificador; las usa la bandeja de cancelaciones. */
+  @Query(value = CON_NOMBRES + "WHERE c.id IN (:ids) ORDER BY c.inicio, c.id", nativeQuery = true)
+  List<CitaAgendaFila> buscarAgendaPorIds(
+      @Param("clinicaId") long clinicaId, @Param("ids") Collection<Long> ids);
 
   @Lock(LockModeType.PESSIMISTIC_WRITE)
   @Query("SELECT c FROM Cita c WHERE c.id = :id")

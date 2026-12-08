@@ -86,7 +86,7 @@ void main() {
       expect(ubicacion(tester), Rutas.clienteCitas);
     });
 
-    testWidgets('sin citas ni vinculación lo dice, sin inventar datos', (
+    testWidgets('sin citas ni mascotas lo dice, sin inventar datos', (
       tester,
     ) async {
       portal
@@ -95,7 +95,15 @@ void main() {
       await entrar(tester);
 
       expect(find.text('No tienes citas próximas.'), findsOneWidget);
-      expect(find.textContaining('código de vinculación'), findsOneWidget);
+      // #469: ya está vinculado; un código no le serviría.
+      expect(
+        find.text(
+          'Todavía no vemos mascotas a tu nombre en esta clínica. '
+          'Pregunta en la clínica para que las registren o revisen tu cuenta.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('código'), findsNothing);
       expect(find.text('Luna'), findsNothing);
     });
 

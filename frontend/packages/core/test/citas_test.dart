@@ -73,16 +73,19 @@ void main() {
       final sin = CitaResponse.fromJson(base);
       expect(sin.mascotaEtiqueta, 'Mascota 3');
       expect(sin.lugarEtiqueta, 'Consultorio');
+      expect(sin.veterinarioEtiqueta, 'Veterinario 2');
 
       final con = CitaResponse.fromJson({
         ...base,
         'mascotaNombre': 'Luna',
         'propietarioNombre': 'Ana Torres',
         'consultorioNombre': 'Consultorio 1',
+        'veterinarioNombre': 'Dra. Ana',
       });
       expect(con.mascotaEtiqueta, 'Luna');
       expect(con.propietarioNombre, 'Ana Torres');
       expect(con.lugarEtiqueta, 'Consultorio 1');
+      expect(con.veterinarioEtiqueta, 'Dra. Ana');
     });
 
     test('una cita a domicilio no trae consultorio ni motivo', () {
@@ -145,9 +148,16 @@ void _pruebasDeCitaRequest() {
         }).nombre,
         'Sala',
       );
+      final v = VeterinarioResponse.fromJson({
+        'id': 7,
+        'keycloakId': 'abc',
+        'nombre': 'Dra. Ana',
+      });
+      expect(v.id, 7);
+      expect(v.nombre, 'Dra. Ana');
       expect(
-        VeterinarioResponse.fromJson({'id': 7, 'keycloakId': 'abc'}).id,
-        7,
+        VeterinarioResponse.fromJson({'id': 7, 'keycloakId': 'abc'}).nombre,
+        isNull,
       );
     });
   });
