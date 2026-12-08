@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:vetcat_ui/vetcat_ui.dart';
 
 import '../../datos/errores.dart';
 import '../../datos/modelos_de_plataforma.dart';
 import '../../datos/proveedores.dart';
+import '../../navegacion/destinos.dart';
 import '../comunes.dart';
 import 'alta_de_clinica.dart';
+import 'detalle_de_clinica.dart' show tonoDeClinica;
 
 String _fechaIso(DateTime fecha) =>
     '${fecha.year.toString().padLeft(4, '0')}-'
@@ -91,9 +94,14 @@ class PantallaDeClinicasDePlataforma extends ConsumerWidget {
                                     ),
                                     EtiquetaDeEstado(
                                       clinica.estado,
-                                      tono: clinica.activa
-                                          ? TonoDeEstado.bueno
-                                          : TonoDeEstado.aviso,
+                                      tono: tonoDeClinica(clinica.estado),
+                                    ),
+                                    const SizedBox(width: VetcatEspaciado.s),
+                                    TextButton(
+                                      onPressed: () => context.go(
+                                        Rutas.plataformaClinica(clinica.id),
+                                      ),
+                                      child: const Text('Ver detalle'),
                                     ),
                                   ],
                                 ),

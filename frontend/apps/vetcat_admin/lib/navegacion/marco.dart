@@ -77,8 +77,11 @@ class MarcoDeConsola extends ConsumerWidget {
               sesion.clinica!.roles.contains('recepcionista')))
         const _Destino('Caja', Icons.point_of_sale_outlined, Rutas.caja),
     ];
+    // Una subpantalla (p. ej. el detalle de una clínica) marca su sección.
     final encontrado = destinos.indexWhere(
-      (destino) => destino.ruta == ubicacion,
+      (destino) =>
+          destino.ruta != Rutas.inicio &&
+          Rutas.pertenece(ubicacion, destino.ruta),
     );
     final indice = encontrado < 0 ? 0 : encontrado;
 
