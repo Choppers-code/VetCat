@@ -26,6 +26,23 @@ String _fechaIso(DateTime f) =>
     '${f.year.toString().padLeft(4, '0')}-'
     '${f.month.toString().padLeft(2, '0')}-${f.day.toString().padLeft(2, '0')}';
 
+/// Abre «Pedir cita» sobre el navegador raíz, fuera de la barra del portal, y
+/// avisa si la solicitud se envió. La lista de citas se vuelve a pedir para que
+/// aparezca la pendiente. Lo usan «Mis citas» y el inicio.
+Future<void> abrirPedirCita(BuildContext context, WidgetRef ref) async {
+  final enviada = await Navigator.of(
+    context,
+    rootNavigator: true,
+  ).push<bool>(MaterialPageRoute(builder: (_) => const PantallaPedirCita()));
+  if (enviada != true || !context.mounted) return;
+  ref.invalidate(misCitasProvider);
+  ScaffoldMessenger.of(context).showSnackBar(
+    const SnackBar(
+      content: Text('Solicitud enviada. La clínica la confirmará.'),
+    ),
+  );
+}
+
 /// «Pedir cita» del cliente (AGE-017): mascota, veterinario, día y una franja
 /// que el backend dice libre. La cita nace pendiente y la confirma la clínica.
 /// Devuelve `true` al cerrar si la solicitud se envió.
