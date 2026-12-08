@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:vetcat_app/features/agenda/repositorio_de_nueva_cita.dart';
+import 'package:vetcat_app/navegacion/destinos.dart';
 import 'package:vetcat_app/sesion/pantallas_de_sesion.dart';
 import 'package:vetcat_app/sesion/tokens_de_identidad.dart';
+import 'package:vetcat_core/vetcat_core.dart';
 
 import 'apoyo.dart';
 
@@ -74,6 +78,31 @@ void main() {
     expect(find.text('Clínica 1'), findsNothing);
   });
 
+  testWidgets(
+    'la siguiente cuenta no hereda la clínica aunque «Nueva cita» se haya abierto (#561)',
+    (tester) async {
+      e.extra.add(
+        repositorioDeNuevaCitaProvider.overrideWithValue(_NuevaCitaVacia()),
+      );
+      await e.entrar(tester);
+      GoRouter.of(tester.element(find.byType(NavigationBar)))
+          .go(Rutas.nuevaCita);
+      await tester.pumpAndSettle();
+      expect(find.text('Duración'), findsOneWidget);
+
+      await tocarMenu(tester, 'Cerrar sesión');
+      e.repositorio.lista = [
+        clinica(3, roles: ['cliente']),
+      ];
+      e.repositorio.alAbrir[3] = sesionDe(3, roles: ['cliente']);
+      await tester.tap(find.text('Iniciar sesión'));
+      await tester.pumpAndSettle();
+
+      expect(e.repositorio.aperturas, [1, 3]);
+      expect(find.text('Clínica 1'), findsNothing);
+    },
+  );
+
   testWidgets('si Keycloak falla al cerrar, los tokens se borran igual', (
     tester,
   ) async {
@@ -132,4 +161,16 @@ void main() {
       original.vence.millisecondsSinceEpoch,
     );
   });
+}
+
+/// «Nueva cita» sin consultorios ni veterinarios: basta con que se abra.
+class _NuevaCitaVacia implements RepositorioDeNuevaCita {
+  @override
+  Future<List<ConsultorioResponse>> consultorios() async => const [];
+
+  @override
+  Future<List<VeterinarioResponse>> veterinarios() async => const [];
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => throw UnimplementedError();
 }
