@@ -24,14 +24,25 @@ class TokenEnMemoria implements ProveedorDeToken {
   @override
   Future<String?> token(String ruta) async {
     final estado = _ref.read(sesionProvider);
-    if (estado is! ConSesion) return null;
-    if (!esDeIdentidad(ruta)) return estado.clinica?.token;
-    _alSelector = false;
-    if (!estado.identidad.vigente && !await _sesion.renovarIdentidad()) {
-      return null;
+    // Al volver de Keycloak la identidad ya existe aunque la sesión siga
+    // cargando: la lista de clínicas se pide con ella.
+    final identidad = switch (estado) {
+      ConSesion(:final identidad) => identidad,
+      SesionCargando(:final identidad?) => identidad,
+      _ => null,
+    };
+    if (identidad == null) return null;
+    if (!esDeIdentidad(ruta)) {
+      return estado is ConSesion ? estado.clinica?.token : null;
     }
-    final actual = _ref.read(sesionProvider);
-    return actual is ConSesion ? actual.identidad.acceso : null;
+    _alSelector = false;
+    if (!identidad.vigente) {
+      final renovada = estado is ConSesion
+          ? await _sesion.renovarIdentidad()
+          : await identidad.renovar();
+      if (!renovada) return null;
+    }
+    return identidad.acceso;
   }
 
   @override
