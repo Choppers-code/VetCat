@@ -56,6 +56,9 @@ public class Cita {
   @Column(name = "reprogramada_de")
   private Long reprogramadaDe;
 
+  @Column(name = "bloqueo_id")
+  private Long bloqueoId;
+
   @Column(name = "cliente_keycloak_id")
   private UUID clienteKeycloakId;
 
@@ -100,9 +103,10 @@ public class Cita {
     }
   }
 
-  public void cancelarPorBloqueo(Long canceladaPor, String motivo) {
+  public void cancelarPorBloqueo(Long canceladaPor, String motivo, Long bloqueoId) {
     if ("PENDIENTE".equals(estado) || "CONFIRMADA".equals(estado)) {
       cancelar(canceladaPor, motivo);
+      this.bloqueoId = bloqueoId;
     }
   }
 
@@ -160,6 +164,10 @@ public class Cita {
 
   public Long getReprogramadaDe() {
     return reprogramadaDe;
+  }
+
+  public Long getBloqueoId() {
+    return bloqueoId;
   }
 
   public UUID getClienteKeycloakId() {

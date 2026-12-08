@@ -1,6 +1,7 @@
 package com.vetcat.citas.service;
 
 import com.vetcat.citas.entity.HorarioConsultorio;
+import com.vetcat.citas.entity.HorarioVeterinario;
 import java.time.LocalDate;
 import java.time.ZonedDateTime;
 import java.util.List;
@@ -34,6 +35,26 @@ final class HorarioAgenda {
                 horario ->
                     !horario.isEsCierre()
                         && !inicio.toLocalTime().isBefore(horario.getInicio())
+                        && !fin.toLocalTime().isAfter(horario.getFin()));
+  }
+
+  /** Franjas activas del veterinario para el día; sin excepciones ni cierres (CON-006). */
+  static List<HorarioVeterinario> efectivosVeterinario(
+      List<HorarioVeterinario> horarios, LocalDate fecha) {
+    short dia = (short) fecha.getDayOfWeek().getValue();
+    return horarios.stream()
+        .filter(HorarioVeterinario::isActivo)
+        .filter(horario -> horario.getDiaSemana() != null && horario.getDiaSemana() == dia)
+        .toList();
+  }
+
+  static boolean contieneVeterinario(
+      List<HorarioVeterinario> horarios, ZonedDateTime inicio, ZonedDateTime fin) {
+    return inicio.toLocalDate().equals(fin.toLocalDate())
+        && horarios.stream()
+            .anyMatch(
+                horario ->
+                    !inicio.toLocalTime().isBefore(horario.getInicio())
                         && !fin.toLocalTime().isAfter(horario.getFin()));
   }
 }

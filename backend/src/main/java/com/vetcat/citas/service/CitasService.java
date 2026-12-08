@@ -12,11 +12,13 @@ import com.vetcat.citas.entity.BloqueoAgenda;
 import com.vetcat.citas.entity.Cita;
 import com.vetcat.citas.entity.Consultorio;
 import com.vetcat.citas.entity.HorarioConsultorio;
+import com.vetcat.citas.entity.HorarioVeterinario;
 import com.vetcat.citas.entity.SolicitudCancelacionCita;
 import com.vetcat.citas.repository.BloqueoAgendaRepository;
 import com.vetcat.citas.repository.CitaRepository;
 import com.vetcat.citas.repository.ConsultorioRepository;
 import com.vetcat.citas.repository.HorarioConsultorioRepository;
+import com.vetcat.citas.repository.HorarioVeterinarioRepository;
 import com.vetcat.citas.repository.SolicitudCancelacionCitaRepository;
 import com.vetcat.mascotas.dto.MascotaResponse;
 import com.vetcat.mascotas.service.MascotaFachada;
@@ -63,6 +65,7 @@ public class CitasService {
   private final CitaRepository citas;
   private final ConsultorioRepository consultorios;
   private final HorarioConsultorioRepository horarios;
+  private final HorarioVeterinarioRepository horariosVeterinario;
   private final BloqueoAgendaRepository bloqueos;
   private final CatalogoFachada catalogo;
   private final MascotaFachada mascotas;
@@ -75,6 +78,7 @@ public class CitasService {
       CitaRepository citas,
       ConsultorioRepository consultorios,
       HorarioConsultorioRepository horarios,
+      HorarioVeterinarioRepository horariosVeterinario,
       BloqueoAgendaRepository bloqueos,
       CatalogoFachada catalogo,
       MascotaFachada mascotas,
@@ -85,6 +89,7 @@ public class CitasService {
     this.citas = citas;
     this.consultorios = consultorios;
     this.horarios = horarios;
+    this.horariosVeterinario = horariosVeterinario;
     this.bloqueos = bloqueos;
     this.catalogo = catalogo;
     this.mascotas = mascotas;
@@ -318,6 +323,7 @@ public class CitasService {
     } else {
       throw error(HttpStatus.UNPROCESSABLE_CONTENT, "Tipo de cita no válido");
     }
+    validarHorarioVeterinario(request.veterinarioId(), inicio, fin, zona);
 
     try {
       Cita cita =
@@ -566,6 +572,27 @@ public class CitasService {
       throw error(
           HttpStatus.UNPROCESSABLE_CONTENT,
           "La cita cae dentro de un bloqueo " + destino + ": " + bloqueo.getMotivo());
+    }
+  }
+
+  /** Misma regla que /disponibilidad: sin franja del veterinario no hay cita posible (CON-006). */
+  private void validarHorarioVeterinario(
+      Long veterinarioId, Instant inicio, Instant fin, ZoneId zona) {
+    var inicioLocal = inicio.atZone(zona);
+    var finLocal = fin.atZone(zona);
+    List<HorarioVeterinario> efectivos =
+        HorarioAgenda.efectivosVeterinario(
+            horariosVeterinario.findByVeterinarioIdOrderById(veterinarioId),
+            inicioLocal.toLocalDate());
+    if (efectivos.isEmpty()) {
+      throw error(
+          HttpStatus.UNPROCESSABLE_CONTENT,
+          "El veterinario no tiene horario laboral definido para esa fecha");
+    }
+    if (!HorarioAgenda.contieneVeterinario(efectivos, inicioLocal, finLocal)) {
+      throw error(
+          HttpStatus.UNPROCESSABLE_CONTENT,
+          "La cita está fuera del horario laboral del veterinario");
     }
   }
 
