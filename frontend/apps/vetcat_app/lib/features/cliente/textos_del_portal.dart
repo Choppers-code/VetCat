@@ -32,8 +32,14 @@ const _meses = [
 ];
 
 /// Fecha y hora de una cita en la hora de la clínica: «vie 4 dic · 09:30».
-String cuando(DateTime d) =>
-    '${_dias[d.weekday - 1]} ${d.day} ${_meses[d.month - 1]} · '
+String cuando(DateTime d) => '${dia(d)} · ${hora(d)}';
+
+/// Solo el día: «vie 4 dic».
+String dia(DateTime d) =>
+    '${_dias[d.weekday - 1]} ${d.day} ${_meses[d.month - 1]}';
+
+/// Solo la hora: «09:30».
+String hora(DateTime d) =>
     '${d.hour.toString().padLeft(2, '0')}:'
     '${d.minute.toString().padLeft(2, '0')}';
 

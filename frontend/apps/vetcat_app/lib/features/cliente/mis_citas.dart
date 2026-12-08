@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:vetcat_core/vetcat_core.dart';
 import 'package:vetcat_ui/vetcat_ui.dart';
 
+import 'pedir_cita.dart';
 import 'repositorio_del_portal.dart';
 import 'textos_del_portal.dart';
 
@@ -50,6 +51,23 @@ class _Estado extends ConsumerState<PantallaMisCitas> {
     }
   }
 
+  /// Abre «Pedir cita» (AGE-017); al volver con la solicitud enviada, la lista
+  /// se pide de nuevo para que aparezca la cita pendiente. Se abre sobre el
+  /// navegador raíz para no quedar dentro de la barra del portal.
+  Future<void> _pedirCita() async {
+    final enviada = await Navigator.of(
+      context,
+      rootNavigator: true,
+    ).push<bool>(MaterialPageRoute(builder: (_) => const PantallaPedirCita()));
+    if (enviada != true || !mounted) return;
+    ref.invalidate(misCitasProvider);
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Solicitud enviada. La clínica la confirmará.'),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final citas = ref.watch(misCitasProvider(_proximas));
@@ -64,6 +82,19 @@ class _Estado extends ConsumerState<PantallaMisCitas> {
             ],
             selected: {_proximas},
             onSelectionChanged: (s) => setState(() => _proximas = s.first),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            VetcatEspaciado.m,
+            0,
+            VetcatEspaciado.m,
+            VetcatEspaciado.m,
+          ),
+          child: FilledButton.icon(
+            onPressed: _pedirCita,
+            icon: const Icon(Icons.add),
+            label: const Text('Pedir cita'),
           ),
         ),
         Expanded(
