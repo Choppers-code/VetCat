@@ -74,6 +74,15 @@ class Dinero implements Comparable<Dinero> {
   String toString() => formato;
 }
 
+/// Fecha y hora del contrato (ISO 8601) como `DD/MM/AAAA HH:MM`.
+String fechaYHora(String? iso) {
+  final fecha = iso == null ? null : DateTime.tryParse(iso)?.toLocal();
+  if (fecha == null) return '—';
+  String dos(int valor) => valor.toString().padLeft(2, '0');
+  return '${dos(fecha.day)}/${dos(fecha.month)}/${fecha.year} '
+      '${dos(fecha.hour)}:${dos(fecha.minute)}';
+}
+
 class Concepto {
   const Concepto({
     required this.id,
@@ -119,4 +128,40 @@ class ConceptoRequest {
     'precio': precio.numero,
     'activo': activo,
   };
+}
+
+class TurnoDeCaja {
+  const TurnoDeCaja({
+    required this.id,
+    required this.abiertoEn,
+    required this.fondo,
+    required this.cerradoEn,
+    required this.contado,
+    required this.esperado,
+    required this.diferencia,
+  });
+
+  factory TurnoDeCaja.desdeJson(Map<String, Object?> json) => TurnoDeCaja(
+    id: (json['id']! as num).toInt(),
+    abiertoEn: json['abiertoEn'] as String?,
+    fondo: Dinero.desdeJson(json['fondo']),
+    cerradoEn: json['cerradoEn'] as String?,
+    contado: json['contado'] == null ? null : Dinero.desdeJson(json['contado']),
+    esperado: json['esperado'] == null
+        ? null
+        : Dinero.desdeJson(json['esperado']),
+    diferencia: json['diferencia'] == null
+        ? null
+        : Dinero.desdeJson(json['diferencia']),
+  );
+
+  final int id;
+  final String? abiertoEn;
+  final Dinero fondo;
+  final String? cerradoEn;
+  final Dinero? contado;
+  final Dinero? esperado;
+  final Dinero? diferencia;
+
+  bool get abierto => cerradoEn == null;
 }

@@ -119,3 +119,15 @@ final conceptosDelCatalogoDeCajaProvider = FutureProvider.autoDispose
           .watch(repositorioDeCajaProvider)
           .conceptos(incluirInactivos: inactivos);
     });
+
+final turnoAbiertoProvider = FutureProvider.autoDispose<TurnoDeCaja?>((ref) {
+  ref.watch(clinicaActivaProvider);
+  return ref.watch(repositorioDeCajaProvider).turnoAbierto();
+});
+
+final turnoDeCajaProvider = FutureProvider.autoDispose.family<TurnoDeCaja, int>(
+  (ref, id) {
+    ref.watch(clinicaActivaProvider);
+    return ref.watch(repositorioDeCajaProvider).turno(id);
+  },
+);

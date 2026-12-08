@@ -32,4 +32,28 @@ class RepositorioDeCaja {
         convertir: (datos) =>
             Concepto.desdeJson(datos! as Map<String, Object?>),
       );
+
+  Future<TurnoDeCaja?> turnoAbierto() => _api.obtener(
+    '/caja/turnos',
+    convertir: (datos) => datos == null
+        ? null
+        : TurnoDeCaja.desdeJson(datos as Map<String, Object?>),
+  );
+
+  Future<TurnoDeCaja> turno(int id) => _api.obtener(
+    '/caja/turnos/$id',
+    convertir: (datos) => TurnoDeCaja.desdeJson(datos! as Map<String, Object?>),
+  );
+
+  Future<TurnoDeCaja> abrirTurno(Dinero fondo) => _api.enviar(
+    '/caja/turnos',
+    cuerpo: {'fondo': fondo.numero},
+    convertir: (datos) => TurnoDeCaja.desdeJson(datos! as Map<String, Object?>),
+  );
+
+  Future<TurnoDeCaja> cerrarTurno(Dinero contado) => _api.enviar(
+    '/caja/turnos/cerrar',
+    cuerpo: {'contado': contado.numero},
+    convertir: (datos) => TurnoDeCaja.desdeJson(datos! as Map<String, Object?>),
+  );
 }

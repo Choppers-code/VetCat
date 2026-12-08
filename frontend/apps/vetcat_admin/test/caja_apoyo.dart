@@ -22,13 +22,34 @@ Concepto concepto(
   activo: activo,
 );
 
+TurnoDeCaja turnoDePrueba(
+  int id, {
+  Dinero fondo = const Dinero.centavos(50000),
+  String? cerradoEn,
+  Dinero? contado,
+  Dinero? esperado,
+  Dinero? diferencia,
+}) => TurnoDeCaja(
+  id: id,
+  abiertoEn: '2026-12-07T09:00:00Z',
+  fondo: fondo,
+  cerradoEn: cerradoEn,
+  contado: contado,
+  esperado: esperado,
+  diferencia: diferencia,
+);
+
 /// Repositorio de caja en memoria: registra lo que la pantalla le pide y
 /// devuelve fichas armadas. Solo implementa lo que las pruebas usan.
 class RepositorioDeCajaFalso implements RepositorioDeCaja {
   List<Concepto> catalogo = [concepto(1, 'Consulta'), concepto(2, 'Vacuna')];
+  TurnoDeCaja? turnoActual;
+  Dinero esperadoAlCerrar = const Dinero.centavos(125000);
 
   final List<ConceptoRequest> conceptosCreados = [];
   final List<(int, ConceptoRequest)> conceptosEditados = [];
+  final List<Dinero> turnosAbiertos = [];
+  final List<Dinero> turnosCerrados = [];
 
   @override
   dynamic noSuchMethod(Invocation invocacion) =>
@@ -58,6 +79,33 @@ class RepositorioDeCajaFalso implements RepositorioDeCaja {
   Future<Concepto> editarConcepto(int id, ConceptoRequest concepto) async {
     conceptosEditados.add((id, concepto));
     return catalogo.firstWhere((c) => c.id == id);
+  }
+
+  @override
+  Future<TurnoDeCaja?> turnoAbierto() async => turnoActual;
+
+  @override
+  Future<TurnoDeCaja> turno(int id) async => turnoActual!;
+
+  @override
+  Future<TurnoDeCaja> abrirTurno(Dinero fondo) async {
+    turnosAbiertos.add(fondo);
+    turnoActual = turnoDePrueba(1, fondo: fondo);
+    return turnoActual!;
+  }
+
+  @override
+  Future<TurnoDeCaja> cerrarTurno(Dinero contado) async {
+    turnosCerrados.add(contado);
+    final cerrado = turnoDePrueba(
+      1,
+      cerradoEn: '2026-12-07T18:00:00Z',
+      contado: contado,
+      esperado: esperadoAlCerrar,
+      diferencia: contado - esperadoAlCerrar,
+    );
+    turnoActual = null;
+    return cerrado;
   }
 }
 
