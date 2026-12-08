@@ -13,6 +13,7 @@ import '../features/sesion/elegir_clinica.dart';
 import '../features/sesion/espera.dart';
 import '../features/inicio/inicio.dart';
 import '../features/plataforma/clinicas.dart';
+import '../features/plataforma/detalle_de_clinica.dart';
 import '../features/plataforma/planes.dart';
 import '../sesion/controlador_de_sesion.dart';
 import 'destinos.dart';
@@ -53,6 +54,14 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: Rutas.plataformaClinicas,
             builder: (_, _) => const PantallaDeClinicasDePlataforma(),
+            routes: [
+              GoRoute(
+                path: ':id',
+                builder: (_, estado) => PantallaDeDetalleDeClinica(
+                  clinicaId: int.tryParse(estado.pathParameters['id']!) ?? 0,
+                ),
+              ),
+            ],
           ),
           GoRoute(
             path: Rutas.plataformaPlanes,

@@ -65,6 +65,11 @@ final clinicasDePlataformaProvider =
       (ref) => ref.watch(repositorioDePlataformaProvider).clinicas(),
     );
 
+final detalleDeClinicaProvider = FutureProvider.autoDispose
+    .family<ClinicaDetalle, int>(
+      (ref, id) => ref.watch(repositorioDePlataformaProvider).detalle(id),
+    );
+
 final miPlanProvider = FutureProvider.autoDispose<PlanDeClinica>((ref) {
   ref.watch(clinicaActivaProvider);
   return ref.watch(repositorioDePlanDeClinicaProvider).miPlan();

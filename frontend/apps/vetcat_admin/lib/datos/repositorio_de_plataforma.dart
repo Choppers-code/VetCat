@@ -47,6 +47,41 @@ class RepositorioDePlataforma {
         ClinicaCreada.desdeJson(datos! as Map<String, Object?>),
   );
 
+  /// Detalle administrativo de una clínica (CLI-003, CLI-008).
+  Future<ClinicaDetalle> detalle(int clinicaId) =>
+      _api.obtener('/plataforma/clinicas/$clinicaId', convertir: _detalle);
+
+  /// Cambia nombre, contacto y zona horaria (CLI-003).
+  Future<ClinicaDetalle> editar(int clinicaId, EditarClinicaRequest datos) =>
+      _api.actualizar(
+        '/plataforma/clinicas/$clinicaId',
+        cuerpo: datos.aJson(),
+        convertir: _detalle,
+      );
+
+  /// Suspende una clínica activa (CLI-004).
+  Future<ClinicaDetalle> suspender(int clinicaId) => _api.enviar(
+    '/plataforma/clinicas/$clinicaId/suspender',
+    convertir: _detalle,
+  );
+
+  /// Reactiva una clínica suspendida (CLI-005).
+  Future<ClinicaDetalle> reactivar(int clinicaId) => _api.enviar(
+    '/plataforma/clinicas/$clinicaId/reactivar',
+    convertir: _detalle,
+  );
+
+  /// Baja definitiva (CLI-006). El backend exige que [nombre] coincida con el
+  /// de la clínica.
+  Future<ClinicaDetalle> darDeBaja(int clinicaId, String nombre) => _api.enviar(
+    '/plataforma/clinicas/$clinicaId/baja',
+    cuerpo: {'nombre': nombre},
+    convertir: _detalle,
+  );
+
+  static ClinicaDetalle _detalle(Object? datos) =>
+      ClinicaDetalle.desdeJson(datos! as Map<String, Object?>);
+
   Future<PlanAsignado> asignarPlan({
     required int clinicaId,
     required int planId,

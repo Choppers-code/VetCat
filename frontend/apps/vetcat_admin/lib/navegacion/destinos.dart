@@ -10,6 +10,7 @@ abstract final class Rutas {
   static const plataforma = '/plataforma';
   static const plataformaClinicas = '$plataforma/clinicas';
   static const plataformaPlanes = '$plataforma/planes';
+  static String plataformaClinica(int id) => '$plataformaClinicas/$id';
   static const clinica = '/clinica';
   static const miPlan = '$clinica/plan';
   static const personal = '$clinica/personal';
