@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:vetcat_core/vetcat_core.dart';
 
@@ -62,6 +64,12 @@ class RepositorioDelPortal {
             CitaPortalResponse.fromJson(e! as Map<String, Object?>),
         ],
       );
+
+  /// Comprobante en PDF de una cita propia (AGE-015): clínica, mascota,
+  /// veterinario, consultorio, fecha y estado, sin datos clínicos. Una
+  /// cancelada llega con la marca. Una cita ajena responde 404.
+  Future<Uint8List> comprobante(int citaId) =>
+      _api.descargar('/portal/citas/$citaId/comprobante.pdf');
 
   /// Pide cancelar una cita propia (AGE-008). No la cancela: la decide el
   /// veterinario. El backend exige 5 horas de anticipación (422) y repetir la

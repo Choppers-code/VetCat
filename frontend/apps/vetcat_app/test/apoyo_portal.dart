@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:vetcat_app/features/cliente/modelos_de_pedir_cita.dart';
 import 'package:vetcat_app/features/cliente/repositorio_del_portal.dart';
@@ -68,6 +69,20 @@ class PortalFalso implements RepositorioDelPortal {
       (m) => m.id == id,
       orElse: () => throw errorDeApi(404, 'No encontrado'),
     );
+  }
+
+  /// Bytes de cada comprobante; [errorDelComprobante] hace fallar la
+  /// descarga.
+  final comprobantesPedidos = <int>[];
+  Object? errorDelComprobante;
+  Completer<void>? esperaDelComprobante;
+
+  @override
+  Future<Uint8List> comprobante(int citaId) async {
+    comprobantesPedidos.add(citaId);
+    await esperaDelComprobante?.future;
+    if (errorDelComprobante != null) throw errorDelComprobante!;
+    return Uint8List.fromList([37, 80, 68, 70, citaId]);
   }
 
   @override
