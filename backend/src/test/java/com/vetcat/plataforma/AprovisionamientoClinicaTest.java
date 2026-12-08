@@ -11,6 +11,7 @@ import com.vetcat.plataforma.dto.ClinicaResponse;
 import com.vetcat.plataforma.repository.EsquemaClinicaRepository;
 import com.vetcat.plataforma.repository.MigracionTenantRepository;
 import com.vetcat.plataforma.service.AprovisionamientoClinicaService;
+import com.vetcat.plataforma.service.AuditoriaService;
 import com.vetcat.plataforma.service.MigradorTenant;
 import com.vetcat.plataforma.service.PlanNoDisponibleException;
 import com.vetcat.plataforma.service.RegistroAdministrador;
@@ -97,6 +98,7 @@ class AprovisionamientoClinicaTest {
   @Autowired UsuarioClinicaRepository membresias;
   @Autowired MigracionTenantRepository estados;
   @Autowired EsquemaClinicaRepository esquemas;
+  @Autowired AuditoriaService auditoria;
   @Autowired DataSource dataSource;
 
   @BeforeEach
@@ -178,7 +180,8 @@ class AprovisionamientoClinicaTest {
             estados,
             esquemas,
             new MigradorTenant(dataSource, estados, ROTAS),
-            (clinicaId, nombre, correo) -> AdministradorDePrueba.ID);
+            (clinicaId, nombre, correo) -> AdministradorDePrueba.ID,
+            auditoria);
 
     assertThatThrownBy(() -> servicioConMigracionRota.aprovisionar(alta("Migracion rota")))
         .isInstanceOf(RuntimeException.class);
