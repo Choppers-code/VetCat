@@ -92,15 +92,15 @@ public class AprovisionamientoClinicaService {
 
   private static void validar(AltaClinicaRequest alta) {
     if (alta.nombre() == null || alta.nombre().isBlank()) {
-      throw new IllegalArgumentException("El nombre de la clínica es obligatorio");
+      throw new ClinicaInvalidaException("El nombre de la clínica es obligatorio");
     }
     if (alta.correoAdministrador() == null || alta.correoAdministrador().isBlank()) {
-      throw new IllegalArgumentException("El correo del administrador es obligatorio");
+      throw new ClinicaInvalidaException("El correo del administrador es obligatorio");
     }
     try {
       ZoneId.of(alta.zonaHoraria());
     } catch (DateTimeException | NullPointerException e) {
-      throw new IllegalArgumentException("La zona horaria no es válida");
+      throw new ClinicaInvalidaException("La zona horaria no es válida");
     }
   }
 

@@ -2127,6 +2127,27 @@ paths:
           $ref: '#/components/responses/NoAutenticado'
         '403':
           $ref: '#/components/responses/Prohibido'
+    post:
+      summary: Dar de alta una clínica y a su administrador.
+      description: >-
+        Solo super_admin (CLI-001 y CLI-002): clínica ACTIVA con esquema aislado y migrado, y su
+        administrador en Keycloak. Si falla, no queda nada a medias; el nombre puede repetirse.
+      operationId: darDeAltaClinica
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AltaClinicaRequest'
+      responses:
+        '201':
+          $ref: '#/components/responses/ClinicaCreada'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/Prohibido'
+        '422':
+          $ref: '#/components/responses/EntradaInvalida'
 
   /conceptos:
     get:
@@ -2690,6 +2711,83 @@ paths:
           $ref: '#/components/responses/NoEncontrado'
         '422':
           $ref: '#/components/responses/EntradaInvalida'
+
+
+  /plataforma/clinicas/{clinicaId}:
+    parameters:
+      - {name: clinicaId, in: path, required: true, schema: {type: integer, format: int64}}
+    get:
+      summary: Estado operativo de una clínica.
+      description: Solo super_admin (CLI-008); estado, plan, vigencia, uso y última actividad, sin datos clínicos.
+      operationId: verClinicaDePlataforma
+      responses:
+        '200': {$ref: '#/components/responses/ClinicaDePlataformaFicha'}
+        '401': {$ref: '#/components/responses/NoAutenticado'}
+        '403': {$ref: '#/components/responses/Prohibido'}
+        '404': {$ref: '#/components/responses/NoEncontrado'}
+    put:
+      summary: Editar los datos administrativos de una clínica.
+      description: Solo super_admin (CLI-003); nombre, contacto y zona horaria, nunca datos clínicos.
+      operationId: editarClinicaDePlataforma
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/EditarClinicaRequest'}
+      responses:
+        '200': {$ref: '#/components/responses/ClinicaDePlataformaFicha'}
+        '401': {$ref: '#/components/responses/NoAutenticado'}
+        '403': {$ref: '#/components/responses/Prohibido'}
+        '404': {$ref: '#/components/responses/NoEncontrado'}
+        '422': {$ref: '#/components/responses/EntradaInvalida'}
+
+  /plataforma/clinicas/{clinicaId}/suspender:
+    parameters:
+      - {name: clinicaId, in: path, required: true, schema: {type: integer, format: int64}}
+    post:
+      summary: Suspender una clínica.
+      description: Solo super_admin (CLI-004); de ACTIVA a SUSPENDIDA sin tocar los datos. Otro estado, 409.
+      operationId: suspenderClinica
+      responses:
+        '200': {$ref: '#/components/responses/ClinicaDePlataformaFicha'}
+        '401': {$ref: '#/components/responses/NoAutenticado'}
+        '403': {$ref: '#/components/responses/Prohibido'}
+        '404': {$ref: '#/components/responses/NoEncontrado'}
+        '409': {$ref: '#/components/responses/Conflicto'}
+
+  /plataforma/clinicas/{clinicaId}/reactivar:
+    parameters:
+      - {name: clinicaId, in: path, required: true, schema: {type: integer, format: int64}}
+    post:
+      summary: Reactivar una clínica suspendida.
+      description: Solo super_admin (CLI-005); de SUSPENDIDA a ACTIVA. Una clínica en BAJA no se reactiva (409).
+      operationId: reactivarClinica
+      responses:
+        '200': {$ref: '#/components/responses/ClinicaDePlataformaFicha'}
+        '401': {$ref: '#/components/responses/NoAutenticado'}
+        '403': {$ref: '#/components/responses/Prohibido'}
+        '404': {$ref: '#/components/responses/NoEncontrado'}
+        '409': {$ref: '#/components/responses/Conflicto'}
+
+  /plataforma/clinicas/{clinicaId}/baja:
+    parameters:
+      - {name: clinicaId, in: path, required: true, schema: {type: integer, format: int64}}
+    post:
+      summary: Dar de baja una clínica.
+      description: Solo super_admin (CLI-006); de ACTIVA o SUSPENDIDA a BAJA confirmando el nombre. Conserva esquema y datos; desde BAJA, 409.
+      operationId: darDeBajaClinica
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/BajaClinicaRequest'}
+      responses:
+        '200': {$ref: '#/components/responses/ClinicaDePlataformaFicha'}
+        '401': {$ref: '#/components/responses/NoAutenticado'}
+        '403': {$ref: '#/components/responses/Prohibido'}
+        '404': {$ref: '#/components/responses/NoEncontrado'}
+        '409': {$ref: '#/components/responses/Conflicto'}
+        '422': {$ref: '#/components/responses/EntradaInvalida'}
 
 components:
   securitySchemes:
@@ -4125,6 +4223,71 @@ components:
           type: boolean
           description: proximaDosis anterior a hoy en la zona de la clínica.
 
+
+    AltaClinicaRequest:
+      type: object
+      required: [nombre, zonaHoraria, nombreAdministrador, correoAdministrador]
+      properties:
+        nombre: {type: string, maxLength: 100}
+        correoContacto: {type: [string, "null"], format: email, maxLength: 200}
+        telefonoContacto: {type: [string, "null"], maxLength: 30}
+        zonaHoraria: {type: string, example: America/Mexico_City}
+        nombreAdministrador: {type: string, maxLength: 120}
+        correoAdministrador: {type: string, format: email, maxLength: 200}
+        planId: {type: [integer, "null"], format: int64}
+
+    EditarClinicaRequest:
+      type: object
+      required: [nombre, zonaHoraria]
+      properties:
+        nombre: {type: string, maxLength: 100}
+        correoContacto: {type: [string, "null"], format: email, maxLength: 200}
+        telefonoContacto: {type: [string, "null"], maxLength: 30}
+        zonaHoraria: {type: string, example: America/Mexico_City}
+
+    BajaClinicaRequest:
+      type: object
+      required: [nombre]
+      properties:
+        nombre: {type: string, description: El mismo nombre de la clínica, como confirmación.}
+
+    ClinicaResponse:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        nombre: {type: string}
+        esquema: {type: string, description: Esquema interno, generado por el servidor.}
+        estado: {type: string, enum: [ACTIVA, SUSPENDIDA, BAJA]}
+
+    UsoDelPlanResponse:
+      type: object
+      properties:
+        recurso: {type: string}
+        maximo: {type: integer}
+        uso: {type: integer, format: int64}
+
+    ClinicaDetalleResponse:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        nombre: {type: string}
+        estado: {type: string, enum: [ACTIVA, SUSPENDIDA, BAJA]}
+        correoContacto: {type: [string, "null"]}
+        telefonoContacto: {type: [string, "null"]}
+        zonaHoraria: {type: string}
+        plan: {type: [string, "null"]}
+        vigenteHasta: {type: [string, "null"], format: date}
+        creadaEn: {type: string, format: date-time}
+        ultimaActividad:
+          type: string
+          format: date-time
+          description: >-
+            La marca más reciente entre alta, pago y acción de plataforma; si no hay
+            otra, la fecha de alta.
+        usuariosActivos: {type: integer, format: int64}
+        mascotasActivas: {type: integer, format: int64}
+        limites: {type: array, items: {$ref: '#/components/schemas/UsoDelPlanResponse'}}
+
   responses:
     TurnoFicha:
       description: Turno de caja; null si no hay ninguno abierto.
@@ -4632,3 +4795,20 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/Error'
+
+    ClinicaCreada:
+      description: Clínica dada de alta, con su esquema y estado.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Respuesta'
+              - {type: object, properties: {data: {$ref: '#/components/schemas/ClinicaResponse'}}}
+    ClinicaDePlataformaFicha:
+      description: Detalle administrativo de la clínica, sin datos clínicos.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Respuesta'
+              - {type: object, properties: {data: {$ref: '#/components/schemas/ClinicaDetalleResponse'}}}
