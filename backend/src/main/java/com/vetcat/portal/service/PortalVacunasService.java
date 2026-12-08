@@ -11,7 +11,9 @@ import com.vetcat.vacunas.service.VacunacionFachada;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -54,6 +56,9 @@ public class PortalVacunasService {
     // Hora de pared de la clínica, como en las citas y las consultas del portal.
     ZoneId zona = catalogo.membrete(TenantContext.actual().orElseThrow()).zona();
     LocalDate hoy = LocalDate.now(reloj.withZone(zona));
+    // El query agrupa por vacuna con la aplicación más reciente primero: solo esa puede estar
+    // vencida, porque una dosis deja de contar al registrarse la siguiente (POR-003, VAC-007).
+    Set<Long> vistas = new HashSet<>();
     List<CarnetVacunaResponse> carnet =
         vacunas.carnet(mascotaId).stream()
             .map(
@@ -63,7 +68,7 @@ public class PortalVacunasService {
                         d.vacunaNombre(),
                         d.fechaAplicacion(),
                         d.proximaDosis(),
-                        d.proximaDosis().isBefore(hoy)))
+                        vistas.add(d.vacunaId()) && d.proximaDosis().isBefore(hoy)))
             .toList();
     expediente.auditarCarnetLeido(mascotaId, cuenta);
     return carnet;

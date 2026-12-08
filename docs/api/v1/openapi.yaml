@@ -2685,8 +2685,9 @@ paths:
         Solo cliente con portal_cliente. Aplicaciones de la mascota con vacuna,
         fecha y próxima dosis, sin lote ni aplicador. El carnet se agrupa por
         vacuna: los grupos van del más reciente al más antiguo y, dentro de
-        cada uno, la aplicación más reciente primero. vencida es true cuando
-        proximaDosis es anterior a hoy en la zona de la clínica. Cada lectura se
+        cada uno, la aplicación más reciente primero. vencida solo puede ser
+        true en la aplicación más reciente de cada vacuna, cuando proximaDosis
+        es anterior a hoy en la zona de la clínica. Cada lectura se
         audita. Una mascota ajena, de otra clínica o inexistente responde 404;
         una mascota dada de baja conserva su carnet si el propietario está
         activo.
@@ -4226,7 +4227,9 @@ components:
         proximaDosis: {type: string, format: date}
         vencida:
           type: boolean
-          description: proximaDosis anterior a hoy en la zona de la clínica.
+          description: >-
+            Solo aplica a la aplicación más reciente de cada vacuna: true cuando
+            proximaDosis es anterior a hoy en la zona de la clínica.
 
 
     AltaClinicaRequest:
