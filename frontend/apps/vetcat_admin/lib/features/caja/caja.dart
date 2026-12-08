@@ -6,6 +6,7 @@ import '../../datos/errores.dart';
 import '../../datos/proveedores.dart';
 import '../../sesion/controlador_de_sesion.dart';
 import 'conceptos.dart';
+import 'tickets.dart';
 import 'turnos.dart';
 
 /// Caja de la clínica (FAC-001 a FAC-010). El módulo solo existe si el plan
@@ -73,7 +74,7 @@ class _ContenidoDeCaja extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.all(VetcatEspaciado.l),
       child: DefaultTabController(
-        length: conTurno ? 2 : 1,
+        length: conTurno ? 3 : 2,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -95,6 +96,7 @@ class _ContenidoDeCaja extends StatelessWidget {
             TabBar(
               isScrollable: true,
               tabs: [
+                const Tab(text: 'Tickets'),
                 const Tab(text: 'Conceptos'),
                 if (conTurno) const Tab(text: 'Turno de caja'),
               ],
@@ -103,6 +105,7 @@ class _ContenidoDeCaja extends StatelessWidget {
             Expanded(
               child: TabBarView(
                 children: [
+                  const PestanaDeTickets(),
                   const PestanaDeConceptos(),
                   if (conTurno) const PestanaDeTurnos(),
                 ],
