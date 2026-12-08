@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:vetcat_app/features/agenda/ficha_de_cita.dart';
 import 'package:vetcat_app/features/agenda/pantalla_de_agenda.dart';
 import 'package:vetcat_app/features/agenda/repositorio_de_agenda.dart';
+import 'package:vetcat_app/features/agenda/repositorio_de_solicitudes.dart';
+import 'package:vetcat_app/features/expediente/repositorio_de_expediente.dart';
 import 'package:vetcat_app/features/sesion/controlador_de_clinica.dart';
 import 'package:vetcat_core/vetcat_core.dart';
 import 'package:vetcat_ui/vetcat_ui.dart';
@@ -390,6 +393,59 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining('se canceló'), findsOneWidget);
     });
+  });
+
+  // #437: en un teléfono chico con letra grande la hoja se cortaba y
+  // escondía Reprogramar y Cancelar.
+  testWidgets('la ficha cabe en un teléfono chico con letra grande', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final pendiente = cita(
+      1,
+      DateTime(2026, 12, 4, 9),
+      estado: EstadoDeCita.pendiente,
+      motivo: 'Revisión de la herida y cambio de vendaje',
+      mascotaNombre: 'Luna',
+      propietarioNombre: 'Ana Torres',
+      consultorioNombre: 'Consultorio 1',
+      veterinarioKeycloakId: 'yo',
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          ahoraProvider.overrideWithValue(hoy),
+          clinicaIdProvider.overrideWithValue(1),
+          sujetoProvider.overrideWithValue('yo'),
+          rolesProvider.overrideWithValue(const ['veterinario']),
+        ],
+        child: MaterialApp(
+          theme: VetcatTema.claro,
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => abrirFichaDeCita(context, pendiente),
+                child: const Text('Abrir'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Abrir'));
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    for (final boton in ['Confirmar', 'Reprogramar', 'Cancelar cita']) {
+      await tester.ensureVisible(find.text(boton));
+      await tester.pumpAndSettle();
+      expect(find.text(boton).hitTestable(), findsOneWidget, reason: boton);
+    }
   });
 
   testWidgets(
