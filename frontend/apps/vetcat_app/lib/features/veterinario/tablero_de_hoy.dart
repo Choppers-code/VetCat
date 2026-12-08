@@ -129,7 +129,8 @@ class TableroDeHoy extends ConsumerWidget {
                 e,
                 alReintentar: () => ref.invalidate(agendaProvider(rango)),
               ),
-              data: (todas) => _CitasDelDia(propias(todas), ahora: ahora),
+              data: (todas) =>
+                  _CitasDelDia(propias(todas), ahora: horaDePared(ahora)),
             ),
           ),
         ],
@@ -437,6 +438,8 @@ class _CitasDelDia extends StatelessWidget {
   const _CitasDelDia(this.citas, {required this.ahora});
 
   final List<CitaResponse> citas;
+
+  /// En hora de pared con etiqueta UTC ([horaDePared]), como las de las citas.
   final DateTime ahora;
 
   @override

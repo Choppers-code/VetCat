@@ -33,7 +33,10 @@ Finder cifra(String etiqueta) => find.byWidgetPredicate(
 );
 
 void main() {
-  // Lunes 7 de diciembre de 2026, 10:00.
+  // Lunes 7 de diciembre de 2026, 10:00 en el reloj del teléfono. Las citas
+  // van en `DateTime.utc` porque así las entrega `InstanteEnHoraLocal`: hora
+  // de pared con etiqueta UTC. Fuera de UTC las dos formas no se comparan
+  // directo (#506).
   final ahora = DateTime(2026, 12, 7, 10);
   late AgendaFalsa agenda;
   late _CancelacionesContadas cancelaciones;
@@ -43,14 +46,14 @@ void main() {
       ..citas = [
         cita(
           1,
-          DateTime(2026, 12, 7, 9),
+          DateTime.utc(2026, 12, 7, 9),
           estado: EstadoDeCita.atendida,
           mascotaNombre: 'Rocky',
           veterinarioKeycloakId: 'yo',
         ),
         cita(
           2,
-          DateTime(2026, 12, 7, 10, 30),
+          DateTime.utc(2026, 12, 7, 10, 30),
           mascotaNombre: 'Luna',
           motivo: 'Control',
           propietarioNombre: 'Ana Torres',
@@ -59,27 +62,27 @@ void main() {
         ),
         cita(
           3,
-          DateTime(2026, 12, 7, 12),
+          DateTime.utc(2026, 12, 7, 12),
           estado: EstadoDeCita.pendiente,
           mascotaNombre: 'Milo',
           veterinarioKeycloakId: 'yo',
         ),
         cita(
           4,
-          DateTime(2026, 12, 7, 11),
+          DateTime.utc(2026, 12, 7, 11),
           mascotaNombre: 'Toby',
           veterinarioKeycloakId: 'otro',
         ),
         cita(
           5,
-          DateTime(2026, 12, 7, 13),
+          DateTime.utc(2026, 12, 7, 13),
           estado: EstadoDeCita.cancelada,
           mascotaNombre: 'Kira',
           veterinarioKeycloakId: 'yo',
         ),
         cita(
           6,
-          DateTime(2026, 12, 8, 9),
+          DateTime.utc(2026, 12, 8, 9),
           estado: EstadoDeCita.pendiente,
           mascotaNombre: 'Nube',
           veterinarioKeycloakId: 'otro',
