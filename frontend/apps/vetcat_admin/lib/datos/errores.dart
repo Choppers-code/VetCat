@@ -39,3 +39,4 @@ String fechaHoraDePared(String? iso) {
   final hora = partes[1].length >= 5 ? partes[1].substring(0, 5) : partes[1];
   return '${fecha[2]}/${fecha[1]}/${fecha[0]} $hora';
 }
+

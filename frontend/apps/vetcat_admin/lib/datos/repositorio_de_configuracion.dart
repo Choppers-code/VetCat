@@ -1,6 +1,7 @@
 import 'package:vetcat_core/vetcat_core.dart';
 
 import 'modelos_de_configuracion.dart';
+import 'zona_de_la_clinica.dart';
 
 /// Configuración de la clínica activa (CON). Solo `clinica_admin`; el backend
 /// lo vuelve a comprobar con el token de la clínica.
@@ -123,6 +124,49 @@ class RepositorioDeConfiguracion {
   Future<List<Veterinario>> veterinarios() => _api.obtener(
     '/veterinarios',
     convertir: (datos) => _lista(datos, Veterinario.desdeJson),
+  );
+
+  Future<List<Bloqueo>> bloqueos(
+    DateTime desde,
+    DateTime hasta, {
+    String? zona,
+  }) => _api.obtener(
+    '/bloqueos',
+    parametros: {
+      'desde': isoConDesfase(desde, desfaseDeZona(zona, desde)),
+      'hasta': isoConDesfase(hasta, desfaseDeZona(zona, hasta)),
+    },
+        convertir: (datos) => _lista(datos, Bloqueo.desdeJson),
+      );
+
+  Future<Bloqueo> crearBloqueo(BloqueoRequest bloqueo) => _api.enviar(
+    '/bloqueos',
+    cuerpo: bloqueo.aJson(),
+    convertir: (datos) => Bloqueo.desdeJson(datos! as Map<String, Object?>),
+  );
+
+  Future<Bloqueo> eliminarBloqueo(int id) => _api.solicitar(
+    'DELETE',
+    '/bloqueos/$id',
+    convertir: (datos) => Bloqueo.desdeJson(datos! as Map<String, Object?>),
+  );
+
+  /// Citas de la agenda en un rango de fechas (AAAA-MM-DD), con los nombres
+  /// que CON-008 pide mostrar antes de confirmar un bloqueo.
+  Future<List<CitaDeAgenda>> citasDeAgenda({
+    required String desde,
+    required String hasta,
+    int? veterinarioId,
+    int? consultorioId,
+  }) => _api.obtener(
+    '/citas',
+    parametros: {
+      'desde': desde,
+      'hasta': hasta,
+      'veterinarioId': ?veterinarioId,
+      'consultorioId': ?consultorioId,
+    },
+    convertir: (datos) => _lista(datos, CitaDeAgenda.desdeJson),
   );
 
   static List<T> _lista<T>(

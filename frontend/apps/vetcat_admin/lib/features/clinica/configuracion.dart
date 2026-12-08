@@ -5,6 +5,7 @@ import 'package:vetcat_ui/vetcat_ui.dart';
 import '../../datos/errores.dart';
 import '../../datos/modelos_de_configuracion.dart';
 import '../../datos/proveedores.dart';
+import 'bloqueos.dart';
 import 'consultorios.dart';
 import 'horarios.dart';
 import 'logo_de_la_clinica.dart';
@@ -23,15 +24,15 @@ String? Function(String?) _maximo(int largo) =>
     ? 'Máximo $largo caracteres.'
     : null;
 
-/// Configuración de la clínica activa: datos, logo, consultorios y horarios
-/// (CON-001 a CON-006). Solo la ve `clinica_admin`: la guarda del router y el
-/// backend lo deciden.
+/// Configuración de la clínica activa: datos, logo, consultorios, horarios y
+/// bloqueos (CON-001 a CON-010). Solo la ve `clinica_admin`: la guarda del
+/// router y el backend lo deciden.
 class PantallaDeConfiguracion extends StatelessWidget {
   const PantallaDeConfiguracion({super.key});
 
   @override
   Widget build(BuildContext context) => const DefaultTabController(
-    length: 4,
+    length: 5,
     child: Column(
       children: [
         TabBar(
@@ -41,6 +42,7 @@ class PantallaDeConfiguracion extends StatelessWidget {
             Tab(text: 'Logo'),
             Tab(text: 'Consultorios'),
             Tab(text: 'Horarios'),
+            Tab(text: 'Bloqueos'),
           ],
         ),
         Expanded(
@@ -50,6 +52,7 @@ class PantallaDeConfiguracion extends StatelessWidget {
               SeccionLogo(),
               SeccionConsultorios(),
               SeccionHorarios(),
+              SeccionBloqueos(),
             ],
           ),
         ),
