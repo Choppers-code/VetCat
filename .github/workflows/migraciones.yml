@@ -1,0 +1,118 @@
+name: migraciones
+
+# Job one-off, solo a mano: nunca desde un merge ni un push. Los secretos salen
+# del entorno de GitHub elegido (Settings → Environments), no del repositorio,
+# así que este workflow no guarda ninguna credencial.
+on:
+  workflow_dispatch:
+    inputs:
+      entorno:
+        description: "Entorno de GitHub con los secretos de la base"
+        required: true
+        type: choice
+        options:
+          - staging
+          - produccion
+      esquema:
+        description: "catalogo o un esquema de clínica (clinica_NNN)"
+        required: true
+        default: catalogo
+        type: string
+      confirmar:
+        description: "Escribe el nombre del entorno para confirmar"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  # Dos migraciones a la vez sobre la misma base se pisan.
+  group: migraciones-${{ inputs.entorno }}
+  cancel-in-progress: false
+
+jobs:
+  migrar:
+    name: flyway en ${{ inputs.entorno }}
+    runs-on: ubuntu-latest
+    # Los secretos VETCAT_DB_URL, VETCAT_DB_USER y VETCAT_DB_PASSWORD viven en
+    # este entorno. Sus reglas de protección (revisores) se configuran en GitHub.
+    environment: ${{ inputs.entorno }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Confirmar el entorno
+        env:
+          CONFIRMACION: ${{ inputs.confirmar }}
+          ENTORNO: ${{ inputs.entorno }}
+        run: |
+          if [ "$CONFIRMACION" != "$ENTORNO" ]; then
+            echo "::error::Escribe '$ENTORNO' en el campo de confirmación para migrar."
+            exit 1
+          fi
+
+      - name: Comprobar los secretos del entorno
+        env:
+          VETCAT_DB_URL: ${{ secrets.VETCAT_DB_URL }}
+          VETCAT_DB_USER: ${{ secrets.VETCAT_DB_USER }}
+          VETCAT_DB_PASSWORD: ${{ secrets.VETCAT_DB_PASSWORD }}
+        run: |
+          faltan=""
+          if [ -z "$VETCAT_DB_URL" ]; then faltan="$faltan VETCAT_DB_URL"; fi
+          if [ -z "$VETCAT_DB_USER" ]; then faltan="$faltan VETCAT_DB_USER"; fi
+          if [ -z "$VETCAT_DB_PASSWORD" ]; then faltan="$faltan VETCAT_DB_PASSWORD"; fi
+          if [ -n "$faltan" ]; then
+            echo "::error::Faltan secretos en el entorno: $faltan"
+            exit 1
+          fi
+
+      - name: Migrar el catálogo
+        if: inputs.esquema == 'catalogo'
+        env:
+          VETCAT_DB_URL: ${{ secrets.VETCAT_DB_URL }}
+          VETCAT_DB_USER: ${{ secrets.VETCAT_DB_USER }}
+          VETCAT_DB_PASSWORD: ${{ secrets.VETCAT_DB_PASSWORD }}
+        run: |
+          # Mismo contenedor y mismas opciones que el servicio local del compose.
+          docker run --rm --network host \
+            -v "$PWD/database/migrations/catalogo:/flyway/catalogo:ro" \
+            -e FLYWAY_URL="$VETCAT_DB_URL" \
+            -e FLYWAY_USER="$VETCAT_DB_USER" \
+            -e FLYWAY_PASSWORD="$VETCAT_DB_PASSWORD" \
+            -e FLYWAY_SCHEMAS=catalogo \
+            -e FLYWAY_LOCATIONS=filesystem:/flyway/catalogo \
+            -e FLYWAY_CREATE_SCHEMAS=true \
+            -e FLYWAY_CONNECT_RETRIES=10 \
+            flyway/flyway:11.14.1-alpine migrate
+
+      - name: Migrar un esquema de clínica
+        if: inputs.esquema != 'catalogo'
+        env:
+          ESQUEMA: ${{ inputs.esquema }}
+          VETCAT_DB_URL: ${{ secrets.VETCAT_DB_URL }}
+          VETCAT_DB_USER: ${{ secrets.VETCAT_DB_USER }}
+          VETCAT_DB_PASSWORD: ${{ secrets.VETCAT_DB_PASSWORD }}
+        run: |
+          # La misma validación del compose: Flyway crearía las tablas en
+          # cualquier esquema si el nombre viene mal.
+          if ! printf '%s' "$ESQUEMA" | grep -Eq '^clinica_[0-9]{3,}$'; then
+            echo "::error::El esquema '$ESQUEMA' no es clinica_NNN."
+            exit 1
+          fi
+          docker run --rm --network host \
+            -v "$PWD/database/migrations/tenant:/flyway/tenant:ro" \
+            -e FLYWAY_URL="$VETCAT_DB_URL" \
+            -e FLYWAY_USER="$VETCAT_DB_USER" \
+            -e FLYWAY_PASSWORD="$VETCAT_DB_PASSWORD" \
+            -e FLYWAY_SCHEMAS="$ESQUEMA,ext" \
+            -e FLYWAY_DEFAULT_SCHEMA="$ESQUEMA" \
+            -e FLYWAY_LOCATIONS=filesystem:/flyway/tenant \
+            -e FLYWAY_CREATE_SCHEMAS=true \
+            -e FLYWAY_CONNECT_RETRIES=10 \
+            flyway/flyway:11.14.1-alpine migrate
+
+      - name: Nota de roll-forward
+        if: always()
+        run: |
+          echo "Si la migración falló a mitad: corrige la migración y vuelve a lanzar el workflow; Flyway no repite lo aplicado." >> "$GITHUB_STEP_SUMMARY"
+          echo "No hagas repair a ciegas ni restaures la base salvo que la migración sea expand-only y el respaldo esté verificado (docs/Despliegue_y_operacion.md §5)." >> "$GITHUB_STEP_SUMMARY"

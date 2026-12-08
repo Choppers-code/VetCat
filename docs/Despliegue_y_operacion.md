@@ -134,6 +134,10 @@ Cuidados:
 - Prohibido cambiar el tipo del enum de estado con `ALTER TYPE` por esquema; se usa `varchar` con `CHECK`.
 - **En local**, el servicio `migraciones-tenant` migra un esquema de clínica por ejecución y `scripts/migrar-esquemas.ps1` lo corre para todas las clínicas activas del catálogo y deja su estado en `catalogo.migracion_tenant`. Se puede repetir: Flyway no aplica dos veces la misma versión. `scripts/sembrar-demo.ps1` lo llama y además siembra los datos de la demo; migrar no requiere sembrar.
 
+- **En GitHub Actions**, `.github/workflows/migraciones.yml` es el job one-off de un entorno: se lanza a mano (`workflow_dispatch`), nunca en un merge, y toma `VETCAT_DB_URL`, `VETCAT_DB_USER` y `VETCAT_DB_PASSWORD` de los secretos del entorno de GitHub elegido (`staging` o `produccion`). Migra el catálogo o **un** esquema de clínica (`clinica_NNN`, con la misma validación que el compose) y exige escribir el nombre del entorno para confirmar. Para un esquema de clínica, migra antes el catálogo. Los entornos y sus reglas de protección (revisores obligatorios) se configuran en GitHub, no en el repositorio; si faltan secretos, el workflow falla diciendo cuál.
+- **Roll-forward también en el job**: si una migración falla a mitad, se corrige la migración y se vuelve a lanzar; Flyway no repite las versiones ya aplicadas. No se hace `repair` a ciegas ni se restaura la base salvo que la migración sea expand-only y el respaldo esté verificado (§7).
+- **Proveedor de nube pendiente.** No hay ninguna decisión de proveedor: los workflows no asumen uno. El registro de imágenes es GHCR, el de GitHub, porque el CI ya vive ahí; las migraciones solo necesitan una URL JDBC alcanzable desde el runner. Elegir el proveedor, los entornos y sus secretos es trabajo aparte: el paquete de GHCR nace privado y su visibilidad se decide al desplegar.
+
 ## 6. App Android
 
 - **Primer alcance: solo Android.** iOS queda para cuando exista Mac, Xcode y cuenta de Apple Developer.
@@ -194,8 +198,8 @@ Ya no hay objetos de almacenamiento que respaldar: el logo vive en la base y los
 - [ ] Suspensión automática por vencimiento de plan activa y probada.
 - [ ] Secretos fuera del repositorio y con rotación.
 - [ ] Cuenta de servicio de la Admin API creada con `scripts\cliente-admin-keycloak.ps1`, su secreto en el gestor y `VETCAT_KEYCLOAK_ADMIN_USUARIO`/`VETCAT_KEYCLOAK_ADMIN_CLAVE` vacíos (#496).
-- [ ] Registro de imágenes con tags inmutables por SHA.
-- [ ] Migraciones como job y política de roll-forward documentada.
+- [ ] Registro de imágenes con tags inmutables por SHA: `publicar-imagenes.yml` publica backend y consola en GHCR con el SHA completo; el alias de versión es opcional y nunca `latest`.
+- [ ] Migraciones como job y política de roll-forward documentada: `migraciones.yml` es manual y usa secretos de entorno; faltan los entornos y sus revisores en GitHub (§5).
 - [ ] Respaldos cifrados y una restauración ensayada.
 - [ ] Monitoreo y alertas activos.
 - [ ] Límites de tasa en login y búsquedas.
