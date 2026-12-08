@@ -66,6 +66,7 @@ class MarcoDeConsola extends ConsumerWidget {
           Rutas.miPlan,
         ),
         const _Destino('Personal', Icons.groups_outlined, Rutas.personal),
+        const _Destino('Vacunas', Icons.vaccines_outlined, Rutas.vacunas),
         if (ref.watch(miPlanProvider).value?.funciones.contains('reportes') ??
             false)
           const _Destino('Reportes', Icons.bar_chart_outlined, Rutas.reportes),
