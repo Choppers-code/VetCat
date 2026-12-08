@@ -7,6 +7,7 @@ import '../../navegacion/permisos.dart';
 import '../../navegacion/sin_permiso.dart';
 import '../../navegacion/sin_portal.dart';
 import '../../sesion/pantallas_de_sesion.dart';
+import '../notificaciones/campana_de_notificaciones.dart';
 import 'controlador_de_clinica.dart';
 import 'funciones.dart';
 import 'menu_de_sesion.dart';
@@ -69,7 +70,8 @@ class _AreaDeClinicaState extends ConsumerState<AreaDeClinica> {
 
   @override
   Widget build(BuildContext context) {
-    final destino = ref.watch(vistaProvider) == Vista.profesional
+    final vista = ref.watch(vistaProvider);
+    final destino = vista == Vista.profesional
         ? Rutas.veterinario
         : Rutas.cliente;
     final permitida = puedeVer(widget.estado.sesion.roles, widget.ubicacion);
@@ -92,7 +94,15 @@ class _AreaDeClinicaState extends ConsumerState<AreaDeClinica> {
     return Scaffold(
       appBar: AppBar(
         title: Text(widget.estado.sesion.nombre),
-        actions: [MenuDeSesion(estado: widget.estado)],
+        actions: [
+          // La campana solo se dibuja para cliente y veterinario (NOT-009).
+          CampanaDeNotificaciones(
+            ruta: vista == Vista.profesional
+                ? Rutas.notificaciones
+                : Rutas.clienteNotificaciones,
+          ),
+          MenuDeSesion(estado: widget.estado),
+        ],
       ),
       body: sinPortal
           ? const PantallaSinPortal()
