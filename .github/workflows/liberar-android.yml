@@ -3,6 +3,15 @@ name: liberar-android
 # Manual: el AAB se sube a Play Store a mano y solo cuando se decide publicar.
 on:
   workflow_dispatch:
+    inputs:
+      keycloak_emisor:
+        description: 'Emisor de Keycloak (https://.../realms/vetcat)'
+        required: true
+        type: string
+      api_base_url:
+        description: 'URL de la API (https://.../api/v1)'
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -58,13 +67,42 @@ jobs:
           } > "$key_properties"
           echo "VETCAT_KEY_PROPERTIES=$key_properties" >> "$GITHUB_ENV"
 
+      # Las URLs son configuración de build, no secretos. La app no tiene
+      # valores por defecto en release: sin ellas no conecta ni inicia sesión.
       - name: Compilar el AAB
         working-directory: frontend/apps/vetcat_app
-        run: flutter build appbundle --release
+        env:
+          KEYCLOAK_EMISOR: ${{ inputs.keycloak_emisor }}
+          API_BASE_URL: ${{ inputs.api_base_url }}
+        run: |
+          set -euo pipefail
+          for url in "$KEYCLOAK_EMISOR" "$API_BASE_URL"; do
+            if [ -z "$url" ]; then
+              echo "::error::Falta la URL de Keycloak o de la API; define los inputs del workflow."
+              exit 1
+            fi
+            if [[ "$url" != https://* ]]; then
+              echo "::error::Las URL de release deben ser https."
+              exit 1
+            fi
+          done
+          flutter build appbundle --release \
+            --dart-define=KEYCLOAK_EMISOR="$KEYCLOAK_EMISOR" \
+            --dart-define=API_BASE_URL="$API_BASE_URL"
 
+      # jarsigner devuelve 0 también para un JAR sin firmar («jar is unsigned»),
+      # así que se exige que la salida diga «jar verified». No se usa -strict:
+      # el certificado de subida es autofirmado y lo marcaría como error.
       - name: Comprobar la firma
         working-directory: frontend/apps/vetcat_app
-        run: jarsigner -verify build/app/outputs/bundle/release/app-release.aab
+        run: |
+          set -euo pipefail
+          verificacion="$RUNNER_TEMP/jarsigner.txt"
+          jarsigner -verify build/app/outputs/bundle/release/app-release.aab 2>&1 | tee "$verificacion"
+          if ! grep -q 'jar verified' "$verificacion"; then
+            echo "::error::El AAB no está firmado: jarsigner no reportó 'jar verified'."
+            exit 1
+          fi
 
       - name: Subir el AAB
         uses: actions/upload-artifact@v4

@@ -173,7 +173,20 @@ keyAlias=vetcat
 keyPassword=<contraseña de la clave>
 ```
 
-Para compilar en local con esa firma: `$env:VETCAT_KEY_PROPERTIES = "$env:USERPROFILE\.vetcat\key.properties"` y luego `flutter build appbundle --release` dentro de `frontend/apps/vetcat_app`. El AAB queda en `build/app/outputs/bundle/release/app-release.aab`.
+**Configuración de release.** La app no trae valores por defecto en release: `KEYCLOAK_EMISOR` (`https://<host>/realms/vetcat`) y `API_BASE_URL` (`https://<host>/api/v1`, con `/api/v1`) son obligatorios. Sin ellos `ApiCliente` lanza `StateError` y el autenticador rechaza el emisor vacío: la app no conecta ni inicia sesión, aunque el AAB esté firmado. Son configuración de build, no secretos.
+
+Para compilar en local con esa firma:
+
+```powershell
+$env:VETCAT_KEY_PROPERTIES = "$env:USERPROFILE\.vetcat\key.properties"
+flutter build appbundle --release `
+  --dart-define=KEYCLOAK_EMISOR=https://<host>/realms/vetcat `
+  --dart-define=API_BASE_URL=https://<host>/api/v1
+```
+
+El AAB queda en `build/app/outputs/bundle/release/app-release.aab`. `flutter build apk --release` en local también pide keystore ahora: para probar en el teléfono usa `flutter run` (debug) o `--profile`.
+
+Usa contraseñas alfanuméricas con guiones: `key.properties` se lee con `java.util.Properties`, que interpreta `\` como escape (y `:`, `=` o `#` tienen reglas propias). Una contraseña con barra invertida llega mal y el build falla con «keystore password was incorrect».
 
 ### Publicar un AAB en Play Store
 
@@ -183,9 +196,9 @@ Para compilar en local con esa firma: `$env:VETCAT_KEY_PROPERTIES = "$env:USERPR
 [Convert]::ToBase64String([IO.File]::ReadAllBytes("$env:USERPROFILE\vetcat-release.jks"))
 ```
 
-El workflow decodifica el keystore en `$RUNNER_TEMP`, escribe un `key.properties` temporal, compila `flutter build appbundle --release`, comprueba la firma con `jarsigner` y sube el AAB como artefacto. No imprime secretos y borra la firma temporal al terminar. Un AAB se verifica con `jarsigner -verify` o `keytool -printcert -jarfile`; `apksigner` solo sirve para APK, porque espera un `AndroidManifest.xml`.
+El workflow decodifica el keystore en `$RUNNER_TEMP`, escribe un `key.properties` temporal, compila `flutter build appbundle --release` con los inputs `keycloak_emisor` y `api_base_url` como `--dart-define`, exige que ambas URL sean `https`, comprueba la firma con `jarsigner` (solo pasa si la salida dice `jar verified`) y sube el AAB como artefacto. No imprime secretos y borra la firma temporal al terminar. Un AAB se verifica con `jarsigner -verify` o `keytool -printcert -jarfile`; `apksigner` solo sirve para APK, porque espera un `AndroidManifest.xml`.
 
-Subir el AAB a Play Store es **manual** y requiere una cuenta de desarrollador de Google Play con la app creada en Play Console. Desde Play Console: la app → *Prueba interna* (primero) o *Producción* → *Crear nueva versión*, subir el `.aab` descargado del workflow y escribir las notas de la versión en español. El `versionCode` y `versionName` salen de `version:` en `frontend/apps/vetcat_app/pubspec.yaml` (`0.0.1+1`): hay que subir el número después de `+` en cada entrega, porque Play rechaza un `versionCode` repetido. La versión mínima que la app acepta se decide del lado del servidor (el endpoint de versión mínima de esta sección): antes de publicar, define si la versión anterior sigue permitida, y escribe las notas de release con lo que cambió y lo que se corrigió.
+Subir el AAB a Play Store es **manual** y requiere una cuenta de desarrollador de Google Play con la app creada en Play Console. Al crear la app, activa **Play App Signing**: este keystore es la clave de subida y Google puede reemplazarla si se filtra o se pierde. Desde Play Console: la app → *Prueba interna* (primero) o *Producción* → *Crear nueva versión*, subir el `.aab` descargado del workflow y escribir las notas de la versión en español. El `versionCode` y `versionName` salen de `version:` en `frontend/apps/vetcat_app/pubspec.yaml` (`0.0.1+1`): hay que subir el número después de `+` en cada entrega, porque Play rechaza un `versionCode` repetido. La versión mínima que la app acepta se decide del lado del servidor (el endpoint de versión mínima de esta sección): antes de publicar, define si la versión anterior sigue permitida, y escribe las notas de release con lo que cambió y lo que se corrigió.
 
 ## 7. Respaldos y restauración
 
@@ -234,7 +247,8 @@ Ya no hay objetos de almacenamiento que respaldar: el logo vive en la base y los
 - [ ] Límites de tasa en login y búsquedas.
 - [ ] Límite de tamaño y tipo del logo de la clínica (PNG o JPG, hasta 500 KB).
 - [ ] Endpoint de versión mínima de la app funcionando.
-- [ ] Cuenta de desarrollador de Google Play y la app creada en Play Console.
+- [ ] Cuenta de desarrollador de Google Play y la app creada en Play Console, con Play App Signing activo.
+- [ ] URLs públicas de release definidas para `liberar-android`: `KEYCLOAK_EMISOR` (`https://.../realms/vetcat`) y `API_BASE_URL` (`https://.../api/v1`).
 - [ ] Keystore de subida con respaldo y los cuatro secretos de Android en el repositorio (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`) (#515).
 - [ ] Workflow `liberar-android` ejecutado y AAB firmado revisado antes de subirlo a Play Store.
 - [ ] Ventana de mantenimiento declarada, o dos stacks con proxy para cambiar sin corte.
