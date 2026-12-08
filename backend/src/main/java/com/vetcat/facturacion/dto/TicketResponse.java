@@ -13,7 +13,8 @@ public record TicketResponse(
     BigDecimal recibido,
     BigDecimal cambio,
     Long propietarioId,
-    Long consultaId) {
+    Long consultaId,
+    Long mascotaId) {
 
   /** Línea vendida, con el nombre y el precio copiados del concepto. */
   public record LineaResponse(

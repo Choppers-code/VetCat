@@ -726,7 +726,10 @@ paths:
         Solo veterinario; super_admin, clinica_admin, recepcionista y cliente no
         acceden a esta operación. Valida mascota/tenant/especie y fecha; calcula
         fecha + intervaloDias. Ajuste manual posterior a la aplicación. La
-        aplicación de vacunas no está condicionada a una función del plan.
+        aplicación de vacunas no está condicionada a una función del plan. Si
+        la vacuna tiene concepto vinculado y el plan incluye ventas, deja un
+        ticket en borrador para recepción (VAC-006): no lo cobra ni descuenta
+        stock; recepción lo emite y entonces INV descuenta si corresponde.
       operationId: registrarVacunaAplicada
       requestBody:
         required: true
@@ -3515,6 +3518,9 @@ components:
         consultaId:
           type: [integer, "null"]
           format: int64
+        mascotaId:
+          type: [integer, "null"]
+          format: int64
     EmitirTicketRequest:
       type: object
       required: [recibido]
@@ -3565,6 +3571,9 @@ components:
         consultaId:
           type: [integer, "null"]
           format: int64
+        mascotaId:
+          type: [integer, "null"]
+          format: int64
     TicketResumenResponse:
       type: object
       properties:
@@ -3585,6 +3594,9 @@ components:
           type: [integer, "null"]
           format: int64
         consultaId:
+          type: [integer, "null"]
+          format: int64
+        mascotaId:
           type: [integer, "null"]
           format: int64
     TicketListadoResponse:

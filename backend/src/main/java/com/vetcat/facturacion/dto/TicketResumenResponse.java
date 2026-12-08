@@ -11,4 +11,5 @@ public record TicketResumenResponse(
     BigDecimal total,
     OffsetDateTime creadoEn,
     Long propietarioId,
-    Long consultaId) {}
+    Long consultaId,
+    Long mascotaId) {}

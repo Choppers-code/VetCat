@@ -1,8 +1,10 @@
 package com.vetcat.vacunas.service;
 
 import com.vetcat.catalogo.service.CatalogoFachada;
+import com.vetcat.facturacion.service.CargosFachada;
 import com.vetcat.mascotas.dto.MascotaResponse;
 import com.vetcat.mascotas.service.MascotaFachada;
+import com.vetcat.planes.service.VerificadorDePlan;
 import com.vetcat.tenancy.TenantAusenteException;
 import com.vetcat.tenancy.TenantContext;
 import com.vetcat.vacunas.dto.VacunaAplicacionRequest;
@@ -37,6 +39,8 @@ public class VacunasAplicacionesService {
   private final VacunaCatalogoRepository vacunas;
   private final MascotaFachada mascotas;
   private final CatalogoFachada catalogo;
+  private final VerificadorDePlan planes;
+  private final CargosFachada cargos;
   private final Clock reloj;
 
   public VacunasAplicacionesService(
@@ -45,12 +49,16 @@ public class VacunasAplicacionesService {
       VacunaCatalogoRepository vacunas,
       MascotaFachada mascotas,
       CatalogoFachada catalogo,
+      VerificadorDePlan planes,
+      CargosFachada cargos,
       Clock reloj) {
     this.aplicaciones = aplicaciones;
     this.versiones = versiones;
     this.vacunas = vacunas;
     this.mascotas = mascotas;
     this.catalogo = catalogo;
+    this.planes = planes;
+    this.cargos = cargos;
     this.reloj = reloj;
   }
 
@@ -79,6 +87,7 @@ public class VacunasAplicacionesService {
                 contexto.veterinarioId(),
                 reloj.instant()));
     versiones.saveAndFlush(VacunaAplicadaVersion.de(aplicacion, 1, actor));
+    dejarCargoPendiente(vacuna, peticion.mascotaId());
     return respuesta(aplicacion);
   }
 
@@ -123,6 +132,23 @@ public class VacunasAplicacionesService {
     aplicaciones.saveAndFlush(aplicacion);
     versiones.saveAndFlush(VacunaAplicadaVersion.de(aplicacion, ultima + 1, actor));
     return respuesta(aplicacion);
+  }
+
+  /**
+   * VAC-006: con concepto vinculado y plan con ventas, deja un borrador para recepción. Sin
+   * concepto o sin ventas no genera nada; si la creación falla, revierte toda la aplicación para no
+   * dejar una dosis registrada sin su cargo.
+   */
+  private void dejarCargoPendiente(VacunaCatalogo vacuna, long mascotaId) {
+    Long conceptoId = vacuna.getConceptoId();
+    if (conceptoId == null) {
+      return;
+    }
+    long clinicaId = TenantContext.actual().orElseThrow(TenantAusenteException::new);
+    if (!planes.incluyeFuncion(clinicaId, "ventas")) {
+      return;
+    }
+    cargos.crearPendienteDeVacuna(conceptoId, mascotaId, mascotas.propietarioDe(mascotaId));
   }
 
   private VacunaCatalogo exigirMascotaYVacuna(long mascotaId, long vacunaId) {

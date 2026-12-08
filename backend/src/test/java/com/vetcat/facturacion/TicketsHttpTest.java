@@ -434,13 +434,30 @@ class TicketsHttpTest {
                     "{\"lineas\":[{\"conceptoId\":1,\"cantidad\":1}],"
                         + "\"propietarioId\":"
                         + propietario
+                        + ",\"mascotaId\":"
+                        + mascota
                         + ",\"consultaId\":"
                         + consulta
                         + "}")
                 .header("Authorization", como("recepcionista")))
         .andExpect(status().isCreated())
         .andExpect(jsonPath("$.data.propietarioId").value(propietario))
+        .andExpect(jsonPath("$.data.mascotaId").value(mascota))
         .andExpect(jsonPath("$.data.consultaId").value(consulta));
+
+    // La mascota del ticket tiene que ser del propietario indicado (VAC-006).
+    mockMvc
+        .perform(
+            post("/api/v1/tickets")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    "{\"lineas\":[{\"conceptoId\":1,\"cantidad\":1}],"
+                        + "\"propietarioId\":999999,\"mascotaId\":"
+                        + mascota
+                        + "}")
+                .header("Authorization", como("recepcionista")))
+        .andExpect(status().is(422))
+        .andExpect(jsonPath("$.success").value(false));
 
     long inactiva =
         jdbc.queryForObject(
