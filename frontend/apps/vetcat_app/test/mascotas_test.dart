@@ -27,6 +27,10 @@ class MascotasFalso implements RepositorioDeMascotas {
     if (error != null) throw error!;
     return respuesta;
   }
+
+  @override
+  Future<MascotaResponse> registrar(MascotaRequest datos) =>
+      throw UnimplementedError();
 }
 
 void main() {

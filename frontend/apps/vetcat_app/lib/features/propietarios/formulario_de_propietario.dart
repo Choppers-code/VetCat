@@ -8,7 +8,7 @@ import 'repositorio_de_propietarios.dart';
 
 /// En 409 y 422 el mensaje del sobre es del dominio y se muestra (#174); el
 /// resto lleva el texto fijo de su tipo.
-String _textoDelFormulario(Object error) => switch (error) {
+String textoDelFormulario(Object error) => switch (error) {
   ErrorDeApi(
     tipo: TipoDeError.conflicto || TipoDeError.entradaInvalida,
     :final mensaje,
@@ -97,7 +97,7 @@ class _Estado extends ConsumerState<FormularioDePropietario> {
       }
       setState(() {
         _guardando = false;
-        _error = _textoDelFormulario(e);
+        _error = textoDelFormulario(e);
       });
     } on Object catch (e) {
       if (!mounted) return;
