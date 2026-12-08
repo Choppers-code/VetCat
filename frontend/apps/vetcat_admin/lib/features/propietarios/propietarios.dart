@@ -10,6 +10,7 @@ import '../../datos/repositorio_de_propietarios.dart';
 import '../../navegacion/destinos.dart';
 import '../../sesion/controlador_de_sesion.dart';
 import '../comunes.dart';
+import 'dialogo_de_mascota.dart';
 import 'dialogo_de_propietario.dart';
 
 const minimoDeLetras = 3;
@@ -281,6 +282,34 @@ class _Ficha extends ConsumerWidget {
     );
   }
 
+  /// Alta si [original] es `null`; si no, su edición (PRO-005, PRO-006).
+  Future<void> _mascota(
+    BuildContext context,
+    WidgetRef ref, {
+    MascotaResponse? original,
+  }) async {
+    final guardada = await showDialog<MascotaResponse>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => original == null
+          ? DialogoDeMascota.alta(propietario: propietario)
+          : DialogoDeMascota.editar(original: original),
+    );
+    if (guardada == null || !context.mounted) return;
+    ref
+      ..invalidate(fichaDePropietarioProvider(propietario.id))
+      ..invalidate(resultadosDePropietariosProvider);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          original == null
+              ? '${guardada.nombre} registrada.'
+              : 'Datos de ${guardada.nombre} guardados.',
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final textos = Theme.of(context).textTheme;
@@ -323,7 +352,21 @@ class _Ficha extends ConsumerWidget {
             'se edita.',
           ),
         const SizedBox(height: VetcatEspaciado.m),
-        Text('Mascotas', style: textos.titleLarge),
+        Row(
+          children: [
+            Expanded(child: Text('Mascotas', style: textos.titleLarge)),
+            // El backend rechaza el alta para un propietario dado de baja.
+            if (propietario.activo)
+              SizedBox(
+                width: 180,
+                child: FilledButton.icon(
+                  onPressed: () => _mascota(context, ref),
+                  icon: const Icon(Icons.add),
+                  label: const Text('Nueva mascota'),
+                ),
+              ),
+          ],
+        ),
         if (propietario.mascotas.isEmpty)
           const Text('Sin mascotas activas.')
         else
@@ -333,6 +376,17 @@ class _Ficha extends ConsumerWidget {
                 leading: const Icon(Icons.pets_outlined),
                 title: Text(mascota.nombre),
                 subtitle: Text(_detalleDeMascota(mascota)),
+                trailing: propietario.activo
+                    ? SizedBox(
+                        width: 110,
+                        child: TextButton.icon(
+                          onPressed: () =>
+                              _mascota(context, ref, original: mascota),
+                          icon: const Icon(Icons.edit_outlined),
+                          label: const Text('Editar'),
+                        ),
+                      )
+                    : null,
               ),
             ),
       ],
