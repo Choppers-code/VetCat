@@ -72,10 +72,18 @@ jobs:
           echo "Generados al día."
 
       # El orden importa: core y ui son dependencias por ruta de las apps.
+      # TZ: las pruebas corren en la zona de las clínicas, no en la UTC del
+      # runner. En UTC una hora local (DateTime.now()) y una hora de cita (hora
+      # de pared con etiqueta UTC, ver hora_de_clinica.dart) son el mismo
+      # instante, y compararlas sin convertir pasa aquí pero falla en el
+      # teléfono (#508). core/test/zona_de_pruebas_test.dart avisa si se quita.
       - name: Analizar y probar los cuatro proyectos
         if: steps.toca.outputs.hay == 'true'
+        env:
+          TZ: America/Mexico_City
         run: |
           set -euo pipefail
+          echo "Zona de las pruebas: $TZ ($(date +%z))"
           for proyecto in \
             frontend/packages/core \
             frontend/packages/ui \
