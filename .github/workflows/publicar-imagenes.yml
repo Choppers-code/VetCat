@@ -1,0 +1,154 @@
+name: publicar imágenes
+
+# Solo manual: la consola se compila con la configuración de su entorno
+# (Keycloak y URL de la API), que un push de tag no tendría. Nunca en cada push
+# a develop: no se publica una imagen por commit.
+on:
+  workflow_dispatch:
+    inputs:
+      alias:
+        description: "Alias de versión opcional, con forma vX.Y.Z (por ejemplo v2.0.0). Vacío: solo el SHA."
+        required: false
+        type: string
+      keycloak_emisor:
+        description: "KEYCLOAK_EMISOR de la consola (https://.../realms/vetcat)"
+        required: true
+        type: string
+      api_base_url:
+        description: "API_BASE_URL de la consola (https://.../api/v1)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  # Publicar en GHCR con el GITHUB_TOKEN del workflow: no hay credenciales de
+  # registro guardadas en el repositorio.
+  packages: write
+
+concurrency:
+  group: publicar-imagenes
+  cancel-in-progress: false
+
+jobs:
+  publicar:
+    name: backend y consola
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validar el alias
+        if: inputs.alias != ''
+        env:
+          ALIAS: ${{ inputs.alias }}
+        run: |
+          # Nada de 'latest' ni etiquetas mutables: el alias solo identifica una
+          # versión pedida a propósito. El SHA siempre se publica.
+          if ! printf '%s' "$ALIAS" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::El alias '$ALIAS' debe tener la forma vX.Y.Z."
+            exit 1
+          fi
+
+      - name: Calcular el registro
+        id: registro
+        env:
+          PROPIETARIO: ${{ github.repository_owner }}
+        run: |
+          # GHCR exige el nombre en minúsculas y el propietario puede tener
+          # mayúsculas (Choppers-code).
+          echo "valor=ghcr.io/$(printf '%s' "$PROPIETARIO" | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # El SHA completo es la etiqueta inmutable; el alias, si se pide, se suma.
+      # El guard de abajo lo comprueba: un re-run no puede mover ninguna de las dos.
+      - name: Comprobar que las etiquetas del backend no existan
+        env:
+          REGISTRO: ${{ steps.registro.outputs.valor }}
+          ALIAS: ${{ inputs.alias }}
+        run: |
+          set -euo pipefail
+          etiquetas=("$REGISTRO/vetcat-backend:$GITHUB_SHA")
+          if [ -n "$ALIAS" ]; then etiquetas+=("$REGISTRO/vetcat-backend:$ALIAS"); fi
+          for etiqueta in "${etiquetas[@]}"; do
+            if docker buildx imagetools inspect "$etiqueta" >/dev/null 2>&1; then
+              echo "::error::La etiqueta $etiqueta ya existe. Las etiquetas por SHA y las de versión no se mueven: publica otro commit o borra la versión del paquete."
+              exit 1
+            fi
+          done
+
+      - name: Construir y publicar el backend
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: infrastructure/docker/backend.Dockerfile
+          push: true
+          tags: |
+            ${{ steps.registro.outputs.valor }}/vetcat-backend:${{ github.sha }}
+            ${{ inputs.alias != '' && format('{0}/vetcat-backend:{1}', steps.registro.outputs.valor, inputs.alias) || '' }}
+
+      - name: Instalar Flutter 3.47.2
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.2'
+          channel: stable
+          cache: true
+
+      - name: Compilar la consola web
+        env:
+          KEYCLOAK_EMISOR: ${{ inputs.keycloak_emisor }}
+          API_BASE_URL: ${{ inputs.api_base_url }}
+        run: |
+          cd frontend/apps/vetcat_admin
+          flutter pub get
+          # Las dos URLs son de compilación (String.fromEnvironment): la imagen
+          # vale para el entorno con el que se compiló.
+          flutter build web --release \
+            --dart-define=KEYCLOAK_EMISOR="$KEYCLOAK_EMISOR" \
+            --dart-define=API_BASE_URL="$API_BASE_URL"
+
+      # La imagen de la consola depende de las URLs con las que se compiló:
+      # un re-run del mismo SHA con otra configuración no puede sobrescribirla.
+      - name: Comprobar que las etiquetas de la consola no existan
+        env:
+          REGISTRO: ${{ steps.registro.outputs.valor }}
+          ALIAS: ${{ inputs.alias }}
+        run: |
+          set -euo pipefail
+          etiquetas=("$REGISTRO/vetcat-consola:$GITHUB_SHA")
+          if [ -n "$ALIAS" ]; then etiquetas+=("$REGISTRO/vetcat-consola:$ALIAS"); fi
+          for etiqueta in "${etiquetas[@]}"; do
+            if docker buildx imagetools inspect "$etiqueta" >/dev/null 2>&1; then
+              echo "::error::La etiqueta $etiqueta ya existe. Las etiquetas por SHA y las de versión no se mueven: publica otro commit o borra la versión del paquete."
+              exit 1
+            fi
+          done
+
+      - name: Construir y publicar la consola
+        uses: docker/build-push-action@v6
+        with:
+          context: frontend/apps/vetcat_admin
+          file: infrastructure/docker/consola.Dockerfile
+          push: true
+          tags: |
+            ${{ steps.registro.outputs.valor }}/vetcat-consola:${{ github.sha }}
+            ${{ inputs.alias != '' && format('{0}/vetcat-consola:{1}', steps.registro.outputs.valor, inputs.alias) || '' }}
+
+      - name: Resumen
+        env:
+          ALIAS: ${{ inputs.alias }}
+          REGISTRO: ${{ steps.registro.outputs.valor }}
+        run: |
+          {
+            echo "### Imágenes publicadas"
+            echo "- \`$REGISTRO/vetcat-backend:${{ github.sha }}\`"
+            echo "- \`$REGISTRO/vetcat-consola:${{ github.sha }}\`"
+            if [ -n "$ALIAS" ]; then
+              echo "- Alias: \`$ALIAS\`"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
