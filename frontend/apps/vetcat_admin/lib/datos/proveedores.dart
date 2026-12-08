@@ -4,16 +4,19 @@ import 'package:vetcat_core/vetcat_core.dart';
 import '../sesion/controlador_de_sesion.dart';
 import '../sesion/token_en_memoria.dart';
 import 'modelos_de_caja.dart';
+import 'modelos_de_configuracion.dart';
 import 'modelos_de_inventario.dart';
 import 'modelos_de_personal.dart';
 import 'modelos_de_plan.dart';
 import 'modelos_de_plataforma.dart';
 import 'repositorio_de_caja.dart';
+import 'repositorio_de_configuracion.dart';
 import 'repositorio_de_inventario.dart';
 import 'repositorio_de_personal.dart';
 import 'repositorio_de_plan_de_clinica.dart';
 import 'repositorio_de_plataforma.dart';
 import 'repositorio_de_sesion.dart';
+import 'selector_de_imagen.dart';
 
 /// El cliente HTTP de la consola: nunca guarda tokens, solo los pide a la
 /// sesión en memoria.
@@ -41,6 +44,10 @@ final repositorioDeCajaProvider = Provider<RepositorioDeCaja>(
   (ref) => RepositorioDeCaja(ref.watch(apiProvider)),
 );
 
+final repositorioDeConfiguracionProvider = Provider<RepositorioDeConfiguracion>(
+  (ref) => RepositorioDeConfiguracion(ref.watch(apiProvider)),
+);
+
 /// Clínica activa; todo provider con datos de una clínica lo observa para no
 /// heredar los de otra.
 final clinicaActivaProvider = Provider<int?>((ref) {
@@ -61,6 +68,23 @@ final clinicasDePlataformaProvider =
 final miPlanProvider = FutureProvider.autoDispose<PlanDeClinica>((ref) {
   ref.watch(clinicaActivaProvider);
   return ref.watch(repositorioDePlanDeClinicaProvider).miPlan();
+});
+
+final datosDeClinicaProvider = FutureProvider.autoDispose<DatosDeClinica>((
+  ref,
+) {
+  ref.watch(clinicaActivaProvider);
+  return ref.watch(repositorioDeConfiguracionProvider).datos();
+});
+
+/// Selector de archivos del navegador; las pruebas lo sustituyen.
+final selectorDeImagenProvider = Provider<SelectorDeImagen>(
+  (ref) => crearSelectorDeImagen(),
+);
+
+final logoDeClinicaProvider = FutureProvider.autoDispose<LogoDeClinica?>((ref) {
+  ref.watch(clinicaActivaProvider);
+  return ref.watch(repositorioDeConfiguracionProvider).logo();
 });
 
 /// Personal de la clínica activa; otra clínica no hereda la lista.

@@ -61,6 +61,12 @@ void main() {
     expect(redirigir(sinClinica, Uri.parse(Rutas.personal)), Rutas.clinicas);
     expect(redirigir(conClinica, Uri.parse(Rutas.personal)), isNull);
     expect(redirigir(otroRol, Uri.parse(Rutas.personal)), Rutas.sinPermiso);
+    expect(redirigir(sinClinica, Uri.parse(Rutas.configuracion)), Rutas.clinicas);
+    expect(redirigir(conClinica, Uri.parse(Rutas.configuracion)), isNull);
+    expect(
+      redirigir(otroRol, Uri.parse(Rutas.configuracion)),
+      Rutas.sinPermiso,
+    );
   });
 
   test('«Inventario» exige clínica abierta y rol admin o recepcionista', () {

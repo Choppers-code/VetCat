@@ -62,6 +62,11 @@ class MarcoDeConsola extends ConsumerWidget {
         if (ref.watch(miPlanProvider).value?.funciones.contains('reportes') ??
             false)
           const _Destino('Reportes', Icons.bar_chart_outlined, Rutas.reportes),
+        const _Destino(
+          'Configuración',
+          Icons.settings_outlined,
+          Rutas.configuracion,
+        ),
       ],
       // La caja la usan el administrador y recepción; el plan la enciende y
       // la pantalla lo vuelve a verificar contra GET /clinica/plan (PLA-004).
