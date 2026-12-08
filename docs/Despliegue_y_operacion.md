@@ -123,6 +123,7 @@ Cuidados:
 4. **Sin `localhost` en la configuración por defecto de producción.** Las URLs internas se resuelven por nombre de servicio del compose.
 5. **Migraciones como job, no al arrancar la API.** Con varias réplicas, `spring.flyway` al inicio duplica trabajo y compite.
 6. **Healthchecks reales.** `liveness` y `readiness` separados, y `depends_on: condition: service_healthy` en compose.
+7. **Migraciones de tenant dentro de la imagen.** La API las lee de `VETCAT_MIGRACIONES_TENANT` (por defecto `filesystem:database/migrations/tenant`, relativo al directorio de trabajo): la imagen las copia a `/app/database/migrations/tenant`. Si un entorno las monta en otra ruta, cambia esa variable; una ruta que no exista no hace fallar a Flyway y deja el esquema de la clínica nueva vacío.
 
 ## 5. Migraciones
 
@@ -134,9 +135,10 @@ Cuidados:
 - Prohibido cambiar el tipo del enum de estado con `ALTER TYPE` por esquema; se usa `varchar` con `CHECK`.
 - **En local**, el servicio `migraciones-tenant` migra un esquema de clínica por ejecución y `scripts/migrar-esquemas.ps1` lo corre para todas las clínicas activas del catálogo y deja su estado en `catalogo.migracion_tenant`. Se puede repetir: Flyway no aplica dos veces la misma versión. `scripts/sembrar-demo.ps1` lo llama y además siembra los datos de la demo; migrar no requiere sembrar.
 
-- **En GitHub Actions**, `.github/workflows/migraciones.yml` es el job one-off de un entorno: se lanza a mano (`workflow_dispatch`), nunca en un merge, y toma `VETCAT_DB_URL`, `VETCAT_DB_USER` y `VETCAT_DB_PASSWORD` de los secretos del entorno de GitHub elegido (`staging` o `produccion`). Migra el catálogo o **un** esquema de clínica (`clinica_NNN`, con la misma validación que el compose) y exige escribir el nombre del entorno para confirmar. Para un esquema de clínica, migra antes el catálogo. Los entornos y sus reglas de protección (revisores obligatorios) se configuran en GitHub, no en el repositorio; si faltan secretos, el workflow falla diciendo cuál.
+- **En GitHub Actions**, `.github/workflows/migraciones.yml` es el job one-off de un entorno: se lanza a mano (`workflow_dispatch`), nunca en un merge, y toma `VETCAT_DB_URL`, `VETCAT_DB_USER` y `VETCAT_DB_PASSWORD` de los secretos del entorno de GitHub elegido (`staging` o `produccion`). Migra el catálogo o **un** esquema de clínica (`clinica_NNN`, con la misma validación que el compose) y exige escribir el nombre del entorno para confirmar. Para un esquema de clínica, migra antes el catálogo. Los entornos y sus reglas de protección (revisores obligatorios) se configuran en GitHub, no en el repositorio; si faltan secretos, el workflow falla diciendo cuál. Se lanza desde la ref que corresponde a la versión desplegada (`develop`, `main` o el tag), porque el checkout es el de esa ref.
 - **Roll-forward también en el job**: si una migración falla a mitad, se corrige la migración y se vuelve a lanzar; Flyway no repite las versiones ya aplicadas. No se hace `repair` a ciegas ni se restaura la base salvo que la migración sea expand-only y el respaldo esté verificado (§7).
 - **Proveedor de nube pendiente.** No hay ninguna decisión de proveedor: los workflows no asumen uno. El registro de imágenes es GHCR, el de GitHub, porque el CI ya vive ahí; las migraciones solo necesitan una URL JDBC alcanzable desde el runner. Elegir el proveedor, los entornos y sus secretos es trabajo aparte: el paquete de GHCR nace privado y su visibilidad se decide al desplegar.
+- **La imagen del backend lleva las migraciones de tenant** (`database/migrations/tenant` en `/app/database/migrations/tenant`), porque `MigradorTenant` las lee del sistema de archivos al dar de alta una clínica. El job `imágenes válidas` de `infra.yml` construye las dos imágenes sin publicarlas cuando el PR toca un Dockerfile, y comprueba que esa ruta exista y no esté vacía: un build manual no lo detectaría.
 
 ## 6. App Android
 
@@ -198,7 +200,8 @@ Ya no hay objetos de almacenamiento que respaldar: el logo vive en la base y los
 - [ ] Suspensión automática por vencimiento de plan activa y probada.
 - [ ] Secretos fuera del repositorio y con rotación.
 - [ ] Cuenta de servicio de la Admin API creada con `scripts\cliente-admin-keycloak.ps1`, su secreto en el gestor y `VETCAT_KEYCLOAK_ADMIN_USUARIO`/`VETCAT_KEYCLOAK_ADMIN_CLAVE` vacíos (#496).
-- [ ] Registro de imágenes con tags inmutables por SHA: `publicar-imagenes.yml` publica backend y consola en GHCR con el SHA completo; el alias de versión es opcional y nunca `latest`.
+- [ ] Registro de imágenes con tags inmutables por SHA: `publicar-imagenes.yml` publica backend y consola en GHCR con el SHA completo; el alias de versión es opcional, nunca `latest`, y un guard falla si la etiqueta ya existe.
+- [ ] Imágenes base fijadas por digest y contenedores sin root, con healthchecks reales (el backend aún no tiene endpoint de salud).
 - [ ] Migraciones como job y política de roll-forward documentada: `migraciones.yml` es manual y usa secretos de entorno; faltan los entornos y sus revisores en GitHub (§5).
 - [ ] Respaldos cifrados y una restauración ensayada.
 - [ ] Monitoreo y alertas activos.

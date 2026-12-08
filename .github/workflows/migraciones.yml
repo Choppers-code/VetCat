@@ -39,6 +39,8 @@ jobs:
     # este entorno. Sus reglas de protección (revisores) se configuran en GitHub.
     environment: ${{ inputs.entorno }}
     steps:
+      # El checkout es de la ref despachada: lanza el workflow desde develop,
+      # main o el tag que corresponda a la versión desplegada.
       - uses: actions/checkout@v4
 
       - name: Confirmar el entorno
@@ -69,16 +71,18 @@ jobs:
       - name: Migrar el catálogo
         if: inputs.esquema == 'catalogo'
         env:
-          VETCAT_DB_URL: ${{ secrets.VETCAT_DB_URL }}
-          VETCAT_DB_USER: ${{ secrets.VETCAT_DB_USER }}
-          VETCAT_DB_PASSWORD: ${{ secrets.VETCAT_DB_PASSWORD }}
+          FLYWAY_URL: ${{ secrets.VETCAT_DB_URL }}
+          FLYWAY_USER: ${{ secrets.VETCAT_DB_USER }}
+          FLYWAY_PASSWORD: ${{ secrets.VETCAT_DB_PASSWORD }}
         run: |
           # Mismo contenedor y mismas opciones que el servicio local del compose.
+          # `-e NOMBRE` sin valor: Docker lo toma del entorno del paso, así la
+          # contraseña no queda en los argumentos de `docker run` (ni en `ps`).
           docker run --rm --network host \
             -v "$PWD/database/migrations/catalogo:/flyway/catalogo:ro" \
-            -e FLYWAY_URL="$VETCAT_DB_URL" \
-            -e FLYWAY_USER="$VETCAT_DB_USER" \
-            -e FLYWAY_PASSWORD="$VETCAT_DB_PASSWORD" \
+            -e FLYWAY_URL \
+            -e FLYWAY_USER \
+            -e FLYWAY_PASSWORD \
             -e FLYWAY_SCHEMAS=catalogo \
             -e FLYWAY_LOCATIONS=filesystem:/flyway/catalogo \
             -e FLYWAY_CREATE_SCHEMAS=true \
@@ -89,9 +93,9 @@ jobs:
         if: inputs.esquema != 'catalogo'
         env:
           ESQUEMA: ${{ inputs.esquema }}
-          VETCAT_DB_URL: ${{ secrets.VETCAT_DB_URL }}
-          VETCAT_DB_USER: ${{ secrets.VETCAT_DB_USER }}
-          VETCAT_DB_PASSWORD: ${{ secrets.VETCAT_DB_PASSWORD }}
+          FLYWAY_URL: ${{ secrets.VETCAT_DB_URL }}
+          FLYWAY_USER: ${{ secrets.VETCAT_DB_USER }}
+          FLYWAY_PASSWORD: ${{ secrets.VETCAT_DB_PASSWORD }}
         run: |
           # La misma validación del compose: Flyway crearía las tablas en
           # cualquier esquema si el nombre viene mal.
@@ -101,9 +105,9 @@ jobs:
           fi
           docker run --rm --network host \
             -v "$PWD/database/migrations/tenant:/flyway/tenant:ro" \
-            -e FLYWAY_URL="$VETCAT_DB_URL" \
-            -e FLYWAY_USER="$VETCAT_DB_USER" \
-            -e FLYWAY_PASSWORD="$VETCAT_DB_PASSWORD" \
+            -e FLYWAY_URL \
+            -e FLYWAY_USER \
+            -e FLYWAY_PASSWORD \
             -e FLYWAY_SCHEMAS="$ESQUEMA,ext" \
             -e FLYWAY_DEFAULT_SCHEMA="$ESQUEMA" \
             -e FLYWAY_LOCATIONS=filesystem:/flyway/tenant \

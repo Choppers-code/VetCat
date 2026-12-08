@@ -66,10 +66,26 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       # El SHA completo es la etiqueta inmutable; el alias, si se pide, se suma.
+      # El guard de abajo lo comprueba: un re-run no puede mover ninguna de las dos.
+      - name: Comprobar que las etiquetas del backend no existan
+        env:
+          REGISTRO: ${{ steps.registro.outputs.valor }}
+          ALIAS: ${{ inputs.alias }}
+        run: |
+          set -euo pipefail
+          etiquetas=("$REGISTRO/vetcat-backend:$GITHUB_SHA")
+          if [ -n "$ALIAS" ]; then etiquetas+=("$REGISTRO/vetcat-backend:$ALIAS"); fi
+          for etiqueta in "${etiquetas[@]}"; do
+            if docker buildx imagetools inspect "$etiqueta" >/dev/null 2>&1; then
+              echo "::error::La etiqueta $etiqueta ya existe. Las etiquetas por SHA y las de versión no se mueven: publica otro commit o borra la versión del paquete."
+              exit 1
+            fi
+          done
+
       - name: Construir y publicar el backend
         uses: docker/build-push-action@v6
         with:
-          context: backend
+          context: .
           file: infrastructure/docker/backend.Dockerfile
           push: true
           tags: |
@@ -95,6 +111,23 @@ jobs:
           flutter build web --release \
             --dart-define=KEYCLOAK_EMISOR="$KEYCLOAK_EMISOR" \
             --dart-define=API_BASE_URL="$API_BASE_URL"
+
+      # La imagen de la consola depende de las URLs con las que se compiló:
+      # un re-run del mismo SHA con otra configuración no puede sobrescribirla.
+      - name: Comprobar que las etiquetas de la consola no existan
+        env:
+          REGISTRO: ${{ steps.registro.outputs.valor }}
+          ALIAS: ${{ inputs.alias }}
+        run: |
+          set -euo pipefail
+          etiquetas=("$REGISTRO/vetcat-consola:$GITHUB_SHA")
+          if [ -n "$ALIAS" ]; then etiquetas+=("$REGISTRO/vetcat-consola:$ALIAS"); fi
+          for etiqueta in "${etiquetas[@]}"; do
+            if docker buildx imagetools inspect "$etiqueta" >/dev/null 2>&1; then
+              echo "::error::La etiqueta $etiqueta ya existe. Las etiquetas por SHA y las de versión no se mueven: publica otro commit o borra la versión del paquete."
+              exit 1
+            fi
+          done
 
       - name: Construir y publicar la consola
         uses: docker/build-push-action@v6

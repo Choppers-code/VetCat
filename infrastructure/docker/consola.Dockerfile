@@ -1,3 +1,4 @@
+# syntax=docker/dockerfile:1
 # Imagen de la consola web: Flutter Web empaquetada en Nginx.
 #
 # El artefacto se compila antes, con la misma versión de Flutter del CI
@@ -31,3 +32,5 @@ EOF
 
 COPY build/web /usr/share/nginx/html
 EXPOSE 80
+HEALTHCHECK --interval=30s --timeout=3s --start-period=5s \
+  CMD wget -q -O /dev/null http://127.0.0.1/ || exit 1
