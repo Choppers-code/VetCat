@@ -142,6 +142,7 @@ Cuidados:
 - Política de **roll-forward**: si una migración falla a mitad, se corrige y se vuelve a aplicar. El rollback de la imagen anterior solo es seguro si la migración fue expand-only.
 - Prohibido cambiar el tipo del enum de estado con `ALTER TYPE` por esquema; se usa `varchar` con `CHECK`.
 - **En local**, el servicio `migraciones-tenant` migra un esquema de clínica por ejecución y `scripts/migrar-esquemas.ps1` lo corre para todas las clínicas activas del catálogo y deja su estado en `catalogo.migracion_tenant`. Se puede repetir: Flyway no aplica dos veces la misma versión. `scripts/sembrar-demo.ps1` lo llama y además siembra los datos de la demo; migrar no requiere sembrar.
+- **Horario de los veterinarios (CON-006).** Desde `tenant/V30` la disponibilidad exige `horario_veterinario`: una clínica sin franjas sembradas deja de ofrecer citas nuevas hasta que el `clinica_admin` las configure. Antes de desplegar hay que sembrar el horario del personal veterinario activo (o asumir que no habrá disponibilidad nueva hasta que lo hagan).
 
 ## 6. App Android
 
@@ -236,6 +237,7 @@ Cada respaldo es un archivo `.vetcatbk`: AES-256-CBC con HMAC-SHA256 (encrypt-th
 - [ ] Cuenta de servicio de la Admin API creada con `scripts\cliente-admin-keycloak.ps1`, su secreto en el gestor y `VETCAT_KEYCLOAK_ADMIN_USUARIO`/`VETCAT_KEYCLOAK_ADMIN_CLAVE` vacíos (#496).
 - [ ] Registro de imágenes con tags inmutables por SHA.
 - [ ] Migraciones como job y política de roll-forward documentada.
+- [ ] Horarios de los veterinarios sembrados antes de desplegar (CON-006).
 - [ ] Respaldos cifrados con `scripts\respaldar.ps1` y una restauración de clínica ensayada con `scripts\probar-respaldo-clinica.ps1`, con tiempo medido.
 - [ ] Monitoreo y alertas activos.
 - [ ] Límites de tasa en login y búsquedas.

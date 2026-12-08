@@ -34,18 +34,27 @@ public class BloqueoAgenda {
   @Column(nullable = false)
   private boolean activo = true;
 
+  @Column(name = "creado_por")
+  private Long creadoPor;
+
   @Column(name = "creado_en", insertable = false, updatable = false)
   private Instant creadoEn;
 
   protected BloqueoAgenda() {}
 
   public BloqueoAgenda(
-      Long veterinarioId, Long consultorioId, Instant inicio, Instant fin, String motivo) {
+      Long veterinarioId,
+      Long consultorioId,
+      Instant inicio,
+      Instant fin,
+      String motivo,
+      Long creadoPor) {
     this.veterinarioId = veterinarioId;
     this.consultorioId = consultorioId;
     this.inicio = inicio;
     this.fin = fin;
     this.motivo = motivo;
+    this.creadoPor = creadoPor;
   }
 
   public Long getId() {
@@ -74,6 +83,10 @@ public class BloqueoAgenda {
 
   public boolean isActivo() {
     return activo;
+  }
+
+  public Long getCreadoPor() {
+    return creadoPor;
   }
 
   public Instant getCreadoEn() {

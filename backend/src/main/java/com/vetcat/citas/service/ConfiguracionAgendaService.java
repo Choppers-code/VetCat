@@ -1,14 +1,20 @@
 package com.vetcat.citas.service;
 
+import com.vetcat.catalogo.service.CatalogoFachada;
 import com.vetcat.citas.dto.ConsultorioRequest;
 import com.vetcat.citas.dto.ConsultorioResponse;
 import com.vetcat.citas.dto.HorarioRequest;
 import com.vetcat.citas.dto.HorarioResponse;
+import com.vetcat.citas.dto.HorarioVeterinarioRequest;
+import com.vetcat.citas.dto.HorarioVeterinarioResponse;
 import com.vetcat.citas.entity.Consultorio;
 import com.vetcat.citas.entity.HorarioConsultorio;
+import com.vetcat.citas.entity.HorarioVeterinario;
 import com.vetcat.citas.repository.ConsultorioRepository;
 import com.vetcat.citas.repository.HorarioConsultorioRepository;
+import com.vetcat.citas.repository.HorarioVeterinarioRepository;
 import com.vetcat.shared.AgendaException;
+import com.vetcat.tenancy.TenantContext;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Set;
@@ -25,11 +31,18 @@ public class ConfiguracionAgendaService {
 
   private final ConsultorioRepository consultorios;
   private final HorarioConsultorioRepository horarios;
+  private final HorarioVeterinarioRepository horariosVeterinario;
+  private final CatalogoFachada catalogo;
 
   public ConfiguracionAgendaService(
-      ConsultorioRepository consultorios, HorarioConsultorioRepository horarios) {
+      ConsultorioRepository consultorios,
+      HorarioConsultorioRepository horarios,
+      HorarioVeterinarioRepository horariosVeterinario,
+      CatalogoFachada catalogo) {
     this.consultorios = consultorios;
     this.horarios = horarios;
+    this.horariosVeterinario = horariosVeterinario;
+    this.catalogo = catalogo;
   }
 
   @Transactional(value = "tenantTransactionManager", readOnly = true)
@@ -127,6 +140,85 @@ public class ConfiguracionAgendaService {
     }
   }
 
+  @Transactional(value = "tenantTransactionManager", readOnly = true)
+  @PreAuthorize("hasAnyRole('clinica_admin', 'veterinario', 'recepcionista')")
+  public List<HorarioVeterinarioResponse> listarHorariosVeterinario(Long veterinarioId) {
+    if (veterinarioId != null) {
+      validarVeterinario(veterinarioId);
+      return horariosVeterinario.findByVeterinarioIdOrderById(veterinarioId).stream()
+          .map(ConfiguracionAgendaService::respuesta)
+          .toList();
+    }
+    return horariosVeterinario.findAllByOrderById().stream()
+        .map(ConfiguracionAgendaService::respuesta)
+        .toList();
+  }
+
+  @PreAuthorize("hasRole('clinica_admin')")
+  public HorarioVeterinarioResponse crearHorarioVeterinario(HorarioVeterinarioRequest request) {
+    validar(request);
+    validarVeterinario(request.veterinarioId());
+    try {
+      HorarioVeterinario horario =
+          new HorarioVeterinario(
+              request.veterinarioId(),
+              request.diaSemana(),
+              request.horaInicio(),
+              request.horaFin());
+      horario.setActivo(activo(request.activo()));
+      return respuesta(horariosVeterinario.saveAndFlush(horario));
+    } catch (DataIntegrityViolationException excepcion) {
+      throw conflictoVeterinario();
+    }
+  }
+
+  @PreAuthorize("hasRole('clinica_admin')")
+  public HorarioVeterinarioResponse editarHorarioVeterinario(
+      long id, HorarioVeterinarioRequest request) {
+    validar(request);
+    validarVeterinario(request.veterinarioId());
+    HorarioVeterinario horario =
+        horariosVeterinario
+            .findById(id)
+            .orElseThrow(
+                () -> error(HttpStatus.NOT_FOUND, "No se encontró el horario del veterinario"));
+    horario.actualizar(
+        request.veterinarioId(),
+        request.diaSemana(),
+        request.horaInicio(),
+        request.horaFin(),
+        activo(request.activo()));
+    try {
+      return respuesta(horariosVeterinario.saveAndFlush(horario));
+    } catch (DataIntegrityViolationException excepcion) {
+      throw conflictoVeterinario();
+    }
+  }
+
+  private void validarVeterinario(Long id) {
+    long clinicaId =
+        TenantContext.actual()
+            .orElseThrow(() -> error(HttpStatus.FORBIDDEN, "La clínica activa no está disponible"));
+    if (id == null || id <= 0 || catalogo.keycloakIdDeVeterinarioActivo(clinicaId, id).isEmpty()) {
+      throw error(HttpStatus.NOT_FOUND, "No se encontró un veterinario activo en la clínica");
+    }
+  }
+
+  private static void validar(HorarioVeterinarioRequest request) {
+    if (request == null
+        || request.veterinarioId() == null
+        || request.veterinarioId() <= 0
+        || request.diaSemana() == null
+        || request.diaSemana() < 1
+        || request.diaSemana() > 7
+        || request.horaInicio() == null
+        || request.horaFin() == null
+        || !request.horaFin().isAfter(request.horaInicio())) {
+      throw error(
+          HttpStatus.UNPROCESSABLE_ENTITY, "Indica veterinario, día y un rango de horas válido");
+    }
+  }
+
   private void validarConsultorio(Long id) {
     Consultorio consultorio =
         consultorios
@@ -189,6 +281,12 @@ public class ConfiguracionAgendaService {
     return error(HttpStatus.CONFLICT, "El horario se solapa o contradice otro horario activo");
   }
 
+  private static AgendaException conflictoVeterinario() {
+    return error(
+        HttpStatus.CONFLICT,
+        "El horario del veterinario se solapa con otra franja activa del mismo día");
+  }
+
   private static AgendaException error(HttpStatus estado, String mensaje) {
     return new AgendaException(estado, mensaje);
   }
@@ -208,5 +306,15 @@ public class ConfiguracionAgendaService {
         horario.getFechaExcepcion(),
         horario.getInicio(),
         horario.getFin());
+  }
+
+  private static HorarioVeterinarioResponse respuesta(HorarioVeterinario horario) {
+    return new HorarioVeterinarioResponse(
+        horario.getId(),
+        horario.getVeterinarioId(),
+        horario.getDiaSemana(),
+        horario.getInicio(),
+        horario.getFin(),
+        horario.isActivo());
   }
 }
