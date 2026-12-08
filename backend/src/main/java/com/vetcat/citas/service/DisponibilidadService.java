@@ -52,6 +52,12 @@ public class DisponibilidadService {
   @PreAuthorize("hasAnyRole('clinica_admin', 'recepcionista', 'veterinario')")
   public List<FranjaDisponibleResponse> calcular(
       LocalDate fecha, Long veterinarioId, Long consultorioId, Integer duracionMinutos) {
+    return libres(fecha, veterinarioId, consultorioId, duracionMinutos);
+  }
+
+  /** El cálculo sin la regla de rol del personal: lo comparte {@link AgendaDelPortalFachada}. */
+  public List<FranjaDisponibleResponse> libres(
+      LocalDate fecha, Long veterinarioId, Long consultorioId, Integer duracionMinutos) {
     if (fecha == null
         || veterinarioId == null
         || veterinarioId <= 0
