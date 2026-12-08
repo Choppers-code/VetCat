@@ -62,7 +62,8 @@ class PantallaDeNotificaciones extends ConsumerWidget {
       }
     });
     final bandeja = ref.watch(bandejaProvider);
-    final hayNoLeidas = bandeja.value?.any((a) => !a.leida) ?? false;
+    final hayNoLeidas =
+        bandeja.value?.avisos.any((a) => !a.leida) ?? false;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -97,7 +98,7 @@ class PantallaDeNotificaciones extends ConsumerWidget {
               textoDeError(e),
               alReintentar: () => ref.invalidate(bandejaProvider),
             ),
-            data: (avisos) => avisos.isEmpty
+            data: (estado) => estado.avisos.isEmpty
                 ? const VetcatMensaje('No tienes notificaciones.')
                 : RefreshIndicator(
                     onRefresh: () async {
@@ -106,25 +107,18 @@ class PantallaDeNotificaciones extends ConsumerWidget {
                     },
                     child: ListView(
                       children: [
-                        // La API no devuelve el total: si la página viene
-                        // llena, puede haber avisos antiguos fuera.
-                        if (avisos.length >= limiteDeBandeja)
-                          Padding(
-                            padding: const EdgeInsets.all(VetcatEspaciado.m),
-                            child: Text(
-                              'Solo se muestran los $limiteDeBandeja avisos '
-                              'más recientes.',
-                              textAlign: TextAlign.center,
-                              style: Theme.of(context).textTheme.bodySmall
-                                  ?.copyWith(
-                                    color: VetcatColores.textoSecundario,
-                                  ),
-                            ),
-                          ),
-                        for (final aviso in avisos)
+                        for (final aviso in estado.avisos)
                           _FilaDeAviso(
                             aviso: aviso,
                             alAbrir: () => _abrir(context, ref, aviso),
+                          ),
+                        if (estado.hayMas)
+                          _PieDePagina(
+                            cargando: estado.cargandoMas,
+                            error: estado.errorAlCargarMas,
+                            alCargarMas: () => ref
+                                .read(bandejaProvider.notifier)
+                                .cargarMas(),
                           ),
                       ],
                     ),
@@ -205,6 +199,57 @@ class _FilaDeAviso extends StatelessWidget {
         style: textos.labelSmall?.copyWith(
           color: VetcatColores.textoSecundario,
         ),
+      ),
+    );
+  }
+}
+
+/// Final de la lista: pide la página siguiente o deja reintentar si falló.
+class _PieDePagina extends StatelessWidget {
+  const _PieDePagina({
+    required this.cargando,
+    required this.error,
+    required this.alCargarMas,
+  });
+
+  final bool cargando;
+  final Object? error;
+  final VoidCallback alCargarMas;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.all(VetcatEspaciado.m),
+      child: Column(
+        children: [
+          if (error != null) ...[
+            Text(
+              textoDeError(error!),
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: VetcatColores.textoSecundario,
+              ),
+            ),
+            const SizedBox(height: VetcatEspaciado.s),
+          ],
+          TextButton(
+            onPressed: cargando ? null : alCargarMas,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (cargando) ...[
+                  const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                  const SizedBox(width: VetcatEspaciado.s),
+                ],
+                Text(error == null ? 'Cargar más' : 'Reintentar'),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

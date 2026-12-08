@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
@@ -142,19 +144,44 @@ class RepositorioFalso implements RepositorioDeSesion {
   }
 }
 
-/// Bandeja en memoria: marcar avisos como leídos cambia la lista y el
-/// contador, como haría el backend.
+/// Bandeja en memoria: pagina como el backend y marcar avisos como leídos
+/// cambia la lista y el contador.
 class NotificacionesFalsas implements RepositorioDeNotificaciones {
   List<Notificacion> lista = [];
   Object? error;
   Object? errorAlMarcar;
+
+  /// Tamaño de página; por defecto, el máximo de la API.
+  int porPagina = limiteDeBandeja;
+
+  /// Ids `antesDe` de cada página pedida (`null` en la primera).
+  final pedidos = <int?>[];
+
+  /// Si no es null, cada página espera a que se complete (doble toque).
+  Completer<void>? espera;
+
+  /// Sustituye el troceado por defecto; sirve para devolver duplicados.
+  PaginaDeNotificaciones Function(int? antesDe)? responder;
+
   final leidas = <int>[];
   int marcarTodas = 0;
 
   @override
-  Future<List<Notificacion>> bandeja() async {
+  Future<PaginaDeNotificaciones> bandeja({int? antesDe}) async {
+    pedidos.add(antesDe);
     if (error != null) throw error!;
-    return lista;
+    final espera = this.espera;
+    if (espera != null) await espera.future;
+    final responder = this.responder;
+    if (responder != null) return responder(antesDe);
+    final pendientes = antesDe == null
+        ? lista
+        : [for (final a in lista) if (a.id < antesDe) a];
+    final pagina = pendientes.take(porPagina).toList();
+    return PaginaDeNotificaciones(
+      notificaciones: pagina,
+      hayMas: pendientes.length > pagina.length,
+    );
   }
 
   @override
