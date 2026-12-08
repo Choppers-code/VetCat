@@ -50,13 +50,20 @@ void main() {
       expect(find.text('Próximamente'), findsNothing);
     });
 
-    testWidgets('sin vinculación explica cómo obtener el código', (
+    testWidgets('sin mascotas lo dice sin pedir un código (#469)', (
       tester,
     ) async {
       portal.lista = [];
       await irAMascotas(tester);
 
-      expect(find.textContaining('código de vinculación'), findsOneWidget);
+      expect(
+        find.text(
+          'Todavía no vemos mascotas a tu nombre en esta clínica. '
+          'Pregunta en la clínica para que las registren o revisen tu cuenta.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('código'), findsNothing);
     });
 
     testWidgets('un 422 muestra el mensaje del plan; un 500, texto fijo', (
