@@ -137,7 +137,9 @@ public class CatalogoFachada {
       String correoContacto,
       String telefonoContacto,
       String zonaHoraria) {
-    Clinica clinica = clinicas.findById(clinicaId).orElseThrow();
+    // La fila se bloquea antes de escribir: el flush guarda la entidad completa, estado incluido
+    // (Clinica no es @DynamicUpdate), y no debe pisar una baja concurrente.
+    Clinica clinica = clinicas.bloquearPorId(clinicaId).orElseThrow();
     clinica.editarDatosAdministrativos(nombre, correoContacto, telefonoContacto, zonaHoraria);
     clinicas.saveAndFlush(clinica);
   }
@@ -145,7 +147,7 @@ public class CatalogoFachada {
   /** Cambia el estado de la clínica y lo deja escrito; la transición la decide plataforma. */
   @Transactional("catalogoTransactionManager")
   public void cambiarEstado(long clinicaId, String estado) {
-    Clinica clinica = clinicas.findById(clinicaId).orElseThrow();
+    Clinica clinica = clinicas.bloquearPorId(clinicaId).orElseThrow();
     clinica.setEstado(estado);
     clinicas.saveAndFlush(clinica);
   }
