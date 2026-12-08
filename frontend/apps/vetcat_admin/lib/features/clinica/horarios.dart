@@ -4,6 +4,7 @@ import 'package:vetcat_ui/vetcat_ui.dart';
 
 import '../../datos/errores.dart';
 import '../../datos/modelos_de_configuracion.dart';
+import '../../datos/modelos_de_personal.dart';
 import '../../datos/proveedores.dart';
 import '../comunes.dart';
 
@@ -386,9 +387,24 @@ class _EstadoDelHorario extends ConsumerState<_DialogoDeHorario> {
 }
 
 
-String _nombreDeVeterinario(int id, List<Veterinario> veterinarios) {
+String _nombreDeVeterinario(
+  int id,
+  List<Veterinario> veterinarios,
+  List<MiembroDelPersonal> personal,
+) {
   for (final veterinario in veterinarios) {
-    if (veterinario.id == id) return veterinario.nombre;
+    if (veterinario.id != id) continue;
+    final propio = veterinario.nombre?.trim();
+    if (propio != null && propio.isNotEmpty) return propio;
+    for (final miembro in personal) {
+      final nombre = miembro.nombre?.trim();
+      if (miembro.keycloakId == veterinario.keycloakId &&
+          nombre != null &&
+          nombre.isNotEmpty) {
+        return nombre;
+      }
+    }
+    return 'Veterinario #$id';
   }
   return 'Veterinario #$id';
 }
@@ -419,6 +435,7 @@ class _HorariosDeVeterinarios extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final veterinarios = ref.watch(veterinariosProvider).value ?? const [];
+    final personal = ref.watch(personalProvider).value ?? const [];
     return ref
         .watch(horariosVeterinarioProvider)
         .when(
@@ -469,7 +486,7 @@ class _HorariosDeVeterinarios extends ConsumerWidget {
                         '${_hora(horario.horaFin)}',
                       ),
                       subtitle: Text(
-                        '${_nombreDeVeterinario(horario.veterinarioId, veterinarios)}'
+                        '${_nombreDeVeterinario(horario.veterinarioId, veterinarios, personal)}'
                         '${horario.activo ? '' : ' · Inactivo'}',
                       ),
                       trailing: IconButton(
@@ -537,6 +554,28 @@ class _EstadoDelHorarioVeterinario
     final mensajero = ScaffoldMessenger.of(context);
     final navegador = Navigator.of(context);
     try {
+      if (widget.horario != null) {
+        final afectadas = await ref
+            .read(repositorioDeConfiguracionProvider)
+            .citasAfectadasDeVeterinario(_veterinarioId);
+        if (afectadas.isNotEmpty && mounted) {
+          final seguir = await showDialog<bool>(
+            context: context,
+            builder: (_) => DialogoDeCitasAfectadas(
+              titulo: 'Citas futuras del veterinario',
+              citas: afectadas,
+              textoBoton: 'Guardar de todos modos',
+              aviso:
+                  'Cambiar el horario no cancela citas, pero estas pueden '
+                  'quedar fuera del nuevo horario. Revísalas.',
+            ),
+          );
+          if (seguir != true) {
+            if (mounted) setState(() => _guardando = false);
+            return;
+          }
+        }
+      }
       final peticion = HorarioVeterinarioRequest(
         veterinarioId: _veterinarioId,
         diaSemana: _dia,
@@ -582,7 +621,9 @@ class _EstadoDelHorarioVeterinario
               for (final veterinario in widget.veterinarios)
                 DropdownMenuItem(
                   value: veterinario.id,
-                  child: Text(veterinario.nombre),
+                  child: Text(
+                    veterinario.nombre ?? 'Veterinario #${veterinario.id}',
+                  ),
                 ),
             ],
             onChanged: _guardando

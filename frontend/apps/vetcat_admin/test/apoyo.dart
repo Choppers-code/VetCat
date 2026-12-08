@@ -570,7 +570,7 @@ class RepositorioDeConfiguracionFalso implements RepositorioDeConfiguracion {
   List<HorarioVeterinario> listaDeHorariosVeterinario = [];
   List<CitaAfectada> afectadas = [];
   List<Veterinario> listaDeVeterinarios = [
-    const Veterinario(id: 1, nombre: 'Dra. Ana'),
+    const Veterinario(id: 1, keycloakId: 'a', nombre: 'Dra. Ana'),
   ];
   Object? errorAlListar;
   Object? errorAlGuardarConsultorio;
@@ -580,6 +580,8 @@ class RepositorioDeConfiguracionFalso implements RepositorioDeConfiguracion {
   final List<HorarioRequest> horariosCreados = [];
   final List<(int, HorarioRequest)> horariosEditados = [];
   final List<HorarioVeterinarioRequest> horariosVeterinarioCreados = [];
+  final List<(int, HorarioVeterinarioRequest)> horariosVeterinarioEditados =
+      [];
 
   @override
   Future<List<Consultorio>> consultorios() async {
@@ -621,6 +623,14 @@ class RepositorioDeConfiguracionFalso implements RepositorioDeConfiguracion {
   @override
   Future<List<CitaAfectada>> citasAfectadasDeConsultorio(
     int consultorioId,
+  ) async {
+    if (errorAlListar != null) throw errorAlListar!;
+    return afectadas;
+  }
+
+  @override
+  Future<List<CitaAfectada>> citasAfectadasDeVeterinario(
+    int veterinarioId,
   ) async {
     if (errorAlListar != null) throw errorAlListar!;
     return afectadas;
@@ -689,6 +699,7 @@ class RepositorioDeConfiguracionFalso implements RepositorioDeConfiguracion {
     HorarioVeterinarioRequest horario,
   ) async {
     if (errorAlGuardarHorario != null) throw errorAlGuardarHorario!;
+    horariosVeterinarioEditados.add((id, horario));
     return listaDeHorariosVeterinario.firstWhere((h) => h.id == id);
   }
 

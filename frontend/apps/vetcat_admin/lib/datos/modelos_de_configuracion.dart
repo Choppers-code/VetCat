@@ -225,16 +225,20 @@ class CitaAfectada {
   final String estado;
 }
 
-/// Veterinario activo de la clínica (`GET /veterinarios`).
+/// Veterinario activo de la clínica (`GET /veterinarios`). `nombre` puede
+/// faltar en membresías antiguas; la consola lo busca en el personal por
+/// `keycloakId`.
 class Veterinario {
-  const Veterinario({required this.id, required this.nombre});
+  const Veterinario({required this.id, required this.keycloakId, this.nombre});
 
   factory Veterinario.desdeJson(Map<String, Object?> json) => Veterinario(
     id: json['id']! as int,
-    nombre: json['nombre'] as String? ?? 'Veterinario',
+    keycloakId: json['keycloakId'] as String? ?? '',
+    nombre: json['nombre'] as String?,
   );
 
   final int id;
-  final String nombre;
+  final String keycloakId;
+  final String? nombre;
 }
 

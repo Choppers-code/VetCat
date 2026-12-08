@@ -99,6 +99,67 @@ void main() {
     expect(creado.horaFin, '18:00');
   });
 
+  testWidgets('usa el nombre del personal si /veterinarios no lo trae', (
+    tester,
+  ) async {
+    e.configuracion.listaDeVeterinarios = [
+      const Veterinario(id: 1, keycloakId: 'a'),
+    ];
+    e.configuracion.listaDeHorariosVeterinario = [
+      const HorarioVeterinario(
+        id: 1,
+        veterinarioId: 1,
+        diaSemana: 1,
+        horaInicio: '09:00:00',
+        horaFin: '18:00:00',
+        activo: true,
+      ),
+    ];
+    await abrirConfiguracion(tester, e, pestana: 'Horarios');
+
+    expect(find.textContaining('Ana Torres'), findsOneWidget);
+  });
+
+  testWidgets('al cambiar el horario de un veterinario lista las citas', (
+    tester,
+  ) async {
+    e.configuracion.listaDeHorariosVeterinario = [
+      const HorarioVeterinario(
+        id: 1,
+        veterinarioId: 1,
+        diaSemana: 1,
+        horaInicio: '09:00:00',
+        horaFin: '18:00:00',
+        activo: true,
+      ),
+    ];
+    e.configuracion.afectadas = [
+      const CitaAfectada(
+        id: 5,
+        mascotaId: 7,
+        inicio: '2026-12-10T09:00:00-06:00',
+        fin: '2026-12-10T09:30:00-06:00',
+        estado: 'CONFIRMADA',
+      ),
+    ];
+    await abrirConfiguracion(tester, e, pestana: 'Horarios');
+
+    await tester.tap(find.byTooltip('Editar'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, 'Hasta'), '17:00');
+    await tester.tap(find.widgetWithText(FilledButton, 'Guardar'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Citas futuras del veterinario'), findsOneWidget);
+    expect(find.text('Mascota #7'), findsOneWidget);
+    expect(e.configuracion.horariosVeterinarioEditados, isEmpty);
+
+    await tester.tap(find.text('Guardar de todos modos'));
+    await tester.pumpAndSettle();
+
+    expect(e.configuracion.horariosVeterinarioEditados, hasLength(1));
+  });
+
   testWidgets('un 403 muestra el texto fijo', (tester) async {
     e.configuracion.errorAlListar = errorDeApi(403, 'Forbidden interno');
     await abrirConfiguracion(tester, e, pestana: 'Horarios');

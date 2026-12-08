@@ -68,6 +68,12 @@ class RepositorioDeConfiguracion {
         convertir: (datos) => _lista(datos, CitaAfectada.desdeJson),
       );
 
+  Future<List<CitaAfectada>> citasAfectadasDeVeterinario(int veterinarioId) =>
+      _api.obtener(
+        '/veterinarios/$veterinarioId/citas-afectadas',
+        convertir: (datos) => _lista(datos, CitaAfectada.desdeJson),
+      );
+
   Future<List<Horario>> horarios() => _api.obtener(
     '/horarios',
     convertir: (datos) => _lista(datos, Horario.desdeJson),
