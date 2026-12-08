@@ -9,10 +9,7 @@ void main() {
       expect(
         reintentar(
           0,
-          const ErrorDeApi(
-            tipo: TipoDeError.sinConexion,
-            mensaje: 'Sin red',
-          ),
+          const ErrorDeApi(tipo: TipoDeError.sinConexion, mensaje: 'Sin red'),
         ),
         const Duration(milliseconds: 200),
       );

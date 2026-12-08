@@ -3,6 +3,7 @@ package com.vetcat.citas.service;
 import com.vetcat.catalogo.service.CatalogoFachada;
 import com.vetcat.citas.dto.BloqueoRequest;
 import com.vetcat.citas.dto.BloqueoResponse;
+import com.vetcat.citas.dto.CitaDeBloqueoResponse;
 import com.vetcat.citas.entity.BloqueoAgenda;
 import com.vetcat.citas.entity.Cita;
 import com.vetcat.citas.entity.Consultorio;
@@ -13,8 +14,15 @@ import com.vetcat.notificaciones.service.EventoAviso;
 import com.vetcat.shared.AgendaException;
 import com.vetcat.tenancy.TenantContext;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -73,11 +81,9 @@ public class BloqueosAgendaService {
       consultorioFiltro = null;
     }
 
-    return bloqueos
-        .buscarActivos(desde.toInstant(), hasta.toInstant(), consultorioFiltro, veterinarioFiltro)
-        .stream()
-        .map(bloqueo -> respuesta(bloqueo, 0))
-        .toList();
+    return respuestas(
+        bloqueos.buscarActivos(
+            desde.toInstant(), hasta.toInstant(), consultorioFiltro, veterinarioFiltro));
   }
 
   @PreAuthorize("hasAnyRole('clinica_admin', 'veterinario')")
@@ -129,17 +135,18 @@ public class BloqueosAgendaService {
             consultorioId,
             request.inicio().toInstant(),
             request.fin().toInstant(),
-            request.motivo().strip());
-    bloqueo = bloqueos.saveAndFlush(bloqueo);
+            request.motivo().strip(),
+            miembro);
+    final Long bloqueoId = bloqueos.saveAndFlush(bloqueo).getId();
     List<Cita> activas =
         citas.buscarActivasSolapadas(
             bloqueo.getInicio(), bloqueo.getFin(), consultorioId, veterinarioId);
     final String motivoCancelacion = bloqueo.getMotivo();
-    activas.forEach(cita -> cita.cancelarPorBloqueo(canceladaPor, motivoCancelacion));
+    activas.forEach(cita -> cita.cancelarPorBloqueo(canceladaPor, motivoCancelacion, bloqueoId));
     citas.saveAllAndFlush(activas);
     // Mismo evento para todas: la clave de cada aviso es la cita, no el bloqueo.
     activas.forEach(cita -> avisos.cita(cita, EventoAviso.CITA_CANCELADA_POR_BLOQUEO));
-    return respuesta(bloqueo, activas.size());
+    return respuestas(List.of(bloqueo)).getFirst();
   }
 
   @PreAuthorize("hasAnyRole('clinica_admin', 'veterinario')")
@@ -155,7 +162,7 @@ public class BloqueosAgendaService {
       }
     }
     bloqueo.desactivar();
-    return respuesta(bloqueos.saveAndFlush(bloqueo), 0);
+    return respuestas(List.of(bloqueos.saveAndFlush(bloqueo))).getFirst();
   }
 
   private void validarVeterinario(long veterinarioId, long clinicaId) {
@@ -218,16 +225,71 @@ public class BloqueosAgendaService {
         && identidad.getClaimAsStringList("roles").contains(rol);
   }
 
-  private static BloqueoResponse respuesta(BloqueoAgenda bloqueo, int citasCanceladas) {
-    return new BloqueoResponse(
-        bloqueo.getId(),
-        bloqueo.getVeterinarioId(),
-        bloqueo.getConsultorioId(),
-        bloqueo.getInicio(),
-        bloqueo.getFin(),
-        bloqueo.getMotivo(),
-        bloqueo.isActivo(),
-        citasCanceladas);
+  /**
+   * Bloqueos con su autor y las citas que cancelaron. Resuelve nombres en lote: una consulta de
+   * citas y una del catálogo para toda la lista, sin llamar a Keycloak por bloqueo (CON-009).
+   */
+  private List<BloqueoResponse> respuestas(List<BloqueoAgenda> encontrados) {
+    if (encontrados.isEmpty()) {
+      return List.of();
+    }
+    long clinicaId = clinicaActiva();
+    ZoneId zona = catalogo.zonaHorariaActiva(clinicaId).orElse(ZoneOffset.UTC);
+    Map<Long, List<Cita>> citasPorBloqueo =
+        citas
+            .findByBloqueoIdInOrderByInicio(encontrados.stream().map(BloqueoAgenda::getId).toList())
+            .stream()
+            .collect(Collectors.groupingBy(Cita::getBloqueoId));
+    List<Long> citaIds =
+        citasPorBloqueo.values().stream().flatMap(List::stream).map(Cita::getId).toList();
+    Map<Long, CitaDeBloqueoResponse> detallePorCita = new HashMap<>();
+    if (!citaIds.isEmpty()) {
+      citas
+          .buscarAgendaPorIds(clinicaId, citaIds)
+          .forEach(
+              fila ->
+                  detallePorCita.put(
+                      fila.getId(),
+                      new CitaDeBloqueoResponse(
+                          fila.getId(),
+                          fila.getMascotaId(),
+                          fila.getMascotaNombre(),
+                          fila.getPropietarioId(),
+                          fila.getPropietarioNombre(),
+                          fila.getConsultorioId(),
+                          fila.getConsultorioNombre(),
+                          fila.getInicio().atZone(zona).toOffsetDateTime(),
+                          fila.getFin().atZone(zona).toOffsetDateTime(),
+                          fila.getEstado())));
+    }
+    Set<Long> autores =
+        encontrados.stream()
+            .map(BloqueoAgenda::getCreadoPor)
+            .filter(Objects::nonNull)
+            .collect(Collectors.toSet());
+    Map<Long, String> nombres = catalogo.nombresDeMiembros(clinicaId, autores);
+    return encontrados.stream()
+        .map(
+            bloqueo -> {
+              List<CitaDeBloqueoResponse> detalle =
+                  citasPorBloqueo.getOrDefault(bloqueo.getId(), List.of()).stream()
+                      .map(cita -> detallePorCita.get(cita.getId()))
+                      .filter(Objects::nonNull)
+                      .toList();
+              return new BloqueoResponse(
+                  bloqueo.getId(),
+                  bloqueo.getVeterinarioId(),
+                  bloqueo.getConsultorioId(),
+                  bloqueo.getInicio(),
+                  bloqueo.getFin(),
+                  bloqueo.getMotivo(),
+                  bloqueo.isActivo(),
+                  bloqueo.getCreadoPor(),
+                  bloqueo.getCreadoPor() == null ? null : nombres.get(bloqueo.getCreadoPor()),
+                  detalle.size(),
+                  detalle);
+            })
+        .toList();
   }
 
   private static AgendaException error(HttpStatus estado, String mensaje) {

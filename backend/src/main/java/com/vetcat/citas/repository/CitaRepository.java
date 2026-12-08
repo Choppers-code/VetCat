@@ -220,4 +220,7 @@ public interface CitaRepository extends JpaRepository<Cita, Long> {
       @Param("veterinarioId") Long veterinarioId);
 
   Optional<Cita> findById(Long id);
+
+  /** Citas canceladas por uno o varios bloqueos, para el detalle de CON-009. */
+  List<Cita> findByBloqueoIdInOrderByInicio(Collection<Long> bloqueoIds);
 }

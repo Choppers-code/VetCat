@@ -1,6 +1,7 @@
 package com.vetcat.citas.dto;
 
 import java.time.Instant;
+import java.util.List;
 
 public record BloqueoResponse(
     Long id,
@@ -10,4 +11,7 @@ public record BloqueoResponse(
     Instant fin,
     String motivo,
     boolean activo,
-    Integer citasCanceladas) {}
+    Long autorId,
+    String autorNombre,
+    Integer citasCanceladas,
+    List<CitaDeBloqueoResponse> citas) {}

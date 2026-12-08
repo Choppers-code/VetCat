@@ -3,6 +3,7 @@ import 'dart:convert';
 /// Roles del realm que la consola usa para sus guardas.
 const rolSuperAdmin = 'super_admin';
 const rolClinicaAdmin = 'clinica_admin';
+const rolRecepcionista = 'recepcionista';
 
 /// Sesión de identidad de Keycloak. Vive solo en memoria (ADR-0003/0004).
 abstract class SesionOidc {

@@ -44,6 +44,8 @@ class ConSesion extends EstadoDeSesion {
   bool get esSuperAdmin => identidad.roles.contains(rolSuperAdmin);
   bool get esAdminDeClinica =>
       clinica?.roles.contains(rolClinicaAdmin) ?? false;
+  bool get esRecepcionistaDeClinica =>
+      clinica?.roles.contains(rolRecepcionista) ?? false;
   List<String> get funciones => clinica?.funciones ?? const [];
 }
 

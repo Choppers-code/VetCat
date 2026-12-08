@@ -214,6 +214,8 @@ class AgendaFlujosTest {
             + esquemaA
             + ".horario_consultorio,"
             + esquemaA
+            + ".horario_veterinario,"
+            + esquemaA
             + ".bloqueo_agenda,"
             + esquemaA
             + ".notificacion RESTART IDENTITY CASCADE");
@@ -231,6 +233,8 @@ class AgendaFlujosTest {
             + ".consultorio,"
             + esquemaB
             + ".horario_consultorio,"
+            + esquemaB
+            + ".horario_veterinario,"
             + esquemaB
             + ".bloqueo_agenda,"
             + esquemaB
@@ -270,6 +274,22 @@ class AgendaFlujosTest {
             + "',"
             + clinicaB
             + ",'cliente')");
+    // La agenda de pruebas abre el horario del veterinario todos los días: las citas de estos
+    // flujos no prueban el límite de CON-006, que tiene sus propias pruebas.
+    ejecuta(
+        "INSERT INTO "
+            + esquemaA
+            + ".horario_veterinario (veterinario_id, dia_semana, inicio, fin) "
+            + "SELECT "
+            + veterinarioIdA
+            + ", d, '00:00', '23:59' FROM generate_series(1, 7) d");
+    ejecuta(
+        "INSERT INTO "
+            + esquemaB
+            + ".horario_veterinario (veterinario_id, dia_semana, inicio, fin) "
+            + "SELECT "
+            + veterinarioIdB
+            + ", d, '00:00', '23:59' FROM generate_series(1, 7) d");
   }
 
   private void plan(long clinica, boolean portal, boolean domicilio) throws SQLException {

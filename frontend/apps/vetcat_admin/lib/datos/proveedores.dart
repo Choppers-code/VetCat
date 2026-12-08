@@ -3,8 +3,12 @@ import 'package:vetcat_core/vetcat_core.dart';
 
 import '../sesion/controlador_de_sesion.dart';
 import '../sesion/token_en_memoria.dart';
+import 'modelos_de_inventario.dart';
+import 'modelos_de_personal.dart';
 import 'modelos_de_plan.dart';
 import 'modelos_de_plataforma.dart';
+import 'repositorio_de_inventario.dart';
+import 'repositorio_de_personal.dart';
 import 'repositorio_de_plan_de_clinica.dart';
 import 'repositorio_de_plataforma.dart';
 import 'repositorio_de_sesion.dart';
@@ -25,6 +29,10 @@ final repositorioDePlataformaProvider = Provider<RepositorioDePlataforma>(
 
 final repositorioDePlanDeClinicaProvider = Provider<RepositorioDePlanDeClinica>(
   (ref) => RepositorioDePlanDeClinica(ref.watch(apiProvider)),
+);
+
+final repositorioDePersonalProvider = Provider<RepositorioDePersonal>(
+  (ref) => RepositorioDePersonal(ref.watch(apiProvider)),
 );
 
 /// Clínica activa; todo provider con datos de una clínica lo observa para no
@@ -48,3 +56,40 @@ final miPlanProvider = FutureProvider.autoDispose<PlanDeClinica>((ref) {
   ref.watch(clinicaActivaProvider);
   return ref.watch(repositorioDePlanDeClinicaProvider).miPlan();
 });
+
+/// Personal de la clínica activa; otra clínica no hereda la lista.
+final personalProvider = FutureProvider.autoDispose<List<MiembroDelPersonal>>((
+  ref,
+) {
+  ref.watch(clinicaActivaProvider);
+  return ref.watch(repositorioDePersonalProvider).personal();
+});
+
+final repositorioDeInventarioProvider = Provider<RepositorioDeInventario>((
+  ref,
+) {
+  ref.watch(clinicaActivaProvider);
+  return RepositorioDeInventario(ref.watch(apiProvider));
+});
+
+final conceptosDeCajaProvider =
+    FutureProvider.autoDispose<List<ConceptoDeCaja>>(
+      (ref) => ref.watch(repositorioDeInventarioProvider).conceptos(),
+    );
+
+final productosDeInventarioProvider =
+    FutureProvider.autoDispose<List<ProductoDeInventario>>(
+      (ref) => ref.watch(repositorioDeInventarioProvider).productos(),
+    );
+
+final movimientosDeProductoProvider = FutureProvider.autoDispose
+    .family<List<MovimientoDeInventario>, int>(
+      (ref, productoId) =>
+          ref.watch(repositorioDeInventarioProvider).movimientos(productoId),
+    );
+
+/// Descarta lo leído del inventario tras una escritura.
+void invalidarInventario(WidgetRef ref) {
+  ref.invalidate(productosDeInventarioProvider);
+  ref.invalidate(movimientosDeProductoProvider);
+}

@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:vetcat_core/vetcat_core.dart';
 import 'package:vetcat_ui/vetcat_ui.dart';
 
+import '../datos/proveedores.dart';
 import '../sesion/controlador_de_sesion.dart';
 import 'destinos.dart';
 
@@ -43,12 +44,25 @@ class MarcoDeConsola extends ConsumerWidget {
           Rutas.plataformaPlanes,
         ),
       ],
-      if (sesion?.esAdminDeClinica ?? false)
+      if (sesion != null &&
+          sesion.funciones.contains('inventario') &&
+          (sesion.esAdminDeClinica || sesion.esRecepcionistaDeClinica))
+        const _Destino(
+          'Inventario',
+          Icons.inventory_2_outlined,
+          Rutas.inventario,
+        ),
+      if (sesion?.esAdminDeClinica ?? false) ...[
         const _Destino(
           'Mi plan',
           Icons.workspace_premium_outlined,
           Rutas.miPlan,
         ),
+        const _Destino('Personal', Icons.groups_outlined, Rutas.personal),
+        if (ref.watch(miPlanProvider).value?.funciones.contains('reportes') ??
+            false)
+          const _Destino('Reportes', Icons.bar_chart_outlined, Rutas.reportes),
+      ],
     ];
     final encontrado = destinos.indexWhere(
       (destino) => destino.ruta == ubicacion,
