@@ -837,7 +837,7 @@ class AgendaFlujosTest {
                         + veterinarioIdA
                         + ",\"inicio\":\"2027-01-04T09:00:00Z\","
                         + "\"fin\":\"2027-01-04T11:00:00Z\",\"motivo\":\"Cirugía de Luna\"}"))
-        .andExpect(status().isOk());
+        .andExpect(status().isCreated());
 
     assertThat(avisos(esquemaA))
         .containsExactly(
