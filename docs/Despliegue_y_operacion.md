@@ -167,11 +167,42 @@ Ya no hay objetos de almacenamiento que respaldar: el logo vive en la base y los
 
 | Entorno | Mecanismo |
 |---|---|
-| Local | `pg_dump` de `vetcat_db` y de `keycloak_db`, a una carpeta fuera del repo |
+| Local | `scripts\respaldar.ps1`: `pg_dump` de `vetcat_db` y `keycloak_db` (o de una clínica), cifrado, a una carpeta fuera del repo |
 | Nube | Base backup + archivado de WAL para desastre total; dump lógico por esquema para exportar o restaurar una clínica |
 
+### Scripts (issue #514)
+
+| Script | Qué hace |
+|---|---|
+| `scripts\respaldar.ps1` | Por defecto respalda todo el stack; con `-Clinica <id, esquema o nombre>` respalda una clínica |
+| `scripts\restaurar-clinica.ps1` | Restaura una clínica desde su `.vetcatbk` y verifica esquema, catálogo y pertenencia, con tiempos |
+| `scripts\probar-respaldo-clinica.ps1` | Prueba local de punta a punta: crea una clínica, respalda, borra, restaura y compara una huella de todo su contenido |
+
+Con el stack levantado (`docker compose up -d`) y el catálogo migrado:
+
+```powershell
+$env:VETCAT_RESPALDO_CLAVE = '<frase larga>'   # o los scripts la piden sin mostrarla
+.\scripts\respaldar.ps1                        # todo: vetcat_db y keycloak_db
+.\scripts\respaldar.ps1 -Clinica clinica_003   # una clínica
+.\scripts\restaurar-clinica.ps1 -Respaldo "$env:USERPROFILE\VetCat-respaldos\vetcat-clinica_003-<fecha>.vetcatbk"
+.\scripts\probar-respaldo-clinica.ps1          # prueba completa contra el compose
+```
+
+Usan el `pg_dump` del contenedor `postgres`: no hace falta instalarlo en la máquina. `-EnvFile` y `-ComposeFile` permiten apuntar a otro entorno; por defecto usan `infrastructure\docker`.
+
+### Cifrado
+
+Cada respaldo es un archivo `.vetcatbk`: AES-256-CBC con HMAC-SHA256 (encrypt-then-MAC) y clave derivada de la contraseña con PBKDF2-SHA256 (200 000 iteraciones). Se hace con .NET desde PowerShell, sin dependencias nuevas. La contraseña no se guarda: llega por `VETCAT_RESPALDO_CLAVE`, `-Clave` o la pregunta interactiva. El destino por defecto es `%USERPROFILE%\VetCat-respaldos`, y el script se niega a escribir dentro del repositorio.
+
+### Qué cubre la restauración y qué queda manual
+
+- **Respaldo completo:** `vetcat_db` y `keycloak_db` en formato personalizado. Restaurar el stack entero es manual con `pg_restore`; `restaurar-clinica.ps1` solo automatiza una clínica.
+- **Respaldo de una clínica:** esquema `clinica_xxx`, filas de `catalogo.clinica` y `catalogo.usuario_clinica`, y la lista de usuarios de Keycloak (id, correo y estado; nunca credenciales). La restauración cubre el esquema y las dos tablas de catálogo.
+- **Manual:** crear o invitar en Keycloak los usuarios que falten y restablecer sus contraseñas, y registrar el esquema en `catalogo.migracion_tenant` con `scripts\migrar-esquemas.ps1`.
+- La restauración filtra todo por el id de la clínica y lo comprueba: si otra clínica cambia durante el proceso, falla.
+
 - Los respaldos se cifran y no se guardan en el mismo host que la base.
-- La restauración se ensaya al menos una vez por trimestre, con tiempo medido.
+- La restauración se ensaya al menos una vez por trimestre, con tiempo medido. `probar-respaldo-clinica.ps1` imprime el tiempo de respaldo, el de restauración y el total; el criterio del issue es restaurar una clínica en menos de una hora.
 - RPO y RTO se fijan cuando exista producción; mientras tanto, el criterio es "restaurar una clínica en menos de una hora".
 
 ## 8. Monitoreo y alertas
@@ -197,7 +228,7 @@ Ya no hay objetos de almacenamiento que respaldar: el logo vive en la base y los
 - [ ] Cuenta de servicio de la Admin API creada con `scripts\cliente-admin-keycloak.ps1`, su secreto en el gestor y `VETCAT_KEYCLOAK_ADMIN_USUARIO`/`VETCAT_KEYCLOAK_ADMIN_CLAVE` vacíos (#496).
 - [ ] Registro de imágenes con tags inmutables por SHA.
 - [ ] Migraciones como job y política de roll-forward documentada.
-- [ ] Respaldos cifrados y una restauración ensayada.
+- [ ] Respaldos cifrados con `scripts\respaldar.ps1` y una restauración de clínica ensayada con `scripts\probar-respaldo-clinica.ps1`, con tiempo medido.
 - [ ] Monitoreo y alertas activos.
 - [ ] Límites de tasa en login y búsquedas.
 - [ ] Límite de tamaño y tipo del logo de la clínica (PNG o JPG, hasta 500 KB).
