@@ -18,22 +18,36 @@ public class NotificacionRepository {
   @PersistenceContext(unitName = "tenant")
   private EntityManager entityManager;
 
-  /** Avisos vigentes del usuario, del más reciente al más antiguo (NOT-005). */
-  public List<NotificacionResponse> listar(UUID usuario, Instant desde, int limite) {
-    List<?> filas =
+  /**
+   * Avisos vigentes del usuario, del más reciente al más antiguo (NOT-005). Con {@code antesDe}
+   * continúa después de ese aviso; uno ajeno o inexistente no devuelve nada.
+   */
+  public List<NotificacionResponse> listar(UUID usuario, Instant desde, int limite, Long antesDe) {
+    String despues =
+        antesDe == null
+            ? ""
+            : """
+              AND (creada_en, id) < (
+                  SELECT n.creada_en, n.id FROM notificacion n
+                  WHERE n.id = :antesDe AND n.usuario_keycloak_id = :usuario)
+              """;
+    var consulta =
         entityManager
             .createNativeQuery(
                 """
                 SELECT id, tipo, titulo, texto, referencia_tipo, referencia_id, leida_en, creada_en
                 FROM notificacion
                 WHERE usuario_keycloak_id = :usuario AND creada_en >= :desde
-                ORDER BY creada_en DESC, id DESC
-                LIMIT :limite
-                """)
+                """
+                    + despues
+                    + " ORDER BY creada_en DESC, id DESC LIMIT :limite")
             .setParameter("usuario", usuario)
             .setParameter("desde", desde)
-            .setParameter("limite", limite)
-            .getResultList();
+            .setParameter("limite", limite);
+    if (antesDe != null) {
+      consulta.setParameter("antesDe", antesDe);
+    }
+    List<?> filas = consulta.getResultList();
     return filas.stream()
         .map(Object[].class::cast)
         .map(NotificacionRepository::aRespuesta)

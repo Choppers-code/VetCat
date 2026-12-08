@@ -19,8 +19,9 @@ public final class NotificacionDtos {
       boolean leida,
       Instant creadaEn) {}
 
-  /** Bandeja reciente del usuario, con el total de no leídas. */
-  public record BandejaResponse(List<NotificacionResponse> notificaciones, long noLeidas) {}
+  /** Página de la bandeja; {@code hayMas} indica que quedan avisos más antiguos. */
+  public record BandejaResponse(
+      List<NotificacionResponse> notificaciones, long noLeidas, boolean hayMas) {}
 
   /** Contador de avisos sin leer. */
   public record ContadorResponse(long noLeidas) {}

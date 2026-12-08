@@ -31,12 +31,16 @@ public class NotificacionesService {
   }
 
   @Transactional(value = "tenantTransactionManager", readOnly = true)
-  public BandejaResponse bandeja(Jwt identidad, int limite) {
+  public BandejaResponse bandeja(Jwt identidad, int limite, Long antesDe) {
     UUID usuario = usuario(identidad);
     Instant desde = limiteDeRetencion();
+    // Se pide uno de más para saber si quedan avisos sin contarlos todos.
+    var avisos = notificaciones.listar(usuario, desde, limite + 1, antesDe);
+    boolean hayMas = avisos.size() > limite;
     return new BandejaResponse(
-        notificaciones.listar(usuario, desde, limite),
-        notificaciones.contarNoLeidas(usuario, desde));
+        hayMas ? avisos.subList(0, limite) : avisos,
+        notificaciones.contarNoLeidas(usuario, desde),
+        hayMas);
   }
 
   @Transactional(value = "tenantTransactionManager", readOnly = true)
