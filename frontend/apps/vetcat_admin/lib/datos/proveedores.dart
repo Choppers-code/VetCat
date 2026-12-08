@@ -82,7 +82,14 @@ final productosDeInventarioProvider =
       (ref) => ref.watch(repositorioDeInventarioProvider).productos(),
     );
 
+final movimientosDeProductoProvider = FutureProvider.autoDispose
+    .family<List<MovimientoDeInventario>, int>(
+      (ref, productoId) =>
+          ref.watch(repositorioDeInventarioProvider).movimientos(productoId),
+    );
+
 /// Descarta lo leído del inventario tras una escritura.
 void invalidarInventario(WidgetRef ref) {
   ref.invalidate(productosDeInventarioProvider);
+  ref.invalidate(movimientosDeProductoProvider);
 }

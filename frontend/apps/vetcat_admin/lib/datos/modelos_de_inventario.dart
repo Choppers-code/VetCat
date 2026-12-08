@@ -59,6 +59,56 @@ class ProductoDeInventario {
   bool get stockBajo => existencia <= stockMinimo;
 }
 
+/// Movimiento inmutable del historial.
+class MovimientoDeInventario {
+  const MovimientoDeInventario({
+    required this.id,
+    required this.productoId,
+    required this.tipo,
+    required this.cantidad,
+    required this.saldo,
+    required this.autor,
+    required this.ocurridoEn,
+    this.entradaId,
+    this.motivo,
+  });
+
+  factory MovimientoDeInventario.desdeJson(Map<String, Object?> json) =>
+      MovimientoDeInventario(
+        id: _entero(json, 'id'),
+        productoId: _entero(json, 'productoId'),
+        entradaId: (json['entradaId'] as num?)?.toInt(),
+        tipo: _texto(json, 'tipo'),
+        cantidad: _entero(json, 'cantidad'),
+        saldo: _entero(json, 'saldo'),
+        autor: _texto(json, 'autor'),
+        ocurridoEn: _texto(json, 'ocurridoEn'),
+        motivo: json['motivo'] as String?,
+      );
+
+  final int id;
+  final int productoId;
+  final int? entradaId;
+
+  /// ENTRADA, VENTA, DEVOLUCION o AJUSTE.
+  final String tipo;
+  final int cantidad;
+
+  /// Existencia después del movimiento, tal como la guardó el backend.
+  final int saldo;
+  final String autor;
+  final String ocurridoEn;
+  final String? motivo;
+
+  String get tipoLegible => switch (tipo) {
+    'ENTRADA' => 'Entrada',
+    'VENTA' => 'Venta',
+    'DEVOLUCION' => 'Devolución',
+    'AJUSTE' => 'Ajuste',
+    _ => tipo,
+  };
+}
+
 /// Nombre del producto, o su identificador si ya no está en el catálogo.
 String nombreDeProducto(Iterable<ConceptoDeCaja> conceptos, int productoId) {
   for (final concepto in conceptos) {
