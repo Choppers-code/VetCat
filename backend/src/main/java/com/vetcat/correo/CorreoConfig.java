@@ -37,9 +37,13 @@ public class CorreoConfig {
     correo.put("mail.smtp.writetimeout", "5000");
     if (propiedades.seguridad() == CorreoProperties.Seguridad.STARTTLS) {
       correo.put("mail.smtp.starttls.enable", "true");
+      // Si el servidor no ofrece STARTTLS, no se cae a texto plano.
       correo.put("mail.smtp.starttls.required", "true");
+      // JavaMail no comprueba por defecto que el certificado sea del host.
+      correo.put("mail.smtp.ssl.checkserveridentity", "true");
     } else if (propiedades.seguridad() == CorreoProperties.Seguridad.SSL) {
       correo.put("mail.smtp.ssl.enable", "true");
+      correo.put("mail.smtp.ssl.checkserveridentity", "true");
     }
     return enviador;
   }
