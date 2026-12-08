@@ -27,6 +27,43 @@ void main() {
     expect(find.text('Logo guardado'), findsOneWidget);
   });
 
+  testWidgets('cancelar el diálogo no deja el botón ocupado', (tester) async {
+    await abrirConfiguracion(tester, e, pestana: 'Logo');
+
+    e.selectorDeImagen.imagen = null;
+    await tester.tap(find.text('Subir logo'));
+    await tester.pumpAndSettle();
+
+    expect(e.selectorDeImagen.elecciones, 1);
+    expect(e.configuracion.logosSubidos, isEmpty);
+    expect(find.text('Guardando…'), findsNothing);
+    expect(find.text('Subir logo'), findsOneWidget);
+    expect(
+      tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
+      isNotNull,
+    );
+  });
+
+  testWidgets('reemplaza el logo vigente', (tester) async {
+    e.configuracion.logoActual = LogoDeClinica(
+      bytes: pngMinimo,
+      tipo: 'image/png',
+    );
+    await abrirConfiguracion(tester, e, pestana: 'Logo');
+    final nuevo = [...pngMinimo, 0];
+
+    e.selectorDeImagen.imagen = ImagenElegida(
+      bytes: nuevo,
+      tipo: 'image/jpeg',
+      nombre: 'nuevo.jpg',
+    );
+    await tester.tap(find.text('Reemplazar logo'));
+    await tester.pumpAndSettle();
+
+    expect(e.configuracion.logosSubidos.single.$1, nuevo);
+    expect(e.configuracion.logosSubidos.single.$2, 'image/jpeg');
+  });
+
   testWidgets('un archivo que no es PNG ni JPG no se sube', (tester) async {
     await abrirConfiguracion(tester, e, pestana: 'Logo');
 

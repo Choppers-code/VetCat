@@ -13,16 +13,19 @@ class SelectorDeImagenWeb implements SelectorDeImagen {
     final entrada = web.HTMLInputElement()
       ..type = 'file'
       ..accept = 'image/png,image/jpeg';
-    final cambio = Completer<void>();
-    entrada.addEventListener(
-      'change',
-      ((web.Event _) {
-        if (!cambio.isCompleted) cambio.complete();
-      }).toJS,
-    );
+    // El diálogo termina con «change» (hay archivo) o con «cancel» (se cerró).
+    final eleccion = Completer<void>();
+    void terminar(web.Event _) {
+      if (!eleccion.isCompleted) eleccion.complete();
+    }
+
+    entrada.addEventListener('change', terminar.toJS);
+    entrada.addEventListener('cancel', terminar.toJS);
     entrada.click();
-    await cambio.future;
+    await eleccion.future;
     final archivo = entrada.files?.item(0);
+    // Se limpia para poder elegir otra vez el mismo archivo.
+    entrada.value = '';
     if (archivo == null) return null;
     final lector = web.FileReader();
     final leido = Completer<void>();
