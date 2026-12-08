@@ -32,24 +32,24 @@ class PantallaDePersonal extends ConsumerWidget {
         ),
         data: (miembros) => ListView(
           children: [
-            Row(
+            Wrap(
+              spacing: VetcatEspaciado.s,
+              runSpacing: VetcatEspaciado.s,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                Expanded(
-                  child: Text(
-                    'Personal',
-                    style: Theme.of(context).textTheme.headlineMedium,
-                  ),
+                Text(
+                  'Personal',
+                  style: Theme.of(context).textTheme.headlineMedium,
                 ),
                 IconButton(
                   tooltip: 'Actualizar',
                   onPressed: () => ref.invalidate(personalProvider),
                   icon: const Icon(Icons.refresh),
                 ),
-                if (puedeAgregar) ...[
-                  const SizedBox(width: VetcatEspaciado.s),
+                if (puedeAgregar)
                   FilledButton.icon(
-                    // En la fila del título no hay ancho acotado y el mínimo
-                    // del tema es de ancho infinito: aquí se ajusta al texto.
+                    // En una fila sin ancho acotado el mínimo del tema es de
+                    // ancho infinito: aquí el botón se ajusta a su texto.
                     style: FilledButton.styleFrom(
                       minimumSize: const Size(
                         0,
@@ -63,7 +63,6 @@ class PantallaDePersonal extends ConsumerWidget {
                     icon: const Icon(Icons.person_add_alt_1),
                     label: const Text('Nueva persona'),
                   ),
-                ],
               ],
             ),
             const SizedBox(height: VetcatEspaciado.m),
@@ -339,26 +338,27 @@ class _DialogoDeAltaState extends ConsumerState<_DialogoDeAlta> {
   Future<void> _enviar() async {
     if (_roles.isEmpty || !_formulario.currentState!.validate()) return;
     final mensajero = ScaffoldMessenger.of(context);
+    // Se toman antes del await: el diálogo puede desmontarse con el POST en
+    // vuelo y después ni `ref` ni `context` son seguros.
+    final contenedor = ProviderScope.containerOf(context, listen: false);
+    final repositorio = ref.read(repositorioDePersonalProvider);
     setState(() {
       _enviando = true;
       _error = null;
     });
     try {
-      await ref
-          .read(repositorioDePersonalProvider)
-          .agregar(
-            PersonalRequest(
-              correo: _correo.text,
-              nombre: _nombre.text,
-              roles: [
-                for (final rol in rolesDePersonal)
-                  if (_roles.contains(rol)) rol,
-              ],
-            ),
-          );
-      ref.invalidate(personalProvider);
-      if (!mounted) return;
-      Navigator.pop(context);
+      await repositorio.agregar(
+        PersonalRequest(
+          correo: _correo.text,
+          nombre: _nombre.text,
+          roles: [
+            for (final rol in rolesDePersonal)
+              if (_roles.contains(rol)) rol,
+          ],
+        ),
+      );
+      contenedor.invalidate(personalProvider);
+      if (mounted) Navigator.pop(context);
       mensajero.showSnackBar(
         const SnackBar(content: Text('Persona agregada al personal.')),
       );

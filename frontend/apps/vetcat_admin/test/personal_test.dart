@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -332,6 +334,19 @@ void main() {
       expect(e.personal.altas, isEmpty);
     });
 
+    testWidgets('sin nombre no llama al backend', (tester) async {
+      await abrirAlta(tester);
+
+      await tester.enterText(campo('Correo'), 'nueva@vetcat.mx');
+      await elegirRol(tester, 'Veterinario');
+      await tester.tap(find.text('Dar de alta'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Escribe el nombre'), findsOneWidget);
+      expect(find.byType(AlertDialog), findsOneWidget);
+      expect(e.personal.altas, isEmpty);
+    });
+
     testWidgets('sin ningún rol no deja enviar', (tester) async {
       await abrirAlta(tester);
 
@@ -362,6 +377,12 @@ void main() {
 
         expect(find.text(mensaje), findsOneWidget);
         expect(find.byType(AlertDialog), findsOneWidget);
+        expect(find.text('nueva@vetcat.mx'), findsOneWidget);
+        expect(find.text('Nora Vega'), findsOneWidget);
+        expect(
+          tester.widget<CheckboxListTile>(casilla('Veterinario')).value,
+          isTrue,
+        );
         expect(e.personal.altas, isEmpty);
       });
     }
@@ -383,6 +404,29 @@ void main() {
       expect(find.textContaining('no está disponible'), findsOneWidget);
       expect(e.personal.altas, isEmpty);
     });
+
+    testWidgets('si el diálogo se desmonta con el alta en vuelo, refresca y '
+        'avisa', (tester) async {
+      final espera = Completer<void>();
+      e.personal.esperaAlAgregar = espera.future;
+      await abrirAlta(tester);
+      await llenarValido(tester);
+      final listadosAntes = e.personal.listados;
+
+      await tester.tap(find.text('Dar de alta'));
+      await tester.pump();
+
+      // Como tocar fuera: el diálogo se cierra mientras el POST sigue.
+      tester.state<NavigatorState>(find.byType(Navigator).first).pop();
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
+
+      espera.complete();
+      await tester.pumpAndSettle();
+
+      expect(e.personal.listados, greaterThan(listadosAntes));
+      expect(find.text('Persona agregada al personal.'), findsOneWidget);
+    });
   });
 
   testWidgets('el administrador de la clínica ve el botón de alta', (
@@ -397,6 +441,19 @@ void main() {
     await _abrirPantallaConRoles(tester, e, ['veterinario']);
 
     expect(find.text('Nueva persona'), findsNothing);
+  });
+
+  testWidgets('el botón del título cabe a 280 px de ancho', (tester) async {
+    tester.view.physicalSize = const Size(280, 600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    e.personal.lista = [];
+
+    await _abrirPantallaConRoles(tester, e, ['clinica_admin']);
+
+    expect(find.text('Nueva persona'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   test('el modelo lee el contrato y el cuerpo omite un nombre vacío', () {
