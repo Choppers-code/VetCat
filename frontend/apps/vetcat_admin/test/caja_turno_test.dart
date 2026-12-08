@@ -13,6 +13,18 @@ void main() {
     caja = RepositorioDeCajaFalso();
   });
 
+  testWidgets('sin turno_caja se oculta la pestaña del turno', (tester) async {
+    await abrirCaja(tester, entorno: entorno, caja: caja);
+
+    expect(
+      find.descendant(
+        of: find.byType(TabBar),
+        matching: find.text('Turno de caja'),
+      ),
+      findsNothing,
+    );
+  });
+
   testWidgets('recepción abre el turno con su fondo', (tester) async {
     await abrirCaja(
       tester,
