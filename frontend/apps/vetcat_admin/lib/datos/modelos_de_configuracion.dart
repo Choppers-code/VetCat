@@ -241,4 +241,126 @@ class Veterinario {
   final String keycloakId;
   final String? nombre;
 }
+/// Bloqueo de agenda (`/bloqueos`, CON-007 a CON-009). `autorNombre` y
+/// `citas` llegan con #535: si el backend aún no los manda, quedan vacíos.
+class Bloqueo {
+  const Bloqueo({
+    required this.id,
+    required this.inicio,
+    required this.fin,
+    required this.motivo,
+    required this.activo,
+    required this.citasCanceladas,
+    this.veterinarioId,
+    this.consultorioId,
+    this.autorNombre,
+    this.citas = const [],
+  });
+
+  factory Bloqueo.desdeJson(Map<String, Object?> json) => Bloqueo(
+    id: json['id']! as int,
+    veterinarioId: json['veterinarioId'] as int?,
+    consultorioId: json['consultorioId'] as int?,
+    inicio: json['inicio']! as String,
+    fin: json['fin']! as String,
+    motivo: json['motivo']! as String,
+    activo: json['activo']! as bool,
+    autorNombre: json['autorNombre'] as String?,
+    citasCanceladas: json['citasCanceladas'] as int? ?? 0,
+    citas: [
+      for (final cita in json['citas'] as List? ?? const [])
+        CitaDeBloqueo.desdeJson(cita as Map<String, Object?>),
+    ],
+  );
+
+  final int id;
+  final int? veterinarioId;
+  final int? consultorioId;
+  final String inicio;
+  final String fin;
+  final String motivo;
+  final bool activo;
+  final String? autorNombre;
+  final int citasCanceladas;
+  final List<CitaDeBloqueo> citas;
+}
+
+/// Cita cancelada por un bloqueo, con nombres (#535, CON-009).
+class CitaDeBloqueo {
+  const CitaDeBloqueo({
+    required this.id,
+    required this.mascotaNombre,
+    required this.propietarioNombre,
+    required this.inicio,
+    required this.estado,
+  });
+
+  factory CitaDeBloqueo.desdeJson(Map<String, Object?> json) => CitaDeBloqueo(
+    id: json['id']! as int,
+    mascotaNombre: json['mascotaNombre'] as String? ?? 'Mascota',
+    propietarioNombre: json['propietarioNombre'] as String? ?? 'Propietario',
+    inicio: json['inicio']! as String,
+    estado: json['estado']! as String,
+  );
+
+  final int id;
+  final String mascotaNombre;
+  final String propietarioNombre;
+  final String inicio;
+  final String estado;
+}
+
+/// Cuerpo de `POST /bloqueos`: un destino, un rango y un motivo.
+class BloqueoRequest {
+  const BloqueoRequest({
+    required this.inicio,
+    required this.fin,
+    required this.motivo,
+    this.veterinarioId,
+    this.consultorioId,
+  });
+
+  final int? veterinarioId;
+  final int? consultorioId;
+  final String inicio;
+  final String fin;
+  final String motivo;
+
+  Map<String, Object?> aJson() => {
+    'veterinarioId': veterinarioId,
+    'consultorioId': consultorioId,
+    'inicio': inicio,
+    'fin': fin,
+    'motivo': motivo,
+  };
+}
+
+/// Cita de la agenda con nombres, para avisar del bloqueo (CON-008).
+class CitaDeAgenda {
+  const CitaDeAgenda({
+    required this.id,
+    required this.mascotaNombre,
+    required this.propietarioNombre,
+    required this.inicio,
+    required this.fin,
+    required this.estado,
+  });
+
+  factory CitaDeAgenda.desdeJson(Map<String, Object?> json) => CitaDeAgenda(
+    id: json['id']! as int,
+    mascotaNombre: json['mascotaNombre'] as String? ?? 'Mascota',
+    propietarioNombre: json['propietarioNombre'] as String? ?? 'Propietario',
+    inicio: json['inicio']! as String,
+    fin: json['fin']! as String,
+    estado: json['estado']! as String,
+  );
+
+  final int id;
+  final String mascotaNombre;
+  final String propietarioNombre;
+  final String inicio;
+  final String fin;
+  final String estado;
+}
+
 

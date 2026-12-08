@@ -39,3 +39,14 @@ String fechaHoraDePared(String? iso) {
   final hora = partes[1].length >= 5 ? partes[1].substring(0, 5) : partes[1];
   return '${fecha[2]}/${fecha[1]}/${fecha[0]} $hora';
 }
+
+String _dos(int n) => n.toString().padLeft(2, '0');
+
+/// Instante del contrato en la hora del navegador (bloqueos, que llegan en UTC).
+String fechaHoraLocal(String? iso) {
+  if (iso == null || iso.isEmpty) return 'sin fecha';
+  final d = DateTime.tryParse(iso)?.toLocal();
+  if (d == null) return iso;
+  return '${_dos(d.day)}/${_dos(d.month)}/${d.year} '
+      '${_dos(d.hour)}:${_dos(d.minute)}';
+}

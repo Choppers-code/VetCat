@@ -708,6 +708,53 @@ class RepositorioDeConfiguracionFalso implements RepositorioDeConfiguracion {
     if (errorAlListar != null) throw errorAlListar!;
     return listaDeVeterinarios;
   }
+
+  List<Bloqueo> listaDeBloqueos = [];
+  List<CitaDeAgenda> agenda = [];
+  Object? errorAlCrearBloqueo;
+  Object? errorAlEliminarBloqueo;
+  final List<BloqueoRequest> bloqueosCreados = [];
+  final List<int> bloqueosEliminados = [];
+
+  @override
+  Future<List<Bloqueo>> bloqueos(DateTime desde, DateTime hasta) async {
+    if (errorAlListar != null) throw errorAlListar!;
+    return listaDeBloqueos;
+  }
+
+  @override
+  Future<Bloqueo> crearBloqueo(BloqueoRequest bloqueo) async {
+    if (errorAlCrearBloqueo != null) throw errorAlCrearBloqueo!;
+    bloqueosCreados.add(bloqueo);
+    return Bloqueo(
+      id: listaDeBloqueos.length + 1,
+      veterinarioId: bloqueo.veterinarioId,
+      consultorioId: bloqueo.consultorioId,
+      inicio: bloqueo.inicio,
+      fin: bloqueo.fin,
+      motivo: bloqueo.motivo,
+      activo: true,
+      citasCanceladas: agenda.length,
+    );
+  }
+
+  @override
+  Future<Bloqueo> eliminarBloqueo(int id) async {
+    if (errorAlEliminarBloqueo != null) throw errorAlEliminarBloqueo!;
+    bloqueosEliminados.add(id);
+    return listaDeBloqueos.firstWhere((b) => b.id == id);
+  }
+
+  @override
+  Future<List<CitaDeAgenda>> citasDeAgenda({
+    required String desde,
+    required String hasta,
+    int? veterinarioId,
+    int? consultorioId,
+  }) async {
+    if (errorAlListar != null) throw errorAlListar!;
+    return agenda;
+  }
 }
 
 /// Todo lo que una prueba necesita, ya conectado y sin red.

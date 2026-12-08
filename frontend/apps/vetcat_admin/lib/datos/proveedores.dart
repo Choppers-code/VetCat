@@ -112,6 +112,31 @@ final veterinariosProvider = FutureProvider.autoDispose<List<Veterinario>>((
   return ref.watch(repositorioDeConfiguracionProvider).veterinarios();
 });
 
+/// Rango visible de bloqueos: desde hoy hasta 30 días después.
+class RangoDeBloqueos extends Notifier<(DateTime, DateTime)> {
+  @override
+  (DateTime, DateTime) build() {
+    final hoy = DateTime.now();
+    final inicio = DateTime(hoy.year, hoy.month, hoy.day);
+    return (inicio, inicio.add(const Duration(days: 30)));
+  }
+
+  void cambiar((DateTime, DateTime) rango) => state = rango;
+}
+
+final rangoDeBloqueosProvider =
+    NotifierProvider<RangoDeBloqueos, (DateTime, DateTime)>(
+      RangoDeBloqueos.new,
+    );
+
+final bloqueosProvider = FutureProvider.autoDispose<List<Bloqueo>>((ref) {
+  ref.watch(clinicaActivaProvider);
+  final (desde, hasta) = ref.watch(rangoDeBloqueosProvider);
+  return ref
+      .watch(repositorioDeConfiguracionProvider)
+      .bloqueos(desde, hasta.add(const Duration(days: 1)));
+});
+
 /// Personal de la clínica activa; otra clínica no hereda la lista.
 final personalProvider = FutureProvider.autoDispose<List<MiembroDelPersonal>>((
   ref,

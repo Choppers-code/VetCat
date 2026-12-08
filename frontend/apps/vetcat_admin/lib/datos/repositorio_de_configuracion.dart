@@ -125,6 +125,46 @@ class RepositorioDeConfiguracion {
     convertir: (datos) => _lista(datos, Veterinario.desdeJson),
   );
 
+  Future<List<Bloqueo>> bloqueos(DateTime desde, DateTime hasta) =>
+      _api.obtener(
+        '/bloqueos',
+        parametros: {
+          'desde': isoConDesplazamiento(desde),
+          'hasta': isoConDesplazamiento(hasta),
+        },
+        convertir: (datos) => _lista(datos, Bloqueo.desdeJson),
+      );
+
+  Future<Bloqueo> crearBloqueo(BloqueoRequest bloqueo) => _api.enviar(
+    '/bloqueos',
+    cuerpo: bloqueo.aJson(),
+    convertir: (datos) => Bloqueo.desdeJson(datos! as Map<String, Object?>),
+  );
+
+  Future<Bloqueo> eliminarBloqueo(int id) => _api.solicitar(
+    'DELETE',
+    '/bloqueos/$id',
+    convertir: (datos) => Bloqueo.desdeJson(datos! as Map<String, Object?>),
+  );
+
+  /// Citas de la agenda en un rango de fechas (AAAA-MM-DD), con los nombres
+  /// que CON-008 pide mostrar antes de confirmar un bloqueo.
+  Future<List<CitaDeAgenda>> citasDeAgenda({
+    required String desde,
+    required String hasta,
+    int? veterinarioId,
+    int? consultorioId,
+  }) => _api.obtener(
+    '/citas',
+    parametros: {
+      'desde': desde,
+      'hasta': hasta,
+      'veterinarioId': ?veterinarioId,
+      'consultorioId': ?consultorioId,
+    },
+    convertir: (datos) => _lista(datos, CitaDeAgenda.desdeJson),
+  );
+
   static List<T> _lista<T>(
     Object? datos,
     T Function(Map<String, Object?> json) convertir,
@@ -132,6 +172,20 @@ class RepositorioDeConfiguracion {
     for (final elemento in datos! as List)
       convertir(elemento as Map<String, Object?>),
   ];
+}
+
+/// Fecha local con su desplazamiento, como la espera la API en `/bloqueos`
+/// (OffsetDateTime). Se asume que quien usa la consola está en la zona de su
+/// clínica, igual que `InstanteEnHoraLocal` en la app móvil.
+String isoConDesplazamiento(DateTime fecha) {
+  final d = fecha.toLocal();
+  final offset = d.timeZoneOffset;
+  final signo = offset.isNegative ? '-' : '+';
+  final abs = offset.abs();
+  String dos(int n) => n.toString().padLeft(2, '0');
+  return '${d.year}-${dos(d.month)}-${dos(d.day)}'
+      'T${dos(d.hour)}:${dos(d.minute)}:${dos(d.second)}$signo'
+      '${dos(abs.inHours)}:${dos(abs.inMinutes % 60)}';
 }
 
 /// Tipo de la imagen por su firma: PNG o JPG (CON-010).
