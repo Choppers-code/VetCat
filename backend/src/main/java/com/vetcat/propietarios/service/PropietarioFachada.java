@@ -4,6 +4,7 @@ import com.vetcat.propietarios.entity.Propietario;
 import com.vetcat.propietarios.repository.PropietarioRepository;
 import java.util.Collection;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
@@ -74,6 +75,12 @@ public class PropietarioFachada {
   @Transactional(value = "tenantTransactionManager", propagation = Propagation.MANDATORY)
   public boolean mascotaEsDelCliente(long mascotaId, UUID clienteKeycloakId) {
     return propietarios.mascotaEsDelCliente(mascotaId, clienteKeycloakId);
+  }
+
+  /** Cuenta de cliente vinculada al propietario de la mascota activa, si la hay. */
+  @Transactional(value = "tenantTransactionManager", readOnly = true)
+  public Optional<UUID> clienteVinculadoDeMascota(long mascotaId) {
+    return propietarios.clienteVinculadoDeMascota(mascotaId);
   }
 
   /** Nombres de los propietarios activos de la clínica por id; los inactivos no están. */

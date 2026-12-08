@@ -85,6 +85,16 @@ public interface PropietarioRepository extends JpaRepository<Propietario, Long> 
   boolean mascotaEsDelCliente(
       @Param("mascota") long mascota, @Param("cliente") java.util.UUID cliente);
 
+  /** Cuenta de cliente vinculada al propietario de la mascota activa, si existe. */
+  @Query(
+      value =
+          "SELECT v.keycloak_id FROM mascota m "
+              + "JOIN propietario p ON p.id = m.propietario_id "
+              + "JOIN vinculacion_portal v ON v.propietario_id = p.id "
+              + "WHERE m.id = :mascota AND m.activo AND p.activo",
+      nativeQuery = true)
+  Optional<java.util.UUID> clienteVinculadoDeMascota(@Param("mascota") long mascota);
+
   /**
    * Id del propietario, activo o no, con un candado exclusivo hasta el fin de la transacción:
    * espera a quien lo retenga con {@link #compartirActivo} y le hace esperar.
