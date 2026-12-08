@@ -5,8 +5,10 @@ import static org.assertj.core.api.Assertions.fail;
 
 import com.vetcat.catalogo.service.CatalogoFachada;
 import com.vetcat.planes.dto.PagoPlanRequest;
+import com.vetcat.planes.dto.PlanAsignadoResponse;
 import com.vetcat.planes.service.PagoPlanInvalidoException;
 import com.vetcat.planes.service.PagoPlanService;
+import com.vetcat.planes.service.PlanesService;
 import com.vetcat.planes.service.SuspensionDeClinicasService;
 import com.vetcat.plataforma.dto.BajaClinicaRequest;
 import com.vetcat.plataforma.entity.AccionDePlataforma;
@@ -45,8 +47,8 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /**
- * Carreras entre las rutas que cambian el estado de una clínica (CLI-004, CLI-006, PLA-006 y
- * PLA-007): la baja es terminal y ninguna transición concurrente la pisa.
+ * Carreras entre las rutas que cambian el estado de una clínica (CLI-004, CLI-006, PLA-002, PLA-006
+ * y PLA-007): la baja es terminal y ninguna transición concurrente la pisa.
  *
  * <p>Cada prueba abre dos transacciones reales contra PostgreSQL. Una conserva el bloqueo de la
  * fila de la clínica y la otra compite por ella; el orden se controla con latches y con {@code
@@ -67,6 +69,7 @@ class ConcurrenciaDeEstadosTest {
   static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:17.11-alpine");
 
   private static Long plan;
+  private static Long planAlterno;
 
   @DynamicPropertySource
   static void propiedades(DynamicPropertyRegistry registro) {
@@ -95,6 +98,10 @@ class ConcurrenciaDeEstadosTest {
               "INSERT INTO catalogo.plan (nombre) VALUES ('Plan concurrencia') RETURNING id");
       rs.next();
       plan = rs.getLong(1);
+      rs =
+          s.executeQuery("INSERT INTO catalogo.plan (nombre) VALUES ('Plan alterno') RETURNING id");
+      rs.next();
+      planAlterno = rs.getLong(1);
     }
   }
 
@@ -102,6 +109,7 @@ class ConcurrenciaDeEstadosTest {
   @Autowired CatalogoFachada catalogo;
   @Autowired AdministracionDeClinicasService administracion;
   @Autowired PagoPlanService pagos;
+  @Autowired PlanesService planes;
   @Autowired SuspensionDeClinicasService suspension;
   @Autowired AuditoriaService auditoria;
 
@@ -264,6 +272,43 @@ class ConcurrenciaDeEstadosTest {
         .hasMessageContaining("dada de baja");
     assertThat(estado(clinica)).isEqualTo("BAJA");
     assertThat(cantidadDePagos(clinica)).isZero();
+  }
+
+  @Test
+  void unaAsignacionConcurrenteNoRevierteUnaBaja() throws Exception {
+    long clinica = clinica("Carrera asignación", "ACTIVA", null);
+    String nombre = nombre(clinica);
+    CountDownLatch bajaBloqueada = new CountDownLatch(1);
+    CountDownLatch seguirBaja = new CountDownLatch(1);
+
+    Future<?> baja =
+        hilos.submit(
+            () ->
+                transaccion.executeWithoutResult(
+                    estado -> {
+                      catalogo.bloquearClinica(clinica);
+                      bajaBloqueada.countDown();
+                      esperar(seguirBaja);
+                      administracion.darDeBaja(clinica, new BajaClinicaRequest(nombre), ACTOR);
+                    }));
+
+    Future<PlanAsignadoResponse> asignacion =
+        hilos.submit(
+            () -> {
+              esperar(bajaBloqueada);
+              return planes.asignar(clinica, planAlterno, ACTOR);
+            });
+
+    esperarBloqueoDeFila();
+    seguirBaja.countDown();
+
+    baja.get(30, TimeUnit.SECONDS);
+    asignacion.get(30, TimeUnit.SECONDS);
+    assertThat(estado(clinica)).isEqualTo("BAJA");
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT plan_id FROM catalogo.clinica WHERE id = ?", Long.class, clinica))
+        .isEqualTo(planAlterno);
   }
 
   @Test
