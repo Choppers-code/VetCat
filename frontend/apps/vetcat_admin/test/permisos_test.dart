@@ -39,7 +39,7 @@ void main() {
     );
   });
 
-  test('«Mi plan» exige clínica abierta y rol clinica_admin', () {
+  test('«Mi plan» y Personal exigen clínica abierta y rol clinica_admin', () {
     final sinClinica = ConSesion(
       identidad: SesionFalsa(),
       clinicas: [clinica(1)],
@@ -58,5 +58,8 @@ void main() {
     expect(redirigir(sinClinica, Uri.parse(Rutas.miPlan)), Rutas.clinicas);
     expect(redirigir(conClinica, Uri.parse(Rutas.miPlan)), isNull);
     expect(redirigir(otroRol, Uri.parse(Rutas.miPlan)), Rutas.sinPermiso);
+    expect(redirigir(sinClinica, Uri.parse(Rutas.personal)), Rutas.clinicas);
+    expect(redirigir(conClinica, Uri.parse(Rutas.personal)), isNull);
+    expect(redirigir(otroRol, Uri.parse(Rutas.personal)), Rutas.sinPermiso);
   });
 }

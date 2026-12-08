@@ -19,7 +19,8 @@ String? redirigir(EstadoDeSesion estado, Uri ubicacion) {
   if (Rutas.pertenece(ruta, Rutas.plataforma) && !estado.esSuperAdmin) {
     return Rutas.sinPermiso;
   }
-  if (ruta == Rutas.miPlan) {
+  // Todo el área de la clínica es de su administrador.
+  if (Rutas.pertenece(ruta, Rutas.clinica)) {
     if (estado.clinica == null) {
       return estado.clinicas.isEmpty ? Rutas.sinPermiso : Rutas.clinicas;
     }
