@@ -1,0 +1,36 @@
+# syntax=docker/dockerfile:1
+# Imagen de la consola web: Flutter Web empaquetada en Nginx.
+#
+# El artefacto se compila antes, con la misma versión de Flutter del CI
+# (3.47.2), porque las --dart-define de Keycloak y de la API dependen del
+# entorno y no hay imagen de Flutter fijada en esa versión:
+#
+#   cd frontend/apps/vetcat_admin
+#   flutter build web --release \
+#     --dart-define=KEYCLOAK_EMISOR=https://kc.ejemplo/realms/vetcat \
+#     --dart-define=API_BASE_URL=https://api.ejemplo/api/v1
+#   docker build -f infrastructure/docker/consola.Dockerfile -t vetcat-consola .
+#
+# .github/workflows/publicar-imagenes.yml hace esos dos pasos y publica el
+# resultado en GHCR con el SHA como etiqueta.
+FROM nginx:1.29-alpine
+
+# La consola usa URLs con ruta (/admin/callback): sin el respaldo a
+# index.html, recargar en una de esas rutas devuelve 404.
+RUN cat > /etc/nginx/conf.d/default.conf <<'EOF'
+server {
+    listen 80;
+    server_name _;
+    root /usr/share/nginx/html;
+    index index.html;
+
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+}
+EOF
+
+COPY build/web /usr/share/nginx/html
+EXPOSE 80
+HEALTHCHECK --interval=30s --timeout=3s --start-period=5s \
+  CMD wget -q -O /dev/null http://127.0.0.1/ || exit 1
