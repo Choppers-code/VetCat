@@ -246,6 +246,36 @@ void main() {
       expect(find.text('Próxima'), findsOneWidget);
     });
 
+    testWidgets('con refuerzo solo la dosis vigente lleva etiqueta (#483)', (
+      tester,
+    ) async {
+      // Como lo manda el backend: agrupado por vacuna, la más reciente
+      // primero, y la dosis anterior ya superada llega con vencida: false.
+      portal.carnetDe = [
+        CarnetVacunaResponse(
+          vacunaId: 1,
+          vacunaNombre: 'Rabia',
+          fechaAplicacion: DateTime(2026, 1, 10),
+          proximaDosis: DateTime(2027, 1, 10),
+          vencida: false,
+        ),
+        CarnetVacunaResponse(
+          vacunaId: 1,
+          vacunaNombre: 'Rabia',
+          fechaAplicacion: DateTime(2025, 1, 10),
+          proximaDosis: DateTime(2026, 1, 10),
+          vencida: false,
+        ),
+      ];
+      await abrirLuna(tester);
+
+      expect(find.text('Próxima'), findsOneWidget);
+      expect(find.text('Vencida'), findsNothing);
+      expect(find.text('Próxima dosis: 10/01/2027'), findsOneWidget);
+      expect(find.text('Próxima dosis: 10/01/2026'), findsNothing);
+      expect(find.text('Aplicada: 10/01/2025'), findsOneWidget);
+    });
+
     testWidgets('sin vacunas lo dice', (tester) async {
       await abrirLuna(tester);
 

@@ -41,7 +41,7 @@ class CarnetDeMiMascota extends ConsumerWidget {
                   ? const Text('Aún no hay vacunas registradas')
                   : Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [for (final d in dosis) _TarjetaDeDosis(d)],
+                      children: _tarjetas(dosis),
                     ),
             ),
       ],
@@ -49,10 +49,21 @@ class CarnetDeMiMascota extends ConsumerWidget {
   }
 }
 
+/// El backend agrupa por vacuna con la aplicación más reciente primero: la
+/// primera de cada vacuna es la vigente. Las anteriores ya las reemplazó un
+/// refuerzo, así que no llevan etiqueta ni una próxima dosis que ya no cuenta.
+List<Widget> _tarjetas(List<CarnetVacunaResponse> dosis) {
+  final vistas = <int>{};
+  return [
+    for (final d in dosis) _TarjetaDeDosis(d, vigente: vistas.add(d.vacunaId)),
+  ];
+}
+
 class _TarjetaDeDosis extends StatelessWidget {
-  const _TarjetaDeDosis(this.dosis);
+  const _TarjetaDeDosis(this.dosis, {required this.vigente});
 
   final CarnetVacunaResponse dosis;
+  final bool vigente;
 
   @override
   Widget build(BuildContext context) {
@@ -69,7 +80,9 @@ class _TarjetaDeDosis extends StatelessWidget {
               children: [
                 Expanded(child: Text(d.vacunaNombre, style: tema.titleSmall)),
                 const SizedBox(width: VetcatEspaciado.s),
-                if (d.vencida)
+                if (!vigente)
+                  const SizedBox.shrink()
+                else if (d.vencida)
                   const _Etiqueta(
                     'Vencida',
                     fondo: VetcatColores.error,
@@ -85,7 +98,7 @@ class _TarjetaDeDosis extends StatelessWidget {
             ),
             const SizedBox(height: VetcatEspaciado.s),
             Text('Aplicada: ${_fecha(d.fechaAplicacion)}'),
-            Text('Próxima dosis: ${_fecha(d.proximaDosis)}'),
+            if (vigente) Text('Próxima dosis: ${_fecha(d.proximaDosis)}'),
           ],
         ),
       ),
