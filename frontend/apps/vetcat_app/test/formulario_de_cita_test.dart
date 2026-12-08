@@ -237,6 +237,15 @@ void main() {
       expect(find.text('Rex'), findsNothing); // de baja
     });
 
+    testWidgets('el botón Día muestra la fecha dd/MM/yyyy, no ISO', (
+      tester,
+    ) async {
+      await abrir(tester);
+
+      expect(find.text('04/12/2026'), findsOneWidget);
+      expect(find.text('2026-12-04'), findsNothing);
+    });
+
     testWidgets('sin franja elegida no se puede crear', (tester) async {
       await abrir(tester);
       await elegirMascota(tester);

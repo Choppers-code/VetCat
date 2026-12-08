@@ -24,9 +24,15 @@ String _texto(Object error) => switch (error) {
   _ => textoDeError(error),
 };
 
+/// La fecha que viaja a la API: el contrato pide `aaaa-mm-dd`.
 String _fechaIso(DateTime f) =>
     '${f.year.toString().padLeft(4, '0')}-'
     '${f.month.toString().padLeft(2, '0')}-${f.day.toString().padLeft(2, '0')}';
+
+/// La fecha que se lee en pantalla, como en la ficha y la agenda.
+String _fechaCorta(DateTime f) =>
+    '${f.day.toString().padLeft(2, '0')}/'
+    '${f.month.toString().padLeft(2, '0')}/${f.year}';
 
 String _hora(DateTime h) =>
     '${h.hour.toString().padLeft(2, '0')}:${h.minute.toString().padLeft(2, '0')}';
@@ -298,7 +304,7 @@ class _Estado extends ConsumerState<FormularioDeCita> {
           OutlinedButton.icon(
             onPressed: _elegirFecha,
             icon: const Icon(Icons.event),
-            label: Text(_fechaIso(_fecha)),
+            label: Text(_fechaCorta(_fecha)),
           ),
           const SizedBox(height: VetcatEspaciado.m),
           Text('Duración', style: Theme.of(context).textTheme.titleSmall),
