@@ -17,6 +17,10 @@ abstract final class Rutas {
 
   static String clienteMascota(int id) => '$clienteMascotas/$id';
 
+  static String clienteCita(int id) => '$clienteCitas/$id';
+
+  static String cancelacion(int id) => '$cancelaciones/$id';
+
   static String mascota(int id) => '$propietarios/mascotas/$id';
 
   static String consulta(int id) => '$veterinario/consultas/$id';

@@ -11,6 +11,11 @@ const rolesConNotificaciones = {'cliente', 'veterinario'};
 bool tieneNotificaciones(Iterable<String> roles) =>
     roles.any(rolesConNotificaciones.contains);
 
+/// Tamaño máximo de la bandeja: el mayor `limite` que acepta el backend. El
+/// contrato no tiene paginación ni total, así que una respuesta llena puede
+/// significar que hay avisos más antiguos fuera de la lista.
+const limiteDeLaBandeja = 100;
+
 /// Un aviso de la bandeja (`NotificacionResponse`, NOT-005). El texto es
 /// general: el backend no manda datos clínicos. La referencia interna se
 /// vuelve a autorizar al abrir el destino.
@@ -84,12 +89,13 @@ class RepositorioDeNotificaciones {
 
   /// Avisos de la clínica activa, del más reciente al más antiguo, con el
   /// contador de no leídas. El backend ya descarta los de más de 90 días.
-  Future<BandejaDeNotificaciones> bandeja({int limite = 50}) => _api.obtener(
-    '/notificaciones',
-    parametros: {'limite': limite},
-    convertir: (d) =>
-        BandejaDeNotificaciones.fromJson(d! as Map<String, Object?>),
-  );
+  Future<BandejaDeNotificaciones> bandeja({int limite = limiteDeLaBandeja}) =>
+      _api.obtener(
+        '/notificaciones',
+        parametros: {'limite': limite},
+        convertir: (d) =>
+            BandejaDeNotificaciones.fromJson(d! as Map<String, Object?>),
+      );
 
   /// Avisos sin leer de la bandeja vigente.
   Future<int> contador() => _api.obtener(

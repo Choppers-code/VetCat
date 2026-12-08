@@ -18,7 +18,11 @@ String _cuando(DateTime d) =>
 /// veterinario (AGE-009). Aprobar cancela la cita; rechazar la deja como está
 /// y el cliente ve el motivo si se escribió uno.
 class BandejaDeCancelaciones extends ConsumerWidget {
-  const BandejaDeCancelaciones({super.key});
+  const BandejaDeCancelaciones({this.resaltarId, super.key});
+
+  /// Solicitud que trae el aviso abierto (puede ser su id o el de la cita):
+  /// se muestra primero y destacada. Si ya no está pendiente, se avisa.
+  final int? resaltarId;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -31,25 +35,72 @@ class BandejaDeCancelaciones extends ConsumerWidget {
           textoDeSolicitud(e),
           alReintentar: () => ref.invalidate(cancelacionesPendientesProvider),
         ),
-        data: (lista) => lista.isEmpty
-            ? const VetcatMensaje('No hay solicitudes de cancelación.')
-            : ListView.separated(
-                padding: const EdgeInsets.all(VetcatEspaciado.m),
-                itemCount: lista.length,
-                separatorBuilder: (_, _) =>
-                    const SizedBox(height: VetcatEspaciado.s),
-                itemBuilder: (_, i) =>
-                    _Solicitud(key: ValueKey(lista[i].id), solicitud: lista[i]),
+        data: (lista) {
+          if (lista.isEmpty) {
+            return const VetcatMensaje('No hay solicitudes de cancelación.');
+          }
+          final buscada = resaltarId;
+          final resaltada = buscada == null
+              ? null
+              : lista
+                    .where((s) => s.id == buscada || s.cita.id == buscada)
+                    .firstOrNull;
+          final ordenadas = resaltada == null
+              ? lista
+              : [
+                  resaltada,
+                  for (final s in lista)
+                    if (!identical(s, resaltada)) s,
+                ];
+          return Column(
+            children: [
+              if (buscada != null && resaltada == null)
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    VetcatEspaciado.m,
+                    VetcatEspaciado.m,
+                    VetcatEspaciado.m,
+                    0,
+                  ),
+                  child: Card(
+                    child: ListTile(
+                      leading: Icon(Icons.info_outline),
+                      title: Text(
+                        'La solicitud de ese aviso ya no está pendiente.',
+                      ),
+                    ),
+                  ),
+                ),
+              Expanded(
+                child: ListView.separated(
+                  padding: const EdgeInsets.all(VetcatEspaciado.m),
+                  itemCount: ordenadas.length,
+                  separatorBuilder: (_, _) =>
+                      const SizedBox(height: VetcatEspaciado.s),
+                  itemBuilder: (_, i) => _Solicitud(
+                    key: ValueKey(ordenadas[i].id),
+                    solicitud: ordenadas[i],
+                    resaltada: identical(ordenadas[i], resaltada),
+                  ),
+                ),
               ),
+            ],
+          );
+        },
       ),
     );
   }
 }
 
 class _Solicitud extends ConsumerStatefulWidget {
-  const _Solicitud({required this.solicitud, super.key});
+  const _Solicitud({
+    required this.solicitud,
+    this.resaltada = false,
+    super.key,
+  });
 
   final SolicitudDeCancelacion solicitud;
+  final bool resaltada;
 
   @override
   ConsumerState<_Solicitud> createState() => _SolicitudState();
@@ -100,6 +151,12 @@ class _SolicitudState extends ConsumerState<_Solicitud> {
     final cita = solicitud.cita;
     final tema = Theme.of(context).textTheme;
     return Card(
+      shape: widget.resaltada
+          ? RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(VetcatRadios.xl),
+              side: const BorderSide(color: VetcatColores.principal, width: 2),
+            )
+          : null,
       child: Padding(
         padding: const EdgeInsets.all(VetcatEspaciado.m),
         child: Column(

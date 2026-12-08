@@ -95,12 +95,14 @@ class _AreaDeClinicaState extends ConsumerState<AreaDeClinica> {
       appBar: AppBar(
         title: Text(widget.estado.sesion.nombre),
         actions: [
-          // La campana solo se dibuja para cliente y veterinario (NOT-009).
-          CampanaDeNotificaciones(
-            ruta: vista == Vista.profesional
-                ? Rutas.notificaciones
-                : Rutas.clienteNotificaciones,
-          ),
+          // Sin portal la campana llevaría a «sin portal»: no se dibuja. Con
+          // portal, solo aparece para cliente y veterinario (NOT-009).
+          if (!sinPortal)
+            CampanaDeNotificaciones(
+              ruta: vista == Vista.profesional
+                  ? Rutas.notificaciones
+                  : Rutas.clienteNotificaciones,
+            ),
           MenuDeSesion(estado: widget.estado),
         ],
       ),

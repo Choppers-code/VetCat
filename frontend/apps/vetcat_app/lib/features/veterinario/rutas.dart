@@ -56,6 +56,15 @@ final rutasDeVeterinario = ShellRoute(
         GoRoute(
           path: 'cancelaciones',
           builder: (context, state) => const BandejaDeCancelaciones(),
+          routes: [
+            GoRoute(
+              path: ':id',
+              // El aviso abre su solicitud: se destaca y se muestra primero.
+              builder: (context, state) => BandejaDeCancelaciones(
+                resaltarId: int.tryParse(state.pathParameters['id']!),
+              ),
+            ),
+          ],
         ),
         GoRoute(
           path: 'notificaciones',

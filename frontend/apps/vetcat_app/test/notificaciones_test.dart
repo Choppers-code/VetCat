@@ -3,14 +3,22 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:vetcat_app/features/agenda/bandeja_de_cancelaciones.dart';
+import 'package:vetcat_app/features/agenda/repositorio_de_cancelaciones.dart';
+import 'package:vetcat_app/features/cliente/ficha_de_mi_cita.dart';
+import 'package:vetcat_app/features/cliente/repositorio_del_portal.dart';
 import 'package:vetcat_app/features/expediente/repositorio_de_expediente.dart';
 import 'package:vetcat_app/features/notificaciones/campana_de_notificaciones.dart';
 import 'package:vetcat_app/features/notificaciones/pantalla_de_notificaciones.dart';
 import 'package:vetcat_app/features/notificaciones/repositorio_de_notificaciones.dart';
 import 'package:vetcat_app/features/sesion/controlador_de_clinica.dart';
+import 'package:vetcat_app/features/sesion/vista.dart';
+import 'package:vetcat_core/vetcat_core.dart';
 import 'package:vetcat_ui/vetcat_ui.dart';
 
 import 'apoyo.dart';
+import 'apoyo_portal.dart';
+import 'bandeja_de_cancelaciones_test.dart' show CancelacionesFalsas, solicitud;
 
 /// Bandeja en memoria: cuenta las llamadas para comprobar quién pide la API y
 /// actualiza su estado como lo haría el backend.
@@ -24,10 +32,14 @@ class NotificacionesFalsas implements RepositorioDeNotificaciones {
   int llamadasContador = 0;
   int llamadasTodas = 0;
   final marcadas = <int>[];
+  final limitesPedidos = <int>[];
 
   @override
-  Future<BandejaDeNotificaciones> bandeja({int limite = 50}) async {
+  Future<BandejaDeNotificaciones> bandeja({
+    int limite = limiteDeLaBandeja,
+  }) async {
     llamadasBandeja++;
+    limitesPedidos.add(limite);
     if (errorBandeja != null) throw errorBandeja!;
     return BandejaDeNotificaciones(
       notificaciones: [...avisos],
@@ -77,14 +89,30 @@ Notificacion aviso({
   String texto = 'Tienes una cita próxima.',
   bool leida = false,
   DateTime? creadaEn,
+  String? referenciaTipo,
+  int? referenciaId,
 }) => Notificacion(
   id: id,
   tipo: 'RECORDATORIO',
   titulo: titulo,
   texto: texto,
+  referenciaTipo: referenciaTipo,
+  referenciaId: referenciaId,
   leida: leida,
   creadaEn: creadaEn ?? DateTime(2026, 12, 8, 9, 30),
 );
+
+CitaPortalResponse citaPortal(int id, DateTime inicio, {String? motivo}) =>
+    CitaPortalResponse(
+      id: id,
+      mascotaId: 9,
+      mascotaNombre: 'Luna',
+      inicio: inicio,
+      fin: inicio.add(const Duration(minutes: 30)),
+      estado: EstadoDeCita.confirmada,
+      tipo: 'CONSULTORIO',
+      motivo: motivo,
+    );
 
 void main() {
   late NotificacionesFalsas notificaciones;
@@ -146,6 +174,51 @@ void main() {
       ProviderScope(
         retry: (_, _) => null,
         overrides: overrides(roles),
+        child: MaterialApp.router(
+          theme: VetcatTema.claro,
+          routerConfig: router,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  /// Bandeja dentro de un router real: así se comprueba a dónde lleva tocar.
+  Future<void> abrirRutas(
+    WidgetTester tester, {
+    Vista vista = Vista.profesional,
+  }) async {
+    final router = GoRouter(
+      initialLocation: '/avisos',
+      routes: [
+        GoRoute(
+          path: '/avisos',
+          builder: (context, state) => PantallaDeNotificaciones(vista: vista),
+        ),
+        GoRoute(
+          path: '/cliente/citas/:id',
+          builder: (context, state) =>
+              Scaffold(body: Text('cita ${state.pathParameters['id']}')),
+        ),
+        GoRoute(
+          path: '/veterinario/agenda',
+          builder: (context, state) => const Scaffold(body: Text('agenda')),
+        ),
+        GoRoute(
+          path: '/veterinario/cancelaciones/:id',
+          builder: (context, state) =>
+              Scaffold(body: Text('cancelación ${state.pathParameters['id']}')),
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+    tester.view.physicalSize = const Size(800, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      ProviderScope(
+        retry: (_, _) => null,
+        overrides: overrides(const ['veterinario', 'cliente']),
         child: MaterialApp.router(
           theme: VetcatTema.claro,
           routerConfig: router,
@@ -408,6 +481,242 @@ void main() {
 
       expect(find.text('No tienes avisos por ahora.'), findsOneWidget);
       expect(notificaciones.llamadasContador, 1);
+    });
+  });
+
+  group('límite', () {
+    testWidgets('pide el máximo del backend y avisa si la lista está llena', (
+      tester,
+    ) async {
+      notificaciones
+        ..avisos = [
+          for (var i = 1; i <= limiteDeLaBandeja; i++)
+            aviso(id: i, titulo: 'Aviso $i'),
+        ]
+        ..noLeidas = limiteDeLaBandeja;
+      await abrir(tester);
+
+      expect(notificaciones.limitesPedidos, [limiteDeLaBandeja]);
+      expect(
+        find.textContaining('Se muestran los 100 avisos más recientes'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('con menos del máximo no avisa de truncado', (tester) async {
+      notificaciones
+        ..avisos = [
+          for (var i = 1; i < limiteDeLaBandeja; i++)
+            aviso(id: i, titulo: 'Aviso $i'),
+        ]
+        ..noLeidas = limiteDeLaBandeja - 1;
+      await abrir(tester);
+
+      expect(notificaciones.limitesPedidos, [limiteDeLaBandeja]);
+      expect(find.textContaining('Se muestran los'), findsNothing);
+    });
+  });
+
+  group('abrir el destino', () {
+    testWidgets('un aviso de cita lleva a la cita del cliente y la marca', (
+      tester,
+    ) async {
+      notificaciones
+        ..avisos = [aviso(referenciaTipo: 'cita', referenciaId: 7)]
+        ..noLeidas = 1;
+      await abrirRutas(tester, vista: Vista.cliente);
+
+      await tester.tap(find.text('Recordatorio de cita'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('cita 7'), findsOneWidget);
+      expect(notificaciones.marcadas, [1]);
+    });
+
+    testWidgets('un aviso de cita del personal lleva a la agenda', (
+      tester,
+    ) async {
+      notificaciones.avisos = [
+        aviso(referenciaTipo: 'cita', referenciaId: 7, leida: true),
+      ];
+      await abrirRutas(tester);
+
+      await tester.tap(find.text('Recordatorio de cita'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('agenda'), findsOneWidget);
+    });
+
+    testWidgets('un aviso de solicitud lleva a la bandeja de cancelaciones', (
+      tester,
+    ) async {
+      notificaciones.avisos = [
+        aviso(referenciaTipo: 'solicitud_cancelacion', referenciaId: 9),
+      ];
+      await abrirRutas(tester);
+
+      await tester.tap(find.text('Recordatorio de cita'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('cancelación 9'), findsOneWidget);
+    });
+
+    testWidgets('una referencia desconocida no inventa pantalla', (
+      tester,
+    ) async {
+      notificaciones.avisos = [
+        aviso(referenciaTipo: 'vacuna', referenciaId: 3),
+      ];
+      await abrir(tester);
+
+      await tester.tap(find.text('Recordatorio de cita'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Este aviso no tiene un destino que se pueda abrir.'),
+        findsOneWidget,
+      );
+      expect(find.byType(PantallaDeNotificaciones), findsOneWidget);
+    });
+
+    testWidgets('sin referencia no inventa pantalla', (tester) async {
+      notificaciones.avisos = [aviso(leida: true)];
+      await abrir(tester);
+
+      await tester.tap(find.text('Recordatorio de cita'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Este aviso no tiene un destino que se pueda abrir.'),
+        findsOneWidget,
+      );
+    });
+  });
+
+  group('ficha de mi cita', () {
+    late PortalFalso portal;
+
+    setUp(() => portal = PortalFalso());
+
+    Future<void> abrirCita(WidgetTester tester, int id) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          retry: (_, _) => null,
+          overrides: [
+            repositorioDelPortalProvider.overrideWithValue(portal),
+            clinicaIdProvider.overrideWithValue(1),
+          ],
+          child: MaterialApp(
+            theme: VetcatTema.claro,
+            home: FichaDeMiCita(id: id),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('muestra la cita referida', (tester) async {
+      portal.citasDe = [
+        citaPortal(7, DateTime(2026, 12, 8, 10), motivo: 'Vacuna anual'),
+      ];
+      await abrirCita(tester, 7);
+
+      expect(find.text('Luna'), findsOneWidget);
+      expect(find.text('Vacuna anual'), findsOneWidget);
+      expect(find.text('Confirmada'), findsOneWidget);
+    });
+
+    testWidgets('si el id ya no está lo dice y ofrece la lista', (
+      tester,
+    ) async {
+      portal.citasDe = [citaPortal(7, DateTime(2026, 12, 8, 10))];
+      await abrirCita(tester, 99);
+
+      expect(find.textContaining('ya no está disponible'), findsOneWidget);
+      expect(find.text('Ir a Mis citas'), findsOneWidget);
+    });
+
+    testWidgets('un fallo de la lista se puede reintentar', (tester) async {
+      portal.error = errorDeApi(500, 'SQL: boom');
+      await abrirCita(tester, 7);
+
+      expect(find.textContaining('SQL'), findsNothing);
+      expect(find.text('Reintentar'), findsOneWidget);
+    });
+  });
+
+  group('solicitud del aviso', () {
+    late CancelacionesFalsas cancelaciones;
+
+    setUp(() => cancelaciones = CancelacionesFalsas());
+
+    Future<void> abrirCancelaciones(
+      WidgetTester tester, {
+      int? resaltar,
+    }) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            repositorioDeCancelacionesProvider.overrideWithValue(cancelaciones),
+            clinicaIdProvider.overrideWithValue(1),
+          ],
+          child: MaterialApp(
+            theme: VetcatTema.claro,
+            home: BandejaDeCancelaciones(resaltarId: resaltar),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('destaca y pone primero la solicitud del aviso', (
+      tester,
+    ) async {
+      cancelaciones.lista = [
+        solicitud(1, 10, 'Primera'),
+        solicitud(2, 11, 'La del aviso'),
+      ];
+      await abrirCancelaciones(tester, resaltar: 2);
+
+      final delAviso = find.text('Motivo del cliente: La del aviso');
+      expect(delAviso, findsOneWidget);
+      expect(
+        tester.getTopLeft(delAviso).dy,
+        lessThan(
+          tester.getTopLeft(find.text('Motivo del cliente: Primera')).dy,
+        ),
+      );
+      final tarjeta = tester.widget<Card>(
+        find.ancestor(of: delAviso, matching: find.byType(Card)).first,
+      );
+      expect(tarjeta.shape, isNotNull);
+    });
+
+    testWidgets('también encuentra la solicitud por el id de la cita', (
+      tester,
+    ) async {
+      cancelaciones.lista = [
+        solicitud(1, 10, 'Primera'),
+        solicitud(2, 11, 'La del aviso'),
+      ];
+      await abrirCancelaciones(tester, resaltar: 11);
+
+      expect(
+        tester.getTopLeft(find.text('Motivo del cliente: La del aviso')).dy,
+        lessThan(
+          tester.getTopLeft(find.text('Motivo del cliente: Primera')).dy,
+        ),
+      );
+    });
+
+    testWidgets('si ya no está pendiente lo dice', (tester) async {
+      cancelaciones.lista = [solicitud(1, 10, 'Primera')];
+      await abrirCancelaciones(tester, resaltar: 99);
+
+      expect(
+        find.text('La solicitud de ese aviso ya no está pendiente.'),
+        findsOneWidget,
+      );
     });
   });
 }

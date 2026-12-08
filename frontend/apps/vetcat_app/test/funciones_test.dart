@@ -69,6 +69,23 @@ void main() {
       expect(find.text(mensajeSinPortal), findsNothing);
     });
 
+    testWidgets('sin portal no se dibuja la campana de avisos', (tester) async {
+      conSesion(['cliente'], []);
+      await e.entrar(tester);
+
+      expect(find.text(mensajeSinPortal), findsOneWidget);
+      expect(find.byTooltip('Avisos'), findsNothing);
+    });
+
+    testWidgets('con portal el cliente ve la campana de avisos', (
+      tester,
+    ) async {
+      conSesion(['cliente'], ['portal_cliente']);
+      await e.entrar(tester);
+
+      expect(find.byTooltip('Avisos'), findsOneWidget);
+    });
+
     testWidgets(
       'cliente y personal: sin portal no se ofrece cambiar de vista',
       (tester) async {
