@@ -109,6 +109,62 @@ class MovimientoDeInventario {
   };
 }
 
+/// Producto en o bajo su mínimo (INV-007).
+class AlertaDeStockBajo {
+  const AlertaDeStockBajo({
+    required this.productoId,
+    required this.existencia,
+    required this.stockMinimo,
+  });
+
+  factory AlertaDeStockBajo.desdeJson(Map<String, Object?> json) =>
+      AlertaDeStockBajo(
+        productoId: _entero(json, 'productoId'),
+        existencia: _entero(json, 'existencia'),
+        stockMinimo: _entero(json, 'stockMinimo'),
+      );
+
+  final int productoId;
+  final int existencia;
+  final int stockMinimo;
+}
+
+/// Entrada con existencias caducada o que caduca en 30 días (INV-008).
+class AlertaDeCaducidad {
+  const AlertaDeCaducidad({
+    required this.productoId,
+    required this.entradaId,
+    required this.fechaCaducidad,
+    required this.restante,
+    required this.diasRestantes,
+  });
+
+  factory AlertaDeCaducidad.desdeJson(Map<String, Object?> json) =>
+      AlertaDeCaducidad(
+        productoId: _entero(json, 'productoId'),
+        entradaId: _entero(json, 'entradaId'),
+        fechaCaducidad: _texto(json, 'fechaCaducidad'),
+        restante: _entero(json, 'restante'),
+        diasRestantes: _entero(json, 'diasRestantes'),
+      );
+
+  final int productoId;
+  final int entradaId;
+  final String fechaCaducidad;
+  final int restante;
+
+  /// Negativo si ya caducó; lo calcula el backend.
+  final int diasRestantes;
+
+  bool get caducada => diasRestantes < 0;
+
+  String get estado => caducada
+      ? 'Caducada hace ${-diasRestantes} día(s)'
+      : diasRestantes == 0
+      ? 'Caduca hoy'
+      : 'Vence en $diasRestantes día(s)';
+}
+
 /// Nombre del producto, o su identificador si ya no está en el catálogo.
 String nombreDeProducto(Iterable<ConceptoDeCaja> conceptos, int productoId) {
   for (final concepto in conceptos) {

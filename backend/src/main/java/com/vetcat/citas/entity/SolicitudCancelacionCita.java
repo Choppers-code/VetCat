@@ -70,6 +70,10 @@ public class SolicitudCancelacionCita {
     return citaId;
   }
 
+  public UUID getClienteKeycloakId() {
+    return clienteKeycloakId;
+  }
+
   public String getEstado() {
     return estado;
   }

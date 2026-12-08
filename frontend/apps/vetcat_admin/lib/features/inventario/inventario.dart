@@ -114,7 +114,7 @@ class _Inventario extends ConsumerStatefulWidget {
   ConsumerState<_Inventario> createState() => _InventarioState();
 }
 
-enum _Vista { producto, nuevo }
+enum _Vista { producto, nuevo, alertas }
 
 class _InventarioState extends ConsumerState<_Inventario> {
   _Vista _vista = _Vista.producto;
@@ -166,6 +166,17 @@ class _InventarioState extends ConsumerState<_Inventario> {
                 'Inventario',
                 style: Theme.of(context).textTheme.headlineMedium,
               ),
+              TextButton.icon(
+                onPressed: () => setState(
+                  () => _vista = _vista == _Vista.alertas
+                      ? _Vista.producto
+                      : _Vista.alertas,
+                ),
+                icon: const Icon(Icons.notifications_outlined),
+                label: Text(
+                  _vista == _Vista.alertas ? 'Cerrar alertas' : 'Alertas',
+                ),
+              ),
               FilledButton.icon(
                 onPressed: () => setState(() => _vista = _Vista.nuevo),
                 icon: const Icon(Icons.add),
@@ -175,41 +186,44 @@ class _InventarioState extends ConsumerState<_Inventario> {
           ),
           const SizedBox(height: VetcatEspaciado.m),
           Expanded(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  flex: 2,
-                  child: _Lista(
-                    productos: productos,
-                    conceptos: conceptos,
-                    seleccionado: _productoId,
-                    alElegir: (id) => setState(() {
-                      _productoId = id;
-                      _vista = _Vista.producto;
-                    }),
+            child: _vista == _Vista.alertas
+                ? const _Alertas()
+                : Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        flex: 2,
+                        child: _Lista(
+                          productos: productos,
+                          conceptos: conceptos,
+                          seleccionado: _productoId,
+                          alElegir: (id) => setState(() {
+                            _productoId = id;
+                            _vista = _Vista.producto;
+                          }),
+                        ),
+                      ),
+                      const VerticalDivider(width: VetcatEspaciado.l),
+                      Expanded(
+                        flex: 3,
+                        child: _vista == _Vista.nuevo
+                            ? SingleChildScrollView(
+                                child: _FormularioDeConfiguracion(
+                                  conceptos: conceptos,
+                                  yaControlados: {
+                                    for (final producto in lista)
+                                      producto.productoId,
+                                  },
+                                  alTerminar: () {
+                                    setState(() => _vista = _Vista.producto);
+                                    invalidarInventario(ref);
+                                  },
+                                ),
+                              )
+                            : _detalle(lista, conceptos),
+                      ),
+                    ],
                   ),
-                ),
-                const VerticalDivider(width: VetcatEspaciado.l),
-                Expanded(
-                  flex: 3,
-                  child: _vista == _Vista.nuevo
-                      ? SingleChildScrollView(
-                          child: _FormularioDeConfiguracion(
-                            conceptos: conceptos,
-                            yaControlados: {
-                              for (final producto in lista) producto.productoId,
-                            },
-                            alTerminar: () {
-                              setState(() => _vista = _Vista.producto);
-                              invalidarInventario(ref);
-                            },
-                          ),
-                        )
-                      : _detalle(lista, conceptos),
-                ),
-              ],
-            ),
           ),
         ],
       ),
@@ -759,4 +773,164 @@ class _Historial extends ConsumerWidget {
             ),
     );
   }
+}
+
+class _Alertas extends ConsumerWidget {
+  const _Alertas();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final stock = ref.watch(stockBajoProvider);
+    final caducidades = ref.watch(caducidadesProvider);
+    final productos =
+        ref.watch(productosDeInventarioProvider).value ??
+        const <ProductoDeInventario>[];
+    final conceptos =
+        ref.watch(conceptosDeCajaProvider).value ?? const <ConceptoDeCaja>[];
+    final unidades = {
+      for (final producto in productos) producto.productoId: producto.unidad,
+    };
+    String unidad(int id) => unidades[id] ?? '';
+    return ListView(
+      children: [
+        Text('Stock bajo', style: Theme.of(context).textTheme.titleMedium),
+        stock.when(
+          loading: () => const Center(child: CircularProgressIndicator()),
+          error: (error, _) => VetcatMensaje(
+            mensajeDeError(error),
+            alReintentar: () => ref.invalidate(stockBajoProvider),
+          ),
+          data: (lista) => lista.isEmpty
+              ? const Text('No hay productos en o bajo su mínimo.')
+              : Column(
+                  children: [
+                    for (final alerta in lista)
+                      ListTile(
+                        leading: const Icon(Icons.warning_amber),
+                        title: Text(
+                          nombreDeProducto(conceptos, alerta.productoId),
+                        ),
+                        subtitle: Text(
+                          'Existencia: '
+                          '${conUnidad(alerta.existencia, unidad(alerta.productoId))} · '
+                          'Mínimo: '
+                          '${conUnidad(alerta.stockMinimo, unidad(alerta.productoId))}',
+                        ),
+                      ),
+                  ],
+                ),
+        ),
+        const Divider(height: VetcatEspaciado.l),
+        Text('Caducidades', style: Theme.of(context).textTheme.titleMedium),
+        caducidades.when(
+          loading: () => const Center(child: CircularProgressIndicator()),
+          error: (error, _) => VetcatMensaje(
+            mensajeDeError(error),
+            alReintentar: () => ref.invalidate(caducidadesProvider),
+          ),
+          data: (lista) {
+            final caducadas = [
+              for (final alerta in lista)
+                if (alerta.caducada) alerta,
+            ];
+            final proximas = [
+              for (final alerta in lista)
+                if (!alerta.caducada) alerta,
+            ];
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (lista.isEmpty)
+                  const Text('No hay entradas caducadas ni por caducar.'),
+                if (caducadas.isNotEmpty) const Text('Caducadas'),
+                for (final alerta in caducadas)
+                  _FilaDeCaducidad(
+                    alerta: alerta,
+                    nombre: nombreDeProducto(conceptos, alerta.productoId),
+                    unidad: unidad(alerta.productoId),
+                    alRetirar: () => _retirar(context, ref, alerta),
+                  ),
+                if (proximas.isNotEmpty) const Text('Por caducar (30 días)'),
+                for (final alerta in proximas)
+                  _FilaDeCaducidad(
+                    alerta: alerta,
+                    nombre: nombreDeProducto(conceptos, alerta.productoId),
+                    unidad: unidad(alerta.productoId),
+                  ),
+              ],
+            );
+          },
+        ),
+      ],
+    );
+  }
+
+  Future<void> _retirar(
+    BuildContext context,
+    WidgetRef ref,
+    AlertaDeCaducidad alerta,
+  ) async {
+    final confirmado = await showDialog<bool>(
+      context: context,
+      builder: (dialogo) => AlertDialog(
+        title: const Text('Retirar entrada caducada'),
+        content: const Text(
+          'Se retirarán sus existencias y se registrará una merma.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogo).pop(false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogo).pop(true),
+            child: const Text('Retirar existencias'),
+          ),
+        ],
+      ),
+    );
+    if (confirmado != true) return;
+    try {
+      await ref
+          .read(repositorioDeInventarioProvider)
+          .retirarEntrada(alerta.entradaId);
+      invalidarInventario(ref);
+    } on Object catch (error) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(mensajeDeError(error))));
+    }
+  }
+}
+
+class _FilaDeCaducidad extends StatelessWidget {
+  const _FilaDeCaducidad({
+    required this.alerta,
+    required this.nombre,
+    required this.unidad,
+    this.alRetirar,
+  });
+
+  final AlertaDeCaducidad alerta;
+  final String nombre;
+  final String unidad;
+  final VoidCallback? alRetirar;
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+    title: Text(nombre),
+    subtitle: Text(
+      '${conUnidad(alerta.restante, unidad)} · Caduca: '
+      '${fechaCorta(alerta.fechaCaducidad)} · ${alerta.estado}',
+    ),
+    trailing: alRetirar == null
+        ? null
+        : SizedBox(
+            width: 140,
+            child: FilledButton.tonal(
+              onPressed: alRetirar,
+              child: const Text('Retirar'),
+            ),
+          ),
+  );
 }
