@@ -56,4 +56,41 @@ class RepositorioDeCaja {
     cuerpo: {'contado': contado.numero},
     convertir: (datos) => TurnoDeCaja.desdeJson(datos! as Map<String, Object?>),
   );
+
+  Future<ListadoDeTickets> tickets() => _api.obtener(
+    '/tickets',
+    convertir: (datos) =>
+        ListadoDeTickets.desdeJson(datos! as Map<String, Object?>),
+  );
+
+  Future<Ticket> ticket(int id) => _api.obtener(
+    '/tickets/$id',
+    convertir: (datos) => Ticket.desdeJson(datos! as Map<String, Object?>),
+  );
+
+  Future<Ticket> abrirTicket(TicketRequest peticion) => _api.enviar(
+    '/tickets',
+    cuerpo: peticion.aJson(),
+    convertir: (datos) => Ticket.desdeJson(datos! as Map<String, Object?>),
+  );
+
+  Future<Ticket> editarTicket(int id, TicketRequest peticion) =>
+      _api.actualizar(
+        '/tickets/$id',
+        cuerpo: peticion.aJson(),
+        convertir: (datos) => Ticket.desdeJson(datos! as Map<String, Object?>),
+      );
+
+  Future<void> descartarTicket(int id) =>
+      _api.solicitar<void>('DELETE', '/tickets/$id', convertir: (_) {});
+
+  /// Cobra en efectivo: el backend asigna el folio y guarda el cambio.
+  Future<Ticket> cobrarTicket(int id, Dinero recibido) => _api.enviar(
+    '/tickets/$id/emitir',
+    cuerpo: {'recibido': recibido.numero},
+    convertir: (datos) => Ticket.desdeJson(datos! as Map<String, Object?>),
+  );
+
+  Future<List<int>> comprobante(int id) =>
+      _api.descargar('/tickets/$id/comprobante.pdf');
 }

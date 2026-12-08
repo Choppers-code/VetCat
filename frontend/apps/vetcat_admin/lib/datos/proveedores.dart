@@ -131,3 +131,19 @@ final turnoDeCajaProvider = FutureProvider.autoDispose.family<TurnoDeCaja, int>(
     return ref.watch(repositorioDeCajaProvider).turno(id);
   },
 );
+
+/// Tickets de la clínica activa, con el total del periodo que manda la API.
+final ticketsDeCajaProvider = FutureProvider.autoDispose<ListadoDeTickets>((
+  ref,
+) {
+  ref.watch(clinicaActivaProvider);
+  return ref.watch(repositorioDeCajaProvider).tickets();
+});
+
+final ticketDeCajaProvider = FutureProvider.autoDispose.family<Ticket, int>((
+  ref,
+  id,
+) {
+  ref.watch(clinicaActivaProvider);
+  return ref.watch(repositorioDeCajaProvider).ticket(id);
+});

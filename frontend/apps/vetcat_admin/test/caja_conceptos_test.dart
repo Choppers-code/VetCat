@@ -41,6 +41,7 @@ void main() {
     );
 
     expect(entorno.plan.llamadas, 0);
+    await abrirPestana(tester, 'Conceptos');
     expect(find.text('Consulta'), findsOneWidget);
   });
 
@@ -48,6 +49,7 @@ void main() {
     tester,
   ) async {
     await abrirCaja(tester, entorno: entorno, caja: caja);
+    await abrirPestana(tester, 'Conceptos');
     expect(find.text('Consulta'), findsOneWidget);
 
     await tester.tap(find.text('Nuevo concepto'));
@@ -70,6 +72,7 @@ void main() {
 
   testWidgets('el administrador edita y desactiva un concepto', (tester) async {
     await abrirCaja(tester, entorno: entorno, caja: caja);
+    await abrirPestana(tester, 'Conceptos');
 
     await tester.tap(find.byIcon(Icons.edit_outlined).first);
     await tester.pumpAndSettle();
@@ -91,6 +94,7 @@ void main() {
       caja: caja,
       roles: const {'recepcionista'},
     );
+    await abrirPestana(tester, 'Conceptos');
 
     expect(find.text('Consulta'), findsOneWidget);
     expect(find.text('Nuevo concepto'), findsNothing);

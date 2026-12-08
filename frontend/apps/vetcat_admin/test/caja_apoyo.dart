@@ -22,6 +22,43 @@ Concepto concepto(
   activo: activo,
 );
 
+Ticket ticketDePrueba(
+  int id, {
+  int? folio,
+  String estado = 'BORRADOR',
+  Dinero total = const Dinero.centavos(25000),
+  Dinero? recibido,
+  Dinero? cambio,
+  int? propietarioId,
+}) => Ticket(
+  id: id,
+  folio: folio,
+  estado: estado,
+  total: total,
+  lineas: [
+    LineaDeTicket(
+      nombre: 'Consulta',
+      cantidad: 1,
+      precioUnitario: total,
+      subtotal: total,
+    ),
+  ],
+  recibido: recibido,
+  cambio: cambio,
+  propietarioId: propietarioId,
+  consultaId: null,
+  mascotaId: null,
+);
+
+ResumenDeTicket resumen(Ticket t) => ResumenDeTicket(
+  id: t.id,
+  folio: t.folio,
+  estado: t.estado,
+  total: t.total,
+  creadoEn: '2026-12-07T10:30:00Z',
+  propietarioId: t.propietarioId,
+);
+
 TurnoDeCaja turnoDePrueba(
   int id, {
   Dinero fondo = const Dinero.centavos(50000),
@@ -45,11 +82,18 @@ class RepositorioDeCajaFalso implements RepositorioDeCaja {
   List<Concepto> catalogo = [concepto(1, 'Consulta'), concepto(2, 'Vacuna')];
   TurnoDeCaja? turnoActual;
   Dinero esperadoAlCerrar = const Dinero.centavos(125000);
+  final Map<int, Ticket> fichas = {1: ticketDePrueba(1)};
+  Object? errorAlListarTickets;
 
   final List<ConceptoRequest> conceptosCreados = [];
   final List<(int, ConceptoRequest)> conceptosEditados = [];
   final List<Dinero> turnosAbiertos = [];
   final List<Dinero> turnosCerrados = [];
+  final List<TicketRequest> ticketsAbiertos = [];
+  final List<(int, TicketRequest)> ticketsEditados = [];
+  final List<int> ticketsDescartados = [];
+  final List<(int, Dinero)> cobros = [];
+  Object? errorAlCobrar;
 
   @override
   dynamic noSuchMethod(Invocation invocacion) =>
@@ -106,6 +150,78 @@ class RepositorioDeCajaFalso implements RepositorioDeCaja {
     );
     turnoActual = null;
     return cerrado;
+  }
+
+  Dinero _total(TicketRequest peticion) => peticion.lineas.fold(
+    const Dinero.centavos(0),
+    (suma, linea) =>
+        suma +
+        catalogo
+            .firstWhere((c) => c.id == linea.conceptoId)
+            .precio
+            .por(linea.cantidad),
+  );
+
+  @override
+  Future<ListadoDeTickets> tickets() async {
+    if (errorAlListarTickets != null) throw errorAlListarTickets!;
+    final lista = fichas.values.map(resumen).toList();
+    return ListadoDeTickets(
+      tickets: lista,
+      total: lista
+          .where((t) => t.estado == 'PAGADO')
+          .fold(const Dinero.centavos(0), (suma, t) => suma + t.total),
+    );
+  }
+
+  @override
+  Future<Ticket> ticket(int id) async => fichas[id]!;
+
+  @override
+  Future<Ticket> abrirTicket(TicketRequest peticion) async {
+    ticketsAbiertos.add(peticion);
+    final nueva = ticketDePrueba(
+      fichas.length + 1,
+      total: _total(peticion),
+      propietarioId: peticion.propietarioId,
+    );
+    fichas[nueva.id] = nueva;
+    return nueva;
+  }
+
+  @override
+  Future<Ticket> editarTicket(int id, TicketRequest peticion) async {
+    ticketsEditados.add((id, peticion));
+    final editada = ticketDePrueba(
+      id,
+      total: _total(peticion),
+      propietarioId: peticion.propietarioId,
+    );
+    fichas[id] = editada;
+    return editada;
+  }
+
+  @override
+  Future<void> descartarTicket(int id) async {
+    ticketsDescartados.add(id);
+    fichas.remove(id);
+  }
+
+  @override
+  Future<Ticket> cobrarTicket(int id, Dinero recibido) async {
+    if (errorAlCobrar != null) throw errorAlCobrar!;
+    cobros.add((id, recibido));
+    final anterior = fichas[id]!;
+    final pagada = ticketDePrueba(
+      id,
+      folio: 7,
+      estado: 'PAGADO',
+      total: anterior.total,
+      recibido: recibido,
+      cambio: recibido - anterior.total,
+    );
+    fichas[id] = pagada;
+    return pagada;
   }
 }
 
