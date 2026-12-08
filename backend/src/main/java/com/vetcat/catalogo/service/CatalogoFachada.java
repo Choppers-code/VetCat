@@ -1,5 +1,6 @@
 package com.vetcat.catalogo.service;
 
+import com.vetcat.catalogo.entity.Clinica;
 import com.vetcat.catalogo.entity.UsuarioClinica;
 import com.vetcat.catalogo.repository.ClinicaRepository;
 import com.vetcat.catalogo.repository.UsuarioClinicaRepository;
@@ -114,6 +115,40 @@ public class CatalogoFachada {
         .stream()
         .findFirst()
         .map(UsuarioClinica::getId);
+  }
+
+  /** Identidad y estado de una clínica global, con la fila bloqueada para cambiarla (CLI). */
+  public record ClinicaAdministrativa(Long id, String nombre, String estado) {}
+
+  /** Bloquea la fila de la clínica hasta el fin de la transacción y devuelve sus datos. */
+  @Transactional("catalogoTransactionManager")
+  public Optional<ClinicaAdministrativa> bloquearClinica(long clinicaId) {
+    return clinicas.bloquearPorId(clinicaId).map(CatalogoFachada::aAdministrativa);
+  }
+
+  /** Edita solo los datos administrativos de la clínica (CLI-003) y los deja escritos. */
+  @Transactional("catalogoTransactionManager")
+  public void editarDatosAdministrativos(
+      long clinicaId,
+      String nombre,
+      String correoContacto,
+      String telefonoContacto,
+      String zonaHoraria) {
+    Clinica clinica = clinicas.findById(clinicaId).orElseThrow();
+    clinica.editarDatosAdministrativos(nombre, correoContacto, telefonoContacto, zonaHoraria);
+    clinicas.saveAndFlush(clinica);
+  }
+
+  /** Cambia el estado de la clínica y lo deja escrito; la transición la decide plataforma. */
+  @Transactional("catalogoTransactionManager")
+  public void cambiarEstado(long clinicaId, String estado) {
+    Clinica clinica = clinicas.findById(clinicaId).orElseThrow();
+    clinica.setEstado(estado);
+    clinicas.saveAndFlush(clinica);
+  }
+
+  private static ClinicaAdministrativa aAdministrativa(Clinica clinica) {
+    return new ClinicaAdministrativa(clinica.getId(), clinica.getNombre(), clinica.getEstado());
   }
 
   @Transactional(value = "catalogoTransactionManager", readOnly = true)

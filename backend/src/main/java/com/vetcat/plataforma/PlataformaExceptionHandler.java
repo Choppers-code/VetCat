@@ -3,6 +3,7 @@ package com.vetcat.plataforma;
 import com.vetcat.plataforma.service.AdministradorNoDisponibleException;
 import com.vetcat.plataforma.service.ClinicaInvalidaException;
 import com.vetcat.plataforma.service.ClinicaNoEncontradaException;
+import com.vetcat.plataforma.service.TransicionDeClinicaInvalidaException;
 import com.vetcat.shared.Sobre;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -16,6 +17,12 @@ public class PlataformaExceptionHandler {
   @ExceptionHandler(ClinicaNoEncontradaException.class)
   @ResponseStatus(HttpStatus.NOT_FOUND)
   public Sobre<Void> clinicaNoEncontrada(ClinicaNoEncontradaException excepcion) {
+    return Sobre.error(excepcion.getMessage());
+  }
+
+  @ExceptionHandler(TransicionDeClinicaInvalidaException.class)
+  @ResponseStatus(HttpStatus.CONFLICT)
+  public Sobre<Void> transicionInvalida(TransicionDeClinicaInvalidaException excepcion) {
     return Sobre.error(excepcion.getMessage());
   }
 

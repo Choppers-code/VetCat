@@ -111,6 +111,18 @@ public class Clinica {
     this.horarioAtencion = horarioAtencion;
   }
 
+  /**
+   * Datos administrativos que edita el super_admin (CLI-003). No toca nada clínico y es el único
+   * sitio donde la zona horaria cambia.
+   */
+  public void editarDatosAdministrativos(
+      String nombre, String correoContacto, String telefonoContacto, String zonaHoraria) {
+    this.nombre = nombre;
+    this.correoContacto = correoContacto;
+    this.telefonoContacto = telefonoContacto;
+    this.zonaHoraria = zonaHoraria;
+  }
+
   /** Logo vigente, o {@code null} si la clínica no tiene (CON-010). */
   public byte[] getLogo() {
     return logo == null ? null : logo.clone();
