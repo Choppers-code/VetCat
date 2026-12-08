@@ -84,6 +84,12 @@ const rabia = VacunaDelCatalogo(
   intervaloDias: 365,
 );
 
+/// Sin alertas: el catálogo no necesita red para probarse.
+class SinAlertas implements RepositorioDeAlertas {
+  @override
+  Future<List<AlertaDeVacuna>> alertas() async => const [];
+}
+
 void main() {
   late VacunasFalsas vacunas;
 
@@ -100,6 +106,7 @@ void main() {
       ProviderScope(
         overrides: [
           repositorioDeVacunasProvider.overrideWithValue(vacunas),
+          repositorioDeAlertasProvider.overrideWithValue(SinAlertas()),
           clinicaIdProvider.overrideWithValue(1),
           rolesProvider.overrideWithValue(roles),
         ],
