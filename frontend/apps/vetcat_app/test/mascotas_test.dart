@@ -34,6 +34,28 @@ class MascotasFalso implements RepositorioDeMascotas {
   @override
   Future<MascotaResponse> registrar(MascotaRequest datos) =>
       throw UnimplementedError();
+
+  Object? alEditar;
+  final ediciones = <(int, MascotaActualizacionRequest)>[];
+
+  /// Como el backend: reemplaza los datos generales y devuelve la mascota.
+  @override
+  Future<MascotaResponse> editar(
+    int id,
+    MascotaActualizacionRequest datos,
+  ) async {
+    ediciones.add((id, datos));
+    if (alEditar != null) throw alEditar!;
+    return respuesta = respuesta.copyWith(
+      nombre: datos.nombre,
+      especie: datos.especie,
+      raza: datos.raza,
+      sexo: datos.sexo,
+      fechaNacimiento: datos.fechaNacimiento,
+      pesoKg: datos.pesoKg,
+      notas: datos.notas,
+    );
+  }
 }
 
 void main() {
@@ -208,6 +230,113 @@ void main() {
 
     expect(find.text('Gato · Siamés · de Ana Pérez'), findsNothing);
     expect(find.byType(TableroDeHoy), findsOneWidget);
+  });
+
+  group('editar (PRO-006, #570)', () {
+    Future<void> abrirEdicion(WidgetTester tester) async {
+      await abrirMascota(tester);
+      await tester.tap(find.byTooltip('Editar mascota'));
+      await tester.pumpAndSettle();
+    }
+
+    Finder campo(String etiqueta) =>
+        find.widgetWithText(TextFormField, etiqueta);
+
+    testWidgets('abre el formulario con los datos actuales', (tester) async {
+      await abrirEdicion(tester);
+
+      expect(find.text('Editar mascota'), findsOneWidget);
+      expect(
+        find.descendant(of: campo('Nombre'), matching: find.text('Luna')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: campo('Raza (opcional)'),
+          matching: find.text('Siamés'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('4.5'), findsOneWidget);
+      expect(find.text('Tímida'), findsOneWidget);
+      expect(find.text('05/03/2022'), findsOneWidget);
+      expect(find.text('Gato'), findsOneWidget);
+      expect(find.text('Hembra'), findsOneWidget);
+      // El propietario no se cambia (PRO-008).
+      expect(find.textContaining('Propietario'), findsNothing);
+    });
+
+    testWidgets('guarda los cambios, vacía lo borrado y no manda dueño', (
+      tester,
+    ) async {
+      await abrirEdicion(tester);
+
+      await tester.enterText(campo('Nombre'), 'Lunita');
+      await tester.enterText(campo('Raza (opcional)'), '');
+      await tester.enterText(campo('Peso en kg (opcional)'), '5,2');
+      await tester.tap(find.text('Guardar'));
+      await tester.pumpAndSettle();
+
+      final (id, datos) = mascotas.ediciones.single;
+      expect(id, 9);
+      expect(datos.toJson(), {
+        'nombre': 'Lunita',
+        'especie': 'GATO',
+        'sexo': 'HEMBRA',
+        'fechaNacimiento': '2022-03-05',
+        'pesoKg': 5.2,
+        'notas': 'Tímida',
+      });
+      // De vuelta en la ficha, con los datos nuevos.
+      expect(find.byType(FichaDeMascota), findsOneWidget);
+      expect(find.text('Lunita'), findsWidgets);
+      expect(find.text('5.2 kg'), findsOneWidget);
+      expect(find.text('Gato · de Ana Pérez'), findsOneWidget);
+    });
+
+    testWidgets('un rechazo muestra su motivo sin perder lo escrito', (
+      tester,
+    ) async {
+      mascotas.alEditar = errorDeApi(
+        422,
+        'La fecha de nacimiento no puede ser futura',
+      );
+      await abrirEdicion(tester);
+
+      await tester.enterText(campo('Nombre'), 'Lunita');
+      await tester.tap(find.text('Guardar'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('La fecha de nacimiento no puede ser futura'),
+        findsOneWidget,
+      );
+      expect(find.text('Lunita'), findsOneWidget);
+      expect(find.text('Editar mascota'), findsOneWidget);
+    });
+
+    testWidgets('el nombre sigue siendo obligatorio', (tester) async {
+      await abrirEdicion(tester);
+
+      await tester.enterText(campo('Nombre'), '  ');
+      await tester.tap(find.text('Guardar'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Obligatorio'), findsOneWidget);
+      expect(mascotas.ediciones, isEmpty);
+    });
+
+    testWidgets('recepción también puede editar los datos generales', (
+      tester,
+    ) async {
+      e.repositorio.alAbrir[1] = sesionDe(1, roles: const ['recepcionista']);
+      e.repositorio.lista = [
+        clinica(1, roles: const ['recepcionista']),
+      ];
+      await abrirMascota(tester);
+
+      expect(find.byTooltip('Editar mascota'), findsOneWidget);
+    });
   });
 
   testWidgets('la vista de cliente no llega a la ficha', (tester) async {
