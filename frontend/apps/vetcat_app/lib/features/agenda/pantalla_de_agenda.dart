@@ -115,7 +115,7 @@ class _PantallaDeAgendaState extends ConsumerState<PantallaDeAgenda> {
                 if (elegido == null || c.veterinarioId == elegido) c,
             ],
             conTitulos: _vista == VistaDeAgenda.semana,
-            ahora: ref.watch(ahoraProvider),
+            ahora: horaDePared(ref.watch(ahoraProvider)),
           ),
         ),
       ],
@@ -350,6 +350,8 @@ class _Citas extends StatelessWidget {
   final int dias;
   final List<CitaResponse> citas;
   final bool conTitulos;
+
+  /// En hora de pared con etiqueta UTC ([horaDePared]), como las de las citas.
   final DateTime ahora;
 
   @override
