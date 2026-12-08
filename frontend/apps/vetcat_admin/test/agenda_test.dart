@@ -1,73 +1,13 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:vetcat_admin/app.dart';
 import 'package:vetcat_admin/datos/modelos_de_configuracion.dart';
-import 'package:vetcat_admin/datos/repositorio_de_agenda.dart';
-import 'package:vetcat_admin/features/agenda/agenda.dart';
 import 'package:vetcat_admin/navegacion/destinos.dart';
 import 'package:vetcat_admin/navegacion/permisos.dart';
 import 'package:vetcat_admin/sesion/controlador_de_sesion.dart';
 import 'package:vetcat_core/vetcat_core.dart';
 
+import 'agenda_apoyo.dart';
 import 'apoyo.dart';
-
-/// Martes 8 de diciembre de 2026, 10:00 en el navegador.
-final _ahora = DateTime(2026, 12, 8, 10);
-
-class AgendaFalsa implements RepositorioDeAgenda {
-  AgendaFalsa(this.e);
-
-  final Entorno e;
-  List<CitaResponse> citas = [];
-  Object? error;
-
-  /// Clínica activa, rango y filtros de cada consulta.
-  final consultas = <(int, RangoDeAgenda, int?, int?)>[];
-
-  @override
-  Future<List<CitaResponse>> consultar(
-    RangoDeAgenda rango, {
-    int? veterinarioId,
-    int? consultorioId,
-  }) async {
-    consultas.add((
-      e.sesiones.aperturas.last,
-      rango,
-      veterinarioId,
-      consultorioId,
-    ));
-    if (error != null) throw error!;
-    return citas;
-  }
-}
-
-CitaResponse cita(
-  int id, {
-  required DateTime inicio,
-  int minutos = 30,
-  EstadoDeCita estado = EstadoDeCita.confirmada,
-  TipoDeCita tipo = TipoDeCita.consultorio,
-  String? mascota = 'Luna',
-  String? propietario = 'Marta Ruiz',
-  String? veterinario = 'Dra. Ana',
-  String? consultorio = 'Consultorio 1',
-  String? motivo,
-}) => CitaResponse(
-  id: id,
-  mascotaId: 7,
-  veterinarioId: 1,
-  tipo: tipo,
-  consultorioId: tipo == TipoDeCita.consultorio ? 1 : null,
-  inicio: inicio,
-  fin: inicio.add(Duration(minutes: minutos)),
-  estado: estado,
-  motivo: motivo,
-  mascotaNombre: mascota,
-  propietarioNombre: propietario,
-  consultorioNombre: consultorio,
-  veterinarioNombre: veterinario,
-);
 
 void main() {
   late Entorno e;
@@ -77,53 +17,11 @@ void main() {
     agenda = AgendaFalsa(e);
   });
 
-  final enMenu = find.descendant(
-    of: find.byType(NavigationRail),
-    matching: find.text('Agenda'),
-  );
-
   Future<void> abrir(
     WidgetTester tester, {
     List<String> roles = const ['clinica_admin'],
     int clinicas = 1,
-  }) async {
-    tester.view.physicalSize = const Size(1400, 1000);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    e.auth.alProcesar = SesionFalsa(rolesDePrueba: roles.toSet());
-    e.sesiones.lista = [
-      for (var i = 1; i <= clinicas; i++) clinica(i, roles: roles),
-    ];
-    for (var i = 1; i <= clinicas; i++) {
-      e.sesiones.alAbrir[i] = sesionDe(i, roles: roles);
-    }
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          ...e.overrides,
-          repositorioDeAgendaProvider.overrideWithValue(agenda),
-          relojDeAgendaProvider.overrideWithValue(() => _ahora),
-        ],
-        child: const VetcatAdmin(),
-      ),
-    );
-    await tester.pumpAndSettle();
-    if (clinicas > 1) {
-      await tester.tap(
-        find.descendant(
-          of: find.byType(NavigationRail),
-          matching: find.text('Clínicas'),
-        ),
-      );
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Entrar').first);
-      await tester.pumpAndSettle();
-    }
-    if (enMenu.evaluate().isNotEmpty) {
-      await tester.tap(enMenu);
-      await tester.pumpAndSettle();
-    }
-  }
+  }) => abrirAgenda(tester, e, agenda, roles: roles, clinicas: clinicas);
 
   Future<void> elegir(WidgetTester tester, String campo, String opcion) async {
     await tester.tap(find.widgetWithText(DropdownButtonFormField<int?>, campo));
