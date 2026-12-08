@@ -30,7 +30,10 @@ public class DatosClinicaService {
 
   @Transactional("catalogoTransactionManager")
   public DatosClinicaResponse editar(long clinicaId, DatosClinicaRequest datos) {
-    Clinica clinica = buscar(clinicaId);
+    // La fila se bloquea antes de leer y escribir: el flush guarda la entidad completa, estado
+    // incluido (Clinica no es @DynamicUpdate), y una baja concurrente no puede quedar revertida.
+    Clinica clinica =
+        clinicas.bloquearPorId(clinicaId).orElseThrow(ClinicaNoEncontradaException::new);
     clinica.editarDatosGenerales(
         datos.nombre().strip(),
         opcional(datos.direccion()),
