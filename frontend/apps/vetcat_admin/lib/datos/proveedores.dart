@@ -3,9 +3,11 @@ import 'package:vetcat_core/vetcat_core.dart';
 
 import '../sesion/controlador_de_sesion.dart';
 import '../sesion/token_en_memoria.dart';
+import 'modelos_de_inventario.dart';
 import 'modelos_de_personal.dart';
 import 'modelos_de_plan.dart';
 import 'modelos_de_plataforma.dart';
+import 'repositorio_de_inventario.dart';
 import 'repositorio_de_personal.dart';
 import 'repositorio_de_plan_de_clinica.dart';
 import 'repositorio_de_plataforma.dart';
@@ -62,3 +64,42 @@ final personalProvider = FutureProvider.autoDispose<List<MiembroDelPersonal>>((
   ref.watch(clinicaActivaProvider);
   return ref.watch(repositorioDePersonalProvider).personal();
 });
+
+final repositorioDeInventarioProvider = Provider<RepositorioDeInventario>((
+  ref,
+) {
+  ref.watch(clinicaActivaProvider);
+  return RepositorioDeInventario(ref.watch(apiProvider));
+});
+
+final conceptosDeCajaProvider =
+    FutureProvider.autoDispose<List<ConceptoDeCaja>>(
+      (ref) => ref.watch(repositorioDeInventarioProvider).conceptos(),
+    );
+
+final productosDeInventarioProvider =
+    FutureProvider.autoDispose<List<ProductoDeInventario>>(
+      (ref) => ref.watch(repositorioDeInventarioProvider).productos(),
+    );
+
+final stockBajoProvider = FutureProvider.autoDispose<List<AlertaDeStockBajo>>(
+  (ref) => ref.watch(repositorioDeInventarioProvider).stockBajo(),
+);
+
+final caducidadesProvider = FutureProvider.autoDispose<List<AlertaDeCaducidad>>(
+  (ref) => ref.watch(repositorioDeInventarioProvider).caducidades(),
+);
+
+final movimientosDeProductoProvider = FutureProvider.autoDispose
+    .family<List<MovimientoDeInventario>, int>(
+      (ref, productoId) =>
+          ref.watch(repositorioDeInventarioProvider).movimientos(productoId),
+    );
+
+/// Descarta lo leído del inventario tras una escritura.
+void invalidarInventario(WidgetRef ref) {
+  ref.invalidate(productosDeInventarioProvider);
+  ref.invalidate(stockBajoProvider);
+  ref.invalidate(caducidadesProvider);
+  ref.invalidate(movimientosDeProductoProvider);
+}

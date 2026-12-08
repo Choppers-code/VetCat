@@ -62,4 +62,51 @@ void main() {
     expect(redirigir(conClinica, Uri.parse(Rutas.personal)), isNull);
     expect(redirigir(otroRol, Uri.parse(Rutas.personal)), Rutas.sinPermiso);
   });
+
+  test('«Inventario» exige clínica abierta y rol admin o recepcionista', () {
+    final sinClinica = ConSesion(
+      identidad: SesionFalsa(),
+      clinicas: [clinica(1)],
+    );
+    final admin = ConSesion(
+      identidad: SesionFalsa(),
+      clinicas: [clinica(1)],
+      clinica: sesionDe(1, funciones: ['ventas', 'inventario']),
+    );
+    final recepcion = ConSesion(
+      identidad: SesionFalsa(),
+      clinicas: [clinica(1)],
+      clinica: sesionDe(
+        1,
+        roles: ['recepcionista'],
+        funciones: ['ventas', 'inventario'],
+      ),
+    );
+    final veterinario = ConSesion(
+      identidad: SesionFalsa(),
+      clinicas: [clinica(1)],
+      clinica: sesionDe(1, roles: ['veterinario']),
+    );
+
+    expect(redirigir(sinClinica, Uri.parse(Rutas.inventario)), Rutas.clinicas);
+    expect(redirigir(admin, Uri.parse(Rutas.inventario)), isNull);
+    expect(redirigir(recepcion, Uri.parse(Rutas.inventario)), isNull);
+    expect(
+      redirigir(veterinario, Uri.parse(Rutas.inventario)),
+      Rutas.sinPermiso,
+    );
+  });
+
+  test('«Inventario» se cierra si el plan no lo incluye', () {
+    final sinFuncion = ConSesion(
+      identidad: SesionFalsa(),
+      clinicas: [clinica(1)],
+      clinica: sesionDe(1),
+    );
+
+    expect(
+      redirigir(sinFuncion, Uri.parse(Rutas.inventario)),
+      Rutas.sinPermiso,
+    );
+  });
 }

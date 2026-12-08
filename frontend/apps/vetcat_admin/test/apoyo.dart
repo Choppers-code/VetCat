@@ -2,10 +2,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vetcat_admin/app.dart';
+import 'package:vetcat_admin/datos/modelos_de_inventario.dart';
 import 'package:vetcat_admin/datos/modelos_de_personal.dart';
 import 'package:vetcat_admin/datos/modelos_de_plan.dart';
 import 'package:vetcat_admin/datos/modelos_de_plataforma.dart';
 import 'package:vetcat_admin/datos/proveedores.dart';
+import 'package:vetcat_admin/datos/repositorio_de_inventario.dart';
 import 'package:vetcat_admin/datos/repositorio_de_personal.dart';
 import 'package:vetcat_admin/datos/repositorio_de_plan_de_clinica.dart';
 import 'package:vetcat_admin/datos/repositorio_de_plataforma.dart';
@@ -172,6 +174,96 @@ class RepositorioDePlataformaFalso implements RepositorioDePlataforma {
       reactivada: false,
     );
   }
+}
+
+class RepositorioDeInventarioFalso implements RepositorioDeInventario {
+  List<ConceptoDeCaja> listaDeConceptos = [
+    const ConceptoDeCaja(
+      id: 1,
+      nombre: 'Vacuna antirrábica',
+      tipo: 'PRODUCTO',
+      activo: true,
+    ),
+    const ConceptoDeCaja(
+      id: 2,
+      nombre: 'Alimento premium',
+      tipo: 'PRODUCTO',
+      activo: true,
+    ),
+    const ConceptoDeCaja(
+      id: 3,
+      nombre: 'Consulta general',
+      tipo: 'SERVICIO',
+      activo: true,
+    ),
+  ];
+  List<ProductoDeInventario> listaDeProductos = [
+    const ProductoDeInventario(
+      productoId: 1,
+      unidad: 'dosis',
+      stockMinimo: 5,
+      tieneCaducidad: true,
+      existencia: 12,
+    ),
+  ];
+  List<AlertaDeStockBajo> alertasDeStock = [];
+  List<AlertaDeCaducidad> alertasDeCaducidad = [];
+  List<MovimientoDeInventario> historial = [];
+  Object? errorAlRegistrarEntrada;
+
+  final List<(int, String, int, bool)> configurados = [];
+  final List<(int, int, String?)> entradas = [];
+  final List<(int, int, String)> ajustes = [];
+  final List<int> retiradas = [];
+  int consultasDeProductos = 0;
+
+  @override
+  Future<List<ConceptoDeCaja>> conceptos() async => listaDeConceptos;
+
+  @override
+  Future<List<ProductoDeInventario>> productos() async {
+    consultasDeProductos++;
+    return listaDeProductos;
+  }
+
+  @override
+  Future<void> configurarProducto(
+    int productoId, {
+    required String unidad,
+    required int stockMinimo,
+    required bool tieneCaducidad,
+  }) async =>
+      configurados.add((productoId, unidad, stockMinimo, tieneCaducidad));
+
+  @override
+  Future<void> registrarEntrada(
+    int productoId, {
+    required int cantidad,
+    String? fechaCaducidad,
+  }) async {
+    if (errorAlRegistrarEntrada != null) throw errorAlRegistrarEntrada!;
+    entradas.add((productoId, cantidad, fechaCaducidad));
+  }
+
+  @override
+  Future<void> ajustar(
+    int productoId, {
+    required int cantidad,
+    required String motivo,
+  }) async => ajustes.add((productoId, cantidad, motivo));
+
+  @override
+  Future<List<MovimientoDeInventario>> movimientos(int productoId) async =>
+      historial;
+
+  @override
+  Future<List<AlertaDeStockBajo>> stockBajo() async => alertasDeStock;
+
+  @override
+  Future<List<AlertaDeCaducidad>> caducidades() async => alertasDeCaducidad;
+
+  @override
+  Future<void> retirarEntrada(int entradaId) async => retiradas.add(entradaId);
 }
 
 class RepositorioDePlanDeClinicaFalso implements RepositorioDePlanDeClinica {
@@ -352,6 +444,7 @@ class Entorno {
   final plataforma = RepositorioDePlataformaFalso();
   final plan = RepositorioDePlanDeClinicaFalso();
   final personal = RepositorioDePersonalFalso();
+  final inventario = RepositorioDeInventarioFalso();
 
   List<Override> get overrides => [
     autenticadorProvider.overrideWithValue(auth),
@@ -359,6 +452,7 @@ class Entorno {
     repositorioDePlataformaProvider.overrideWithValue(plataforma),
     repositorioDePlanDeClinicaProvider.overrideWithValue(plan),
     repositorioDePersonalProvider.overrideWithValue(personal),
+    repositorioDeInventarioProvider.overrideWithValue(inventario),
   ];
 
   Future<void> abrir(WidgetTester tester) async {

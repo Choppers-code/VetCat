@@ -5,6 +5,7 @@ import '../features/sesion/acceso.dart';
 import '../features/clinica/mi_plan.dart';
 import '../features/clinica/personal.dart';
 import '../features/clinica/reportes.dart';
+import '../features/inventario/inventario.dart';
 import '../features/sesion/elegir_clinica.dart';
 import '../features/sesion/espera.dart';
 import '../features/inicio/inicio.dart';
@@ -65,6 +66,10 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: Rutas.reportes,
             builder: (_, _) => const PantallaDeReportes(),
+          ),
+          GoRoute(
+            path: Rutas.inventario,
+            builder: (_, _) => const PantallaDeInventario(),
           ),
         ],
       ),

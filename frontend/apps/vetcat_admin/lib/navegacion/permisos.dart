@@ -19,6 +19,17 @@ String? redirigir(EstadoDeSesion estado, Uri ubicacion) {
   if (Rutas.pertenece(ruta, Rutas.plataforma) && !estado.esSuperAdmin) {
     return Rutas.sinPermiso;
   }
+  // El inventario además admite a la recepción (INV-002).
+  if (Rutas.pertenece(ruta, Rutas.inventario)) {
+    if (estado.clinica == null) {
+      return estado.clinicas.isEmpty ? Rutas.sinPermiso : Rutas.clinicas;
+    }
+    if (!estado.esAdminDeClinica && !estado.esRecepcionistaDeClinica) {
+      return Rutas.sinPermiso;
+    }
+    if (!estado.funciones.contains('inventario')) return Rutas.sinPermiso;
+    return null;
+  }
   // Todo el área de la clínica es de su administrador.
   if (Rutas.pertenece(ruta, Rutas.clinica)) {
     if (estado.clinica == null) {
