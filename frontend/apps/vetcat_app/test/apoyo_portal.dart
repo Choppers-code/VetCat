@@ -38,6 +38,20 @@ class PortalFalso implements RepositorioDelPortal {
     return consultasDe;
   }
 
+  /// Recetas en PDF pedidas (EXP-009); [errorDeReceta] hace fallar la
+  /// descarga y [esperaDeReceta] la deja a medias.
+  final recetasPedidas = <int>[];
+  Object? errorDeReceta;
+  Completer<void>? esperaDeReceta;
+
+  @override
+  Future<Uint8List> receta(int consultaId) async {
+    recetasPedidas.add(consultaId);
+    await esperaDeReceta?.future;
+    if (errorDeReceta != null) throw errorDeReceta!;
+    return Uint8List.fromList([37, 80, 68, 70, consultaId]);
+  }
+
   List<CarnetVacunaResponse> carnetDe = [];
   Object? errorDelCarnet;
   final carnetsPedidos = <int>[];

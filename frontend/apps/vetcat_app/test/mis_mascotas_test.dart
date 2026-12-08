@@ -1,26 +1,34 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:vetcat_app/features/cliente/repositorio_del_portal.dart';
+import 'package:vetcat_app/features/expediente/compartidor_de_pdf.dart';
 import 'package:vetcat_app/navegacion/destinos.dart';
 import 'package:vetcat_core/vetcat_core.dart';
 
 import 'apoyo.dart';
+import 'apoyo_expediente.dart' show CompartidorFalso;
 import 'apoyo_portal.dart';
 
 void main() {
   late Entorno e;
   late PortalFalso portal;
+  late CompartidorFalso compartidor;
 
   setUp(() {
     portal = PortalFalso();
+    compartidor = CompartidorFalso();
     e = Entorno();
     e.repositorio
       ..lista = [
         clinica(1, roles: const ['cliente']),
       ]
       ..alAbrir[1] = sesionDe(1, roles: const ['cliente']);
-    e.extra.add(repositorioDelPortalProvider.overrideWithValue(portal));
+    e.extra
+      ..add(repositorioDelPortalProvider.overrideWithValue(portal))
+      ..add(compartidorDePdfProvider.overrideWithValue(compartidor));
   });
 
   String ubicacion(WidgetTester tester) =>
@@ -180,6 +188,7 @@ void main() {
       expect(find.text('Sin motivo anotado'), findsOneWidget);
       expect(find.text('Sano'), findsOneWidget);
       expect(find.text('Receta'), findsNothing);
+      expect(find.text('Receta en PDF'), findsNothing);
       // El detalle va alineado a la izquierda, no centrado en la tarjeta.
       expect(
         tester.getTopLeft(find.text('Sano')).dx,
@@ -203,6 +212,73 @@ void main() {
       await tester.tap(find.text('Reintentar'));
       await tester.pumpAndSettle();
       expect(find.text('Todavía no hay consultas cerradas.'), findsOneWidget);
+    });
+
+    group('receta en PDF (EXP-009, #593)', () {
+      final conReceta = ConsultaPortalResponse(
+        id: 3,
+        fecha: DateTime(2026, 12, 4, 23, 30),
+        motivo: 'Vómito',
+        medicamentos: const [
+          MedicamentoResponse(
+            nombre: 'Omeprazol',
+            dosis: '5 mg',
+            frecuencia: 'cada 24 h',
+            duracion: '5 días',
+          ),
+        ],
+      );
+
+      Future<void> abrirConsulta(WidgetTester tester) async {
+        portal.consultasDe = [conReceta];
+        await abrirLuna(tester);
+        await tester.tap(find.text('04/12/2026'));
+        await tester.pumpAndSettle();
+      }
+
+      testWidgets('descarga la receta y la entrega para compartir', (
+        tester,
+      ) async {
+        await abrirConsulta(tester);
+
+        await tester.tap(find.text('Receta en PDF'));
+        await tester.pumpAndSettle();
+
+        expect(portal.recetasPedidas, [3]);
+        final compartido = compartidor.compartidos.single;
+        expect(compartido.nombre, 'receta-3.pdf');
+        expect(compartido.bytes, [37, 80, 68, 70, 3]);
+      });
+
+      testWidgets('si falla avisa sin el texto del backend', (tester) async {
+        portal.errorDeReceta = errorDeApi(500, 'NullPointerException');
+        await abrirConsulta(tester);
+
+        await tester.tap(find.text('Receta en PDF'));
+        await tester.pumpAndSettle();
+
+        expect(find.textContaining('NullPointer'), findsNothing);
+        expect(find.byType(SnackBar), findsOneWidget);
+        expect(compartidor.compartidos, isEmpty);
+        expect(find.text('Receta en PDF'), findsOneWidget);
+      });
+
+      testWidgets('mientras descarga no se puede pedir otra vez', (
+        tester,
+      ) async {
+        portal.esperaDeReceta = Completer<void>();
+        await abrirConsulta(tester);
+
+        await tester.tap(find.text('Receta en PDF'));
+        await tester.pump();
+        await tester.tap(find.text('Receta en PDF'));
+        await tester.pump();
+        portal.esperaDeReceta!.complete();
+        await tester.pumpAndSettle();
+
+        expect(portal.recetasPedidas, [3]);
+        expect(compartidor.compartidos, hasLength(1));
+      });
     });
   });
 
