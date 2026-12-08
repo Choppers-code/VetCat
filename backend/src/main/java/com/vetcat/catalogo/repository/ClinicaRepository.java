@@ -31,22 +31,25 @@ public interface ClinicaRepository extends JpaRepository<Clinica, Long> {
   Optional<PlanRow> planDeClinica(@Param("clinicaId") long clinicaId);
 
   /**
-   * Clínicas activas cuya vigencia terminó antes de {@code limite} (PLA-007).
+   * Ids de las clínicas activas cuya vigencia terminó antes de {@code limite} (PLA-007), en orden
+   * de id: el mismo orden en que la suspensión bloquea sus filas.
    *
-   * <p>Una clínica sin pagos no tiene vigencia y no se suspende sola.
+   * <p>Una clínica sin pagos no tiene vigencia y no se suspende sola. Devuelve ids y no entidades a
+   * propósito: quien bloquee después debe leer la fila actual, no una copia vieja del contexto.
    */
   @Query(
       value =
           """
-          SELECT c.*
+          SELECT c.id
           FROM catalogo.clinica c
           WHERE c.estado = 'ACTIVA'
             AND EXISTS (SELECT 1 FROM catalogo.pago_plan p WHERE p.clinica_id = c.id)
             AND (SELECT max(p.periodo_hasta) FROM catalogo.pago_plan p WHERE p.clinica_id = c.id)
                 < :limite
+          ORDER BY c.id
           """,
       nativeQuery = true)
-  List<Clinica> vencidasSegun(@Param("limite") LocalDate limite);
+  List<Long> idsVencidasSegun(@Param("limite") LocalDate limite);
 
   /** Funciones incluidas en un plan. */
   @Query(
