@@ -17,6 +17,18 @@ const toby = MascotaPortalResponse(
 );
 
 class PortalFalso implements RepositorioDelPortal {
+  List<VeterinarioPortalResponse> veterinariosDe = const [
+    VeterinarioPortalResponse(id: 7, nombre: 'Dra. Paz'),
+  ];
+  Object? errorDeVeterinarios;
+
+  final consultasDeFranjas = <ConsultaDeFranjas>[];
+  List<FranjaPortalResponse> franjasDe = [];
+  Object? errorDeFranjas;
+
+  final solicitudes = <CitaRequest>[];
+  Object? errorAlSolicitar;
+
   List<MascotaPortalResponse> lista = [luna, toby];
   Object? error;
   List<CitaPortalResponse> citasDe = [];
@@ -43,6 +55,58 @@ class PortalFalso implements RepositorioDelPortal {
     carnetsPedidos.add(mascotaId);
     if (errorDelCarnet != null) throw errorDelCarnet!;
     return carnetDe;
+  }
+
+  @override
+  Future<List<VeterinarioPortalResponse>> veterinarios() async {
+    if (errorDeVeterinarios != null) throw errorDeVeterinarios!;
+    return veterinariosDe;
+  }
+
+  @override
+  Future<List<FranjaPortalResponse>> franjas({
+    required String fecha,
+    required int veterinarioId,
+    int duracionMinutos = 30,
+  }) async {
+    consultasDeFranjas.add((
+      fecha: fecha,
+      veterinarioId: veterinarioId,
+      duracionMinutos: duracionMinutos,
+    ));
+    if (errorDeFranjas != null) throw errorDeFranjas!;
+    return franjasDe;
+  }
+
+  @override
+  Future<CitaResponse> solicitarCita(CitaRequest solicitud) async {
+    solicitudes.add(solicitud);
+    if (errorAlSolicitar != null) throw errorAlSolicitar!;
+    final inicio = DateTime.utc(2026, 12, 8, 10);
+    citasDe = [
+      ...citasDe,
+      CitaPortalResponse(
+        id: 100,
+        mascotaId: solicitud.mascotaId,
+        mascotaNombre: 'Luna',
+        inicio: inicio,
+        fin: inicio.add(const Duration(minutes: 30)),
+        estado: EstadoDeCita.pendiente,
+        tipo: 'CONSULTORIO',
+        motivo: solicitud.motivo,
+      ),
+    ];
+    return CitaResponse(
+      id: 100,
+      mascotaId: solicitud.mascotaId,
+      veterinarioId: solicitud.veterinarioId,
+      tipo: TipoDeCita.consultorio,
+      consultorioId: solicitud.consultorioId,
+      inicio: inicio,
+      fin: inicio.add(const Duration(minutes: 30)),
+      estado: EstadoDeCita.pendiente,
+      motivo: solicitud.motivo,
+    );
   }
 
   @override

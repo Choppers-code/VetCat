@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:vetcat_app/features/cliente/pedir_cita.dart';
 import 'package:vetcat_app/features/cliente/repositorio_del_portal.dart';
+import 'package:vetcat_app/navegacion/destinos.dart';
 import 'package:vetcat_core/vetcat_core.dart';
 
 import 'apoyo.dart';
@@ -50,6 +53,19 @@ void main() {
   }
 
   group('mis citas (POR-002)', () {
+    testWidgets('«Pedir cita» abre la pantalla del portal', (tester) async {
+      await irACitas(tester);
+
+      await tester.tap(find.text('Pedir cita'));
+      await tester.pumpAndSettle();
+
+      expect(
+        GoRouter.of(tester.element(find.byType(NavigationBar))).state.uri.path,
+        Rutas.clientePedirCita,
+      );
+      expect(find.byType(PantallaPedirCita), findsOneWidget);
+    });
+
     testWidgets('abre en «Próximas» y muestra hora de la clínica y estado', (
       tester,
     ) async {

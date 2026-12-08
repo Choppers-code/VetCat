@@ -5,6 +5,7 @@ import '../notificaciones/bandeja_de_notificaciones.dart';
 import 'inicio.dart';
 import 'mis_citas.dart';
 import 'mis_mascotas.dart';
+import 'pedir_cita.dart';
 import 'perfil.dart';
 
 /// Árbol de la vista de cliente.
@@ -31,6 +32,10 @@ final rutasDeCliente = ShellRoute(
     GoRoute(
       path: Rutas.clienteCitas,
       builder: (context, state) => const PantallaMisCitas(),
+    ),
+    GoRoute(
+      path: Rutas.clientePedirCita,
+      builder: (context, state) => const PantallaPedirCita(),
     ),
     GoRoute(
       path: Rutas.clientePerfil,

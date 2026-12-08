@@ -5,6 +5,7 @@ abstract final class Rutas {
 
   static const clienteMascotas = '$cliente/mascotas';
   static const clienteCitas = '$cliente/citas';
+  static const clientePedirCita = '$cliente/pedir-cita';
   static const clientePerfil = '$cliente/perfil';
   static const propietarios = '$veterinario/propietarios';
   static const agenda = '$veterinario/agenda';

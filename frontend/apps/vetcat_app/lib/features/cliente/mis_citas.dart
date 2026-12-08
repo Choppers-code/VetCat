@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:vetcat_core/vetcat_core.dart';
 import 'package:vetcat_ui/vetcat_ui.dart';
 
+import 'pedir_cita.dart';
 import 'repositorio_del_portal.dart';
 import 'textos_del_portal.dart';
 
@@ -65,6 +66,10 @@ class _Estado extends ConsumerState<PantallaMisCitas> {
             selected: {_proximas},
             onSelectionChanged: (s) => setState(() => _proximas = s.first),
           ),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: VetcatEspaciado.m),
+          child: const BotonPedirCita(),
         ),
         Expanded(
           child: citas.when(
