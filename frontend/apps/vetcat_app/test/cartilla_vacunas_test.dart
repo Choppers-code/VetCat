@@ -553,7 +553,7 @@ void main() {
       await abrirFicha(tester, roles: const ['recepcionista']);
 
       expect(find.text('Vacunas'), findsNothing);
-      expect(find.text('Especie: Gato'), findsOneWidget);
+      expect(find.text('Especie'), findsOneWidget);
     });
 
     testWidgets('el veterinario ve la pestaña y puede aplicar', (tester) async {
