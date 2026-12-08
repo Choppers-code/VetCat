@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:vetcat_admin/datos/modelos_de_inventario.dart';
 
 import 'apoyo.dart';
 
@@ -115,5 +116,41 @@ void main() {
 
     expect(find.text('No tienes permiso para hacer esto.'), findsOneWidget);
     expect(e.inventario.entradas, isEmpty);
+  });
+
+  testWidgets('ajusta el stock con motivo', (tester) async {
+    await abrir(tester);
+    await tester.tap(find.text('Vacuna antirrábica'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextFormField).at(2), '-2');
+    await tester.ensureVisible(find.text('Guardar ajuste'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Guardar ajuste'));
+    await tester.pumpAndSettle();
+
+    expect(e.inventario.ajustes, [(1, -2, 'Conteo físico')]);
+  });
+
+  testWidgets('muestra el historial con saldo y autor', (tester) async {
+    e.inventario.historial = [
+      const MovimientoDeInventario(
+        id: 1,
+        productoId: 1,
+        tipo: 'AJUSTE',
+        cantidad: -2,
+        saldo: 10,
+        autor: '00000000-0000-0000-0000-000000000001',
+        ocurridoEn: '2026-12-07T10:30:00Z',
+        motivo: 'Merma',
+      ),
+    ];
+    await abrir(tester);
+    await tester.tap(find.text('Vacuna antirrábica'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Ajuste · -2 dosis'), findsOneWidget);
+    expect(find.textContaining('Saldo: 10 dosis'), findsOneWidget);
+    expect(find.textContaining('Motivo: Merma'), findsOneWidget);
   });
 }
