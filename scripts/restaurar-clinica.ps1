@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Restaura una clínica desde un respaldo .vetcatbk y lo verifica.
 
@@ -54,7 +54,7 @@ $OutputEncoding = New-Object System.Text.UTF8Encoding($false)
 
 # --- Utilidades -----------------------------------------------------------------
 function Formatear-Segundos([double]$Segundos) {
-    $Segundos.ToString('0.1', [Globalization.CultureInfo]::InvariantCulture)
+    $Segundos.ToString('0.0', [Globalization.CultureInfo]::InvariantCulture)
 }
 
 function Invoke-Docker([string[]]$Argumentos) {

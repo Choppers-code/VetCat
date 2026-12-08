@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Respalda y cifra la base de VetCat: todo el stack o una sola clínica.
 
@@ -385,9 +385,12 @@ ORDER BY id;
             $lista = ($filas | ForEach-Object { $c = $_ | ConvertFrom-Json; "id $($c.id) ($($c.esquema)) «$($c.nombre)»" }) -join '; '
             throw "«$Clinica» coincide con varias clínicas: $lista. Usa el id o el esquema."
         }
-        $clinica = $filas[0] | ConvertFrom-Json
-        $idClinica = [long]$clinica.id
-        $esquema = [string]$clinica.esquema
+        # No renombrar a $clinica: sería la misma variable que el parámetro
+        # [string]$Clinica (PowerShell no distingue mayúsculas) y el objeto se
+        # convertiría a texto.
+        $datosClinica = $filas[0] | ConvertFrom-Json
+        $idClinica = [long]$datosClinica.id
+        $esquema = [string]$datosClinica.esquema
         if ($esquema -notmatch '^clinica_\d{3,}$') { throw "Esquema inesperado en el catálogo: $esquema" }
 
         Invoke-Docker @('compose', '-f', $ComposeFile, '--env-file', $EnvFile, 'exec', '-T', 'postgres',
@@ -408,7 +411,7 @@ ORDER BY id;
             tipo = 'clinica'
             version = 1
             fecha = $fecha.ToString('o')
-            clinica = [ordered]@{ id = $idClinica; esquema = $esquema; nombre = [string]$clinica.nombre; estado = [string]$clinica.estado }
+            clinica = [ordered]@{ id = $idClinica; esquema = $esquema; nombre = [string]$datosClinica.nombre; estado = [string]$datosClinica.estado }
             contenido = @('esquema.dump', 'catalogo-clinica.csv', 'catalogo-usuario-clinica.csv', 'keycloak-usuarios.json', 'manifiesto.json')
             cubre = @(
                 'esquema de la clínica (pg_dump)',

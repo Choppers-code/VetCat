@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Prueba local de punta a punta del respaldo y la restauración de una clínica.
 
@@ -123,8 +123,8 @@ $realm = if ($entorno['VETCAT_KEYCLOAK_REALM']) { $entorno['VETCAT_KEYCLOAK_REAL
 # La prueba crea su propia subcarpeta y borra solo esa: nunca el destino raíz.
 if (-not $Destino) { $Destino = [IO.Path]::GetTempPath() }
 $destinoRaiz = [IO.Path]::GetFullPath($Destino)
-$tempSistema = [IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd('')
-$dentroDeTemp = $destinoRaiz.TrimEnd('').Equals($tempSistema, [StringComparison]::OrdinalIgnoreCase) -or
+$tempSistema = [IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd('\')
+$dentroDeTemp = $destinoRaiz.TrimEnd('\').Equals($tempSistema, [StringComparison]::OrdinalIgnoreCase) -or
     $destinoRaiz.StartsWith($tempSistema + '', [StringComparison]::OrdinalIgnoreCase)
 $hojaDestino = Split-Path -Leaf $destinoRaiz
 if (-not $dentroDeTemp -and $hojaDestino -notmatch '(?i)(prueba|test|tmp|temp)') {
@@ -142,13 +142,21 @@ if (-not $env:VETCAT_RESPALDO_CLAVE) {
     $env:VETCAT_RESPALDO_CLAVE = [Convert]::ToBase64String($bytes)
 }
 
+# Token nuevo en cada uso: el de la Admin API dura minutos y la prueba tarda más.
+function Get-AuthKeycloak {
+    $token = Invoke-RestMethod -Method Post -Uri "$KeycloakUrl/realms/master/protocol/openid-connect/token" -ContentType 'application/x-www-form-urlencoded' -Body @{
+        grant_type = 'password'; client_id = 'admin-cli'
+        username = $entorno['KEYCLOAK_ADMIN']; password = $entorno['KEYCLOAK_ADMIN_PASSWORD']
+    }
+    return @{ Authorization = "Bearer $($token.access_token)" }
+}
+
 $scriptRespaldar = [IO.Path]::Combine($raiz, 'scripts', 'respaldar.ps1')
 $scriptRestaurar = [IO.Path]::Combine($raiz, 'scripts', 'restaurar-clinica.ps1')
 $relojTotal = [Diagnostics.Stopwatch]::StartNew()
 $idClinica = $null
 $esquema = $null
 $idKeycloak = $null
-$usuarioCreado = $false
 
 Write-Host ''
 Write-Host "Prueba de respaldo y restauración · clínica «$NombreClinica»" -ForegroundColor Cyan
@@ -156,11 +164,7 @@ Write-Host ''
 
 try {
     # --- 1. Usuario de Keycloak -------------------------------------------------
-    $token = Invoke-RestMethod -Method Post -Uri "$KeycloakUrl/realms/master/protocol/openid-connect/token" -ContentType 'application/x-www-form-urlencoded' -Body @{
-        grant_type = 'password'; client_id = 'admin-cli'
-        username = $entorno['KEYCLOAK_ADMIN']; password = $entorno['KEYCLOAK_ADMIN_PASSWORD']
-    }
-    $auth = @{ Authorization = "Bearer $($token.access_token)" }
+    $auth = Get-AuthKeycloak
     $baseKc = "$KeycloakUrl/admin/realms/$realm"
     $consulta = "$baseKc/users?email=$([uri]::EscapeDataString($CorreoPrueba))&exact=true"
     $existente = @(Invoke-RestMethod -Uri $consulta -Headers $auth | ForEach-Object { $_ })
@@ -168,7 +172,6 @@ try {
         $cuerpo = @{ username = $CorreoPrueba; email = $CorreoPrueba; firstName = 'Prueba'; lastName = 'Respaldo 514'; enabled = $true; emailVerified = $true } | ConvertTo-Json
         Invoke-RestMethod -Method Post -Uri "$baseKc/users" -Headers $auth -ContentType 'application/json' -Body $cuerpo | Out-Null
         $existente = @(Invoke-RestMethod -Uri $consulta -Headers $auth | ForEach-Object { $_ })
-        $usuarioCreado = $true
     }
     $idKeycloak = $existente[0].id
     Write-Host "[OK] Usuario de Keycloak: $CorreoPrueba ($idKeycloak)"
@@ -251,8 +254,10 @@ try {
     if (-not $Mantener) {
         try {
             if ($idClinica -and $esquema) { Remove-ClinicaPrueba $idClinica $esquema }
-            if ($usuarioCreado -and $idKeycloak) {
-                Invoke-RestMethod -Method Delete -Uri "$baseKc/users/$idKeycloak" -Headers $auth | Out-Null
+            if ($idKeycloak) {
+                # Token nuevo: el de la creación del usuario ya expiró.
+                $authLimpieza = Get-AuthKeycloak
+                Invoke-RestMethod -Method Delete -Uri "$baseKc/users/$idKeycloak" -Headers $authLimpieza | Out-Null
             }
         } catch {
             Write-Host "[AVISO] No se pudo limpiar del todo: $($_.Exception.Message)" -ForegroundColor Yellow
