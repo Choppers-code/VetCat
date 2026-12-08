@@ -7,6 +7,7 @@ import com.vetcat.mascotas.dto.MascotaResponse;
 import com.vetcat.mascotas.service.MascotaFachada;
 import com.vetcat.portal.dto.CitaPortalResponse;
 import com.vetcat.portal.repository.VinculacionPortalRepository;
+import com.vetcat.shared.AgendaException;
 import com.vetcat.tenancy.TenantContext;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
@@ -14,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -41,6 +43,14 @@ public class PortalCitasService {
     this.mascotas = mascotas;
     this.citas = citas;
     this.catalogo = catalogo;
+  }
+
+  /** Una cita propia; una ajena o inexistente responde lo mismo (RNF-SEG-003). */
+  public CitaPortalResponse consultar(UUID cuenta, long id) {
+    return listar(cuenta, false).stream()
+        .filter(cita -> cita.id() == id)
+        .findFirst()
+        .orElseThrow(() -> new AgendaException(HttpStatus.NOT_FOUND, "No se encontró la cita"));
   }
 
   /** Citas del cliente; con {@code soloProximas}, las vivas que empiezan desde ahora. */

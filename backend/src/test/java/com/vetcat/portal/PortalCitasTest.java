@@ -271,6 +271,49 @@ class PortalCitasTest {
 
   // ---------- Ayudas ----------
 
+  // ---------- Una cita por id (#549) ----------
+
+  @Test
+  void el_cliente_abre_una_cita_propia_sin_datos_internos() throws Exception {
+    cita(clinicaA, 1, "CONFIRMADA", 48);
+
+    como(ANA, "cliente", clinicaA, RUTA + "/1")
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.mascotaNombre").value("Luna"))
+        .andExpect(jsonPath("$.data.veterinarioId").doesNotExist())
+        .andExpect(jsonPath("$.data.consultorioId").doesNotExist());
+  }
+
+  @Test
+  void una_cita_ajena_o_de_otra_clinica_responde_404_al_cliente() throws Exception {
+    cita(clinicaA, 3, "CONFIRMADA", 24); // de Rex, mascota de Beto
+    cita(clinicaB, 1, "CONFIRMADA", 24);
+    cita(clinicaB, 1, "CONFIRMADA", 48);
+
+    como(ANA, "cliente", clinicaA, RUTA + "/1").andExpect(status().isNotFound());
+    // La 2 solo existe en B; con el token de A no se ve.
+    como(ANA, "cliente", clinicaA, RUTA + "/2").andExpect(status().isNotFound());
+    como(ANA, "cliente", sinPortal, RUTA + "/1").andExpect(status().is(422));
+  }
+
+  @Test
+  void el_personal_abre_una_cita_de_su_clinica_y_no_la_de_otra() throws Exception {
+    cita(clinicaA, 1, "CANCELADA", -48);
+    cita(clinicaB, 1, "CONFIRMADA", 24);
+    cita(clinicaB, 1, "CONFIRMADA", 48);
+
+    for (String rol : List.of("clinica_admin", "recepcionista", "veterinario")) {
+      como(VET, rol, clinicaA, "/api/v1/citas/1")
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.data.mascotaNombre").value("Luna"))
+          .andExpect(jsonPath("$.data.estado").value("CANCELADA"));
+      como(VET, rol, clinicaA, "/api/v1/citas/2").andExpect(status().isNotFound());
+    }
+    como(ANA, "cliente", clinicaA, "/api/v1/citas/1").andExpect(status().isForbidden());
+    como(VET, "super_admin", clinicaA, "/api/v1/citas/1").andExpect(status().isForbidden());
+    mockMvc.perform(get("/api/v1/citas/1")).andExpect(status().isUnauthorized());
+  }
+
   private ResultActions como(UUID cuenta, String rol, ClinicaResponse clinica, String ruta)
       throws Exception {
     String token = tokens.emitir(cuenta.toString(), clinica.id(), List.of(rol));

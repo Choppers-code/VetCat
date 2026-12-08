@@ -49,6 +49,9 @@ public interface CitaRepository extends JpaRepository<Cita, Long> {
        AND uc.rol = 'veterinario'
       """;
 
+  @Query(value = CON_NOMBRES + " WHERE c.id = :id", nativeQuery = true)
+  Optional<CitaAgendaFila> buscarEnAgenda(@Param("clinicaId") long clinicaId, @Param("id") long id);
+
   @Query(
       value =
           CON_NOMBRES

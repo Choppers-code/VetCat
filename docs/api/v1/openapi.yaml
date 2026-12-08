@@ -1056,6 +1056,30 @@ paths:
         '422':
           $ref: '#/components/responses/EntradaInvalida'
 
+  /citas/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      summary: Una cita de la agenda por su id (NOT-009).
+      description: >-
+        Roles: clinica_admin, recepcionista y veterinario. Solo de la clínica del token.
+      operationId: consultarCita
+      responses:
+        '200':
+          description: La cita.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Respuesta'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/CitaAgendaResponse'
+        '401': {$ref: '#/components/responses/NoAutenticado'}
+        '403': {$ref: '#/components/responses/Prohibido'}
+        '404': {$ref: '#/components/responses/NoEncontrado'}
+
   /citas/{id}/confirmar:
     parameters:
       - $ref: '#/components/parameters/Id'
@@ -1773,6 +1797,31 @@ paths:
           $ref: '#/components/responses/Prohibido'
         '422':
           $ref: '#/components/responses/EntradaInvalida'
+
+  /portal/citas/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      summary: Una cita propia del cliente por su id (NOT-009).
+      description: >-
+        Solo cliente con portal_cliente. Una cita ajena o inexistente responde 404.
+      operationId: consultarCitaDelCliente
+      responses:
+        '200':
+          description: La cita.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Respuesta'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/CitaPortalResponse'
+        '401': {$ref: '#/components/responses/NoAutenticado'}
+        '403': {$ref: '#/components/responses/Prohibido'}
+        '404': {$ref: '#/components/responses/NoEncontrado'}
+        '422': {$ref: '#/components/responses/EntradaInvalida'}
 
   /portal/mascotas:
     get:
