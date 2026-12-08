@@ -206,11 +206,11 @@ class RepositorioDeInventarioFalso implements RepositorioDeInventario {
       existencia: 12,
     ),
   ];
-  Object? errorAlRegistrarEntrada;
-
   List<MovimientoDeInventario> historial = [];
   List<AlertaDeStockBajo> alertasDeStock = [];
   List<AlertaDeCaducidad> alertasDeCaducidad = [];
+  Object? errorAlRegistrarEntrada;
+
   final List<(int, String, int, bool)> configurados = [];
   final List<(int, int, String?)> entradas = [];
   final List<(int, int, String)> ajustes = [];
