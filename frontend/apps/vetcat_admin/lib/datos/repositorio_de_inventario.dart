@@ -1,0 +1,60 @@
+import 'package:vetcat_core/vetcat_core.dart';
+
+import 'modelos_de_inventario.dart';
+
+/// Endpoints de inventario (INV-001, INV-002) y del catálogo de conceptos,
+/// que aporta los nombres de los productos.
+class RepositorioDeInventario {
+  RepositorioDeInventario(this._api);
+
+  final ApiCliente _api;
+
+  /// Activos e inactivos: un producto desactivado en caja sigue en inventario.
+  Future<List<ConceptoDeCaja>> conceptos() => _api.obtener(
+    '/conceptos',
+    parametros: const {'incluirInactivos': true},
+    convertir: (datos) => _lista(datos, ConceptoDeCaja.desdeJson),
+  );
+
+  Future<List<ProductoDeInventario>> productos() => _api.obtener(
+    '/inventario/productos',
+    convertir: (datos) => _lista(datos, ProductoDeInventario.desdeJson),
+  );
+
+  Future<void> configurarProducto(
+    int productoId, {
+    required String unidad,
+    required int stockMinimo,
+    required bool tieneCaducidad,
+  }) => _api.actualizar<void>(
+    '/inventario/productos/$productoId',
+    cuerpo: {
+      'unidad': unidad,
+      'stockMinimo': stockMinimo,
+      'tieneCaducidad': tieneCaducidad,
+    },
+    convertir: (_) {},
+  );
+
+  Future<void> registrarEntrada(
+    int productoId, {
+    required int cantidad,
+    String? fechaCaducidad,
+  }) => _api.enviar<void>(
+    '/inventario/productos/$productoId/entradas',
+    cuerpo: {
+      'cantidad': cantidad,
+      if (fechaCaducidad != null && fechaCaducidad.isNotEmpty)
+        'fechaCaducidad': fechaCaducidad,
+    },
+    convertir: (_) {},
+  );
+
+  static List<T> _lista<T>(
+    Object? datos,
+    T Function(Map<String, Object?>) convertir,
+  ) => [
+    for (final elemento in datos! as List<Object?>)
+      convertir(elemento! as Map<String, Object?>),
+  ];
+}

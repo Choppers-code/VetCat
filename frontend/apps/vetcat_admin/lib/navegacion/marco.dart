@@ -44,6 +44,14 @@ class MarcoDeConsola extends ConsumerWidget {
           Rutas.plataformaPlanes,
         ),
       ],
+      if (sesion != null &&
+          sesion.funciones.contains('inventario') &&
+          (sesion.esAdminDeClinica || sesion.esRecepcionistaDeClinica))
+        const _Destino(
+          'Inventario',
+          Icons.inventory_2_outlined,
+          Rutas.inventario,
+        ),
       if (sesion?.esAdminDeClinica ?? false) ...[
         const _Destino(
           'Mi plan',
