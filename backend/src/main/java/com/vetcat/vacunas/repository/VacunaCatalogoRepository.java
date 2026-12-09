@@ -8,4 +8,9 @@ import org.springframework.data.jpa.repository.JpaRepository;
 public interface VacunaCatalogoRepository extends JpaRepository<VacunaCatalogo, Long> {
 
   List<VacunaCatalogo> findByActivoTrueOrderByEspecieAscNombreAscIdAsc();
+
+  List<VacunaCatalogo> findAllByOrderByEspecieAscNombreAscIdAsc();
+
+  /** Activas e inactivas: una vacuna dada de baja también ocupa su nombre (#602). */
+  boolean existsByEspecieAndNombreIgnoreCase(String especie, String nombre);
 }

@@ -37,16 +37,18 @@ public class VacunasCatalogoService {
   }
 
   @Transactional(value = "tenantTransactionManager", readOnly = true)
-  @PreAuthorize("hasAnyRole('clinica_admin', 'veterinario')")
-  public List<VacunaCatalogoResponse> listarCatalogo() {
-    return vacunas.findByActivoTrueOrderByEspecieAscNombreAscIdAsc().stream()
-        .map(VacunasCatalogoService::respuesta)
-        .toList();
+  @PreAuthorize("hasRole('clinica_admin') or (hasRole('veterinario') and !#incluirInactivos)")
+  public List<VacunaCatalogoResponse> listarCatalogo(boolean incluirInactivos) {
+    // Las inactivas solo las ve quien puede reactivarlas: el clinica_admin (#602).
+    return (incluirInactivos
+            ? vacunas.findAllByOrderByEspecieAscNombreAscIdAsc()
+            : vacunas.findByActivoTrueOrderByEspecieAscNombreAscIdAsc())
+        .stream().map(VacunasCatalogoService::respuesta).toList();
   }
 
   @Transactional(value = "tenantTransactionManager", readOnly = true)
-  @PreAuthorize("hasRole('recepcionista')")
-  public List<VacunaCatalogoRecepcionResponse> listarParaRecepcion() {
+  @PreAuthorize("hasRole('recepcionista') and !#incluirInactivos")
+  public List<VacunaCatalogoRecepcionResponse> listarParaRecepcion(boolean incluirInactivos) {
     long clinicaId = clinicaActual();
     boolean tieneInventario = planes.incluyeFuncion(clinicaId, "inventario");
     return vacunas.findByActivoTrueOrderByEspecieAscNombreAscIdAsc().stream()
@@ -67,13 +69,15 @@ public class VacunasCatalogoService {
   @PreAuthorize("hasAnyRole('clinica_admin', 'veterinario')")
   public VacunaCatalogoResponse crear(VacunaCatalogoRequest request) {
     validarRequest(request);
+    String nombre = normalizar(request.nombre());
+    exigirNombreLibre(request.especie().name(), nombre);
     if (request.conceptoId() != null) {
       exigirAdministracionDeConcepto();
       planes.exigirFuncion(clinicaActual(), "ventas");
     }
     VacunaCatalogo vacuna =
         new VacunaCatalogo(
-            request.nombre().trim(),
+            nombre,
             request.especie(),
             request.intervaloDias(),
             request.activo() == null || request.activo(),
@@ -90,6 +94,12 @@ public class VacunasCatalogoService {
             .orElseThrow(
                 () -> new VacunasException(HttpStatus.NOT_FOUND, "No se encontró la vacuna"));
 
+    String nombre = normalizar(request.nombre());
+    // Solo se revisa si cambia el nombre o la especie: guardar otros cambios no se bloquea.
+    if (!nombre.equalsIgnoreCase(vacuna.getNombre()) || request.especie() != vacuna.getEspecie()) {
+      exigirNombreLibre(request.especie().name(), nombre);
+    }
+
     Long conceptoId = vacuna.getConceptoId();
     if (esClinicaAdmin()) {
       if (request.conceptoId() != null && !Objects.equals(request.conceptoId(), conceptoId)) {
@@ -101,12 +111,24 @@ public class VacunasCatalogoService {
     }
 
     vacuna.actualizar(
-        request.nombre().trim(),
+        nombre,
         request.especie(),
         request.intervaloDias(),
         request.activo() == null ? vacuna.isActivo() : request.activo(),
         conceptoId);
     return guardar(vacuna);
+  }
+
+  /** Sin espacios de más: «Triple felina » y «triple felina» son la misma vacuna. */
+  private static String normalizar(String nombre) {
+    return nombre.trim().replaceAll("\\s+", " ");
+  }
+
+  private void exigirNombreLibre(String especie, String nombre) {
+    if (vacunas.existsByEspecieAndNombreIgnoreCase(especie, nombre)) {
+      throw new VacunasException(
+          HttpStatus.CONFLICT, "Ya existe una vacuna con ese nombre para esa especie");
+    }
   }
 
   private VacunaCatalogoResponse guardar(VacunaCatalogo vacuna) {

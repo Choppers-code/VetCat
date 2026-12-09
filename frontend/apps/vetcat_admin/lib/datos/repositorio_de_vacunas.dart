@@ -118,6 +118,9 @@ class RepositorioDeVacunas {
 
   Future<List<VacunaDelCatalogo>> catalogo() => _api.obtener(
     '/vacunas/catalogo',
+    // La pantalla es solo del administrador: pide también las inactivas para
+    // que «Activar» sea alcanzable (#602).
+    parametros: const {'incluirInactivos': true},
     convertir: (datos) => _lista(datos, VacunaDelCatalogo.desdeJson),
   );
 
