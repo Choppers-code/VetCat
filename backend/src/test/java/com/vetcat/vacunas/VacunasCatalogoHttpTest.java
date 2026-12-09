@@ -156,6 +156,109 @@ class VacunasCatalogoHttpTest {
   }
 
   @Test
+  void el_administrador_lista_tambien_las_inactivas_y_los_demas_roles_no() throws Exception {
+    long activa = crearVacuna(clinicaA, "Rabia", "PERRO", 365, "clinica_admin");
+    long baja = crearVacuna(clinicaA, "Triple felina", "GATO", 180, "clinica_admin");
+    editar(
+            clinicaA,
+            baja,
+            "{\"nombre\":\"Triple felina\",\"especie\":\"GATO\","
+                + "\"intervaloDias\":180,\"activo\":false}",
+            "clinica_admin")
+        .andExpect(status().isOk());
+
+    mockMvc
+        .perform(
+            get("/api/v1/vacunas/catalogo")
+                .header("Authorization", bearer("clinica_admin", clinicaA)))
+        .andExpect(jsonPath("$.data.length()").value(1))
+        .andExpect(jsonPath("$.data[0].id").value((int) activa));
+    mockMvc
+        .perform(
+            get("/api/v1/vacunas/catalogo")
+                .param("incluirInactivos", "true")
+                .header("Authorization", bearer("clinica_admin", clinicaA)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.length()").value(2))
+        .andExpect(jsonPath("$.data[?(@.id == " + baja + ")].activo").value(false));
+
+    // La otra clínica no ve las de esta, ni siquiera con el parámetro.
+    mockMvc
+        .perform(
+            get("/api/v1/vacunas/catalogo")
+                .param("incluirInactivos", "true")
+                .header("Authorization", bearer("clinica_admin", clinicaB)))
+        .andExpect(jsonPath("$.data.length()").value(0));
+    for (String rol : List.of("veterinario", "recepcionista")) {
+      mockMvc
+          .perform(
+              get("/api/v1/vacunas/catalogo")
+                  .param("incluirInactivos", "true")
+                  .header("Authorization", bearer(rol, clinicaA)))
+          .andExpect(status().isForbidden());
+    }
+  }
+
+  @Test
+  void rechaza_un_nombre_repetido_para_la_misma_especie_con_409() throws Exception {
+    long rabia = crearVacuna(clinicaA, "Triple felina", "GATO", 180, "clinica_admin");
+    String repetida =
+        "{\"nombre\":\"  triple   FELINA \",\"especie\":\"GATO\",\"intervaloDias\":90}";
+
+    mockMvc
+        .perform(
+            post("/api/v1/vacunas/catalogo")
+                .header("Authorization", bearer("clinica_admin", clinicaA))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(repetida))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.success").value(false))
+        .andExpect(
+            jsonPath("$.message").value("Ya existe una vacuna con ese nombre para esa especie"));
+
+    // Otra especie, u otra clínica, sí puede usar el nombre.
+    crearVacuna(clinicaA, "Triple felina", "PERRO", 90, "clinica_admin");
+    crearVacuna(clinicaB, "Triple felina", "GATO", 90, "clinica_admin");
+
+    // Una dada de baja sigue ocupando el nombre.
+    editar(
+            clinicaA,
+            rabia,
+            "{\"nombre\":\"Triple felina\",\"especie\":\"GATO\","
+                + "\"intervaloDias\":180,\"activo\":false}",
+            "clinica_admin")
+        .andExpect(status().isOk());
+    mockMvc
+        .perform(
+            post("/api/v1/vacunas/catalogo")
+                .header("Authorization", bearer("veterinario", clinicaA))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(repetida))
+        .andExpect(status().isConflict());
+  }
+
+  @Test
+  void renombrar_a_un_nombre_existente_da_409_pero_guardar_sin_cambiar_el_nombre_no()
+      throws Exception {
+    long rabia = crearVacuna(clinicaA, "Rabia", "PERRO", 365, "clinica_admin");
+    crearVacuna(clinicaA, "Moquillo", "PERRO", 365, "clinica_admin");
+
+    editar(
+            clinicaA,
+            rabia,
+            "{\"nombre\":\"moquillo\",\"especie\":\"PERRO\",\"intervaloDias\":365}",
+            "clinica_admin")
+        .andExpect(status().isConflict());
+    editar(
+            clinicaA,
+            rabia,
+            "{\"nombre\":\"RABIA\",\"especie\":\"PERRO\",\"intervaloDias\":180}",
+            "clinica_admin")
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.intervaloDias").value(180));
+  }
+
+  @Test
   void mantiene_vacunas_y_valida_nombre_especie_e_intervalo() throws Exception {
     MvcResult alta =
         mockMvc
@@ -289,12 +392,13 @@ class VacunasCatalogoHttpTest {
 
     String cuerpo = "{\"nombre\":\"Influenza\",\"especie\":\"PERRO\",\"intervaloDias\":365}";
     for (String rol : List.of("clinica_admin", "veterinario")) {
+      // Un nombre por rol: el catálogo no admite repetidos (#602).
       mockMvc
           .perform(
               post("/api/v1/vacunas/catalogo")
                   .header("Authorization", bearer(rol, clinicaA))
                   .contentType(MediaType.APPLICATION_JSON)
-                  .content(cuerpo))
+                  .content(cuerpo.replace("Influenza", "Influenza " + rol)))
           .andExpect(status().isCreated());
     }
     for (String rol : List.of("recepcionista", "cliente", "super_admin")) {

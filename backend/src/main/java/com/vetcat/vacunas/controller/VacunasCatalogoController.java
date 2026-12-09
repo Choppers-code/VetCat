@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -28,7 +29,9 @@ public class VacunasCatalogoController {
   }
 
   @GetMapping
-  public Sobre<List<?>> listar(Authentication autenticacion) {
+  public Sobre<List<?>> listar(
+      @RequestParam(defaultValue = "false") boolean incluirInactivos,
+      Authentication autenticacion) {
     boolean personalClinico =
         autenticacion.getAuthorities().stream()
             .anyMatch(
@@ -36,8 +39,8 @@ public class VacunasCatalogoController {
                     "ROLE_clinica_admin".equals(autoridad.getAuthority())
                         || "ROLE_veterinario".equals(autoridad.getAuthority()));
     return personalClinico
-        ? Sobre.ok(catalogo.listarCatalogo())
-        : Sobre.ok(catalogo.listarParaRecepcion());
+        ? Sobre.ok(catalogo.listarCatalogo(incluirInactivos))
+        : Sobre.ok(catalogo.listarParaRecepcion(incluirInactivos));
   }
 
   @PostMapping
