@@ -1,0 +1,232 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:vetcat_admin/datos/repositorio_de_expediente.dart';
+import 'package:vetcat_admin/navegacion/destinos.dart';
+import 'package:vetcat_admin/navegacion/permisos.dart';
+import 'package:vetcat_admin/sesion/controlador_de_sesion.dart';
+import 'package:vetcat_core/vetcat_core.dart';
+
+import 'apoyo.dart';
+import 'propietarios_apoyo.dart';
+
+void main() {
+  late Entorno e;
+  setUp(() => e = Entorno());
+
+  ConsultaResumenResponse resumen(int id, {String? motivo, String? dx}) =>
+      ConsultaResumenResponse(
+        id: id,
+        abiertaEn: DateTime.utc(2026, 11, 20, 18),
+        motivo: motivo,
+        diagnostico: dx,
+      );
+
+  Future<RepositorioDePropietariosFalso> abrirFicha(
+    WidgetTester tester, {
+    List<String> roles = const ['clinica_admin'],
+    void Function(RepositorioDeExpedienteFalso)? datos,
+  }) async {
+    final p = await abrirPropietarios(tester, e, roles: roles);
+    datos?.call(p.expediente);
+    await buscar(tester, 'Ana');
+    await tester.tap(find.text('Ana Torres'));
+    await tester.pumpAndSettle();
+    return p;
+  }
+
+  Future<void> tocar(WidgetTester tester, Finder boton) async {
+    await tester.tap(boton);
+    await tester.pumpAndSettle();
+  }
+
+  Future<RepositorioDePropietariosFalso> abrirExpediente(
+    WidgetTester tester, {
+    void Function(RepositorioDeExpedienteFalso)? datos,
+  }) async {
+    final p = await abrirFicha(tester, datos: datos);
+    await tocar(tester, find.text('Expediente'));
+    return p;
+  }
+
+  group('historial clínico (EXP-007, EXP-008)', () {
+    testWidgets('lista las consultas de la mascota', (tester) async {
+      final p = await abrirExpediente(
+        tester,
+        datos: (x) => x.consultas = [
+          resumen(3, motivo: 'Vómito', dx: 'Gastritis'),
+          resumen(2),
+        ],
+      );
+
+      expect(find.text('Expediente de Firulais'), findsOneWidget);
+      expect(p.expediente.paginas, [(10, 0)]);
+      expect(find.text('Vómito'), findsOneWidget);
+      expect(find.textContaining('Diagnóstico: Gastritis'), findsOneWidget);
+      expect(find.text('Sin motivo registrado'), findsOneWidget);
+    });
+
+    testWidgets('abre una consulta en su última versión', (tester) async {
+      final p = await abrirExpediente(
+        tester,
+        datos: (x) {
+          x.consultas = [resumen(3, motivo: 'Vómito')];
+          x.detalles[3] = ConsultaResponse(
+            id: 3,
+            mascotaId: 10,
+            estado: EstadoDeConsulta.cerrada,
+            abiertaEn: DateTime.utc(2026, 11, 20, 18),
+            version: const ConsultaVersionResponse(
+              numero: 2,
+              motivo: 'Vómito',
+              pesoKg: 12.5,
+              diagnosticos: ['Gastritis'],
+              medicamentos: [
+                MedicamentoResponse(
+                  nombre: 'Omeprazol',
+                  dosis: '10 mg',
+                  frecuencia: 'cada 24 h',
+                  duracion: '5 días',
+                ),
+              ],
+            ),
+          );
+        },
+      );
+
+      await tocar(tester, find.text('Vómito'));
+
+      expect(p.expediente.consultasLeidas, [3]);
+      expect(find.text('Versión 2'), findsOneWidget);
+      expect(find.text('Peso: 12.5 kg'), findsOneWidget);
+      expect(find.text('Gastritis'), findsOneWidget);
+      expect(
+        find.text('Omeprazol · 10 mg · cada 24 h · 5 días'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('cerrada'), findsOneWidget);
+    });
+
+    testWidgets('sin consultas lo dice', (tester) async {
+      await abrirExpediente(tester);
+
+      expect(find.text('Sin consultas registradas.'), findsOneWidget);
+    });
+
+    testWidgets('pagina de 20 en 20', (tester) async {
+      final p = await abrirExpediente(
+        tester,
+        datos: (x) {
+          x.consultas = [resumen(1, motivo: 'Control')];
+          x.total = 45;
+        },
+      );
+
+      expect(find.text('Página 1 de 3'), findsOneWidget);
+      await tocar(tester, find.text('Siguientes'));
+
+      expect(p.expediente.paginas.last, (10, 1));
+      expect(find.text('Página 2 de 3'), findsOneWidget);
+    });
+
+    testWidgets('un error ofrece reintentar sin el texto crudo', (
+      tester,
+    ) async {
+      final p = await abrirExpediente(
+        tester,
+        datos: (x) => x.errorEnHistorial = errorDeApi(500, 'detalle interno'),
+      );
+
+      expect(find.text('Reintentar'), findsOneWidget);
+      expect(find.textContaining('detalle interno'), findsNothing);
+      p.expediente.errorEnHistorial = null;
+      await tocar(tester, find.text('Reintentar'));
+      expect(find.text('Sin consultas registradas.'), findsOneWidget);
+    });
+  });
+
+  group('carnet de vacunas (VAC-005)', () {
+    VacunaAplicada aplicada(int vacunaId, {bool ajustada = false}) =>
+        VacunaAplicada(
+          id: vacunaId,
+          vacunaId: vacunaId,
+          fechaAplicacion: '2026-01-15',
+          proximaDosis: '2027-01-15',
+          proximaDosisAjustada: ajustada,
+          lote: 'L-77',
+        );
+
+    testWidgets('muestra cada aplicación con su vacuna', (tester) async {
+      await abrirExpediente(
+        tester,
+        datos: (x) {
+          x.aplicaciones = [aplicada(1, ajustada: true), aplicada(9)];
+          x.nombres = {1: 'Antirrábica'};
+        },
+      );
+
+      await tocar(tester, find.text('Carnet de vacunas'));
+
+      expect(find.text('Antirrábica'), findsOneWidget);
+      expect(
+        find.text(
+          'Aplicada el 15/01/2026 · próxima dosis 15/01/2027 (ajustada) · '
+          'lote L-77',
+        ),
+        findsOneWidget,
+      );
+      // Una vacuna que el catálogo no devuelve (inactiva, #614).
+      expect(find.text('Vacuna 9'), findsOneWidget);
+    });
+
+    testWidgets('si el catálogo falla, el carnet se ve igual', (tester) async {
+      await abrirExpediente(
+        tester,
+        datos: (x) {
+          x.aplicaciones = [aplicada(1)];
+          x.errorEnCatalogo = errorDeApi(500, 'detalle interno');
+        },
+      );
+
+      await tocar(tester, find.text('Carnet de vacunas'));
+
+      expect(find.text('Vacuna 1'), findsOneWidget);
+    });
+
+    testWidgets('sin vacunas lo dice', (tester) async {
+      await abrirExpediente(tester);
+
+      await tocar(tester, find.text('Carnet de vacunas'));
+
+      expect(find.text('Sin vacunas aplicadas.'), findsOneWidget);
+    });
+  });
+
+  group('quién lo ve', () {
+    testWidgets('la recepción no ve el expediente', (tester) async {
+      final p = await abrirFicha(tester, roles: const ['recepcionista']);
+
+      expect(find.text('Firulais'), findsOneWidget);
+      expect(find.text('Expediente'), findsNothing);
+      await abrirRuta(tester, Rutas.expediente(1, 10));
+      expect(find.text('No tienes permiso'), findsOneWidget);
+      expect(p.expediente.paginas, isEmpty);
+    });
+
+    test('la guarda deja el expediente solo al administrador', () {
+      ConSesion con(List<String> roles) => ConSesion(
+        identidad: SesionFalsa(rolesDePrueba: const {}),
+        clinicas: [clinica(1, roles: roles)],
+        clinica: sesionDe(1, roles: roles),
+      );
+      final ruta = Uri.parse(Rutas.expediente(1, 10));
+
+      expect(redirigir(con(['clinica_admin']), ruta), isNull);
+      expect(redirigir(con(['recepcionista']), ruta), Rutas.sinPermiso);
+      expect(redirigir(con(['veterinario']), ruta), Rutas.sinPermiso);
+      // La ficha sigue abierta a la recepción.
+      expect(
+        redirigir(con(['recepcionista']), Uri.parse(Rutas.propietario(1))),
+        isNull,
+      );
+    });
+  });
+}

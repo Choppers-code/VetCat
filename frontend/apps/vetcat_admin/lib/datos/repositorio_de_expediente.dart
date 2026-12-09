@@ -1,0 +1,90 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:vetcat_core/vetcat_core.dart';
+
+import 'proveedores.dart';
+
+/// Consultas por página del historial.
+const consultasPorPagina = 20;
+
+/// Una aplicación del carnet (`VacunaAplicadaResponse`, VAC-005). No trae el
+/// nombre de la vacuna: se resuelve con el catálogo. [proximaDosis] es la
+/// efectiva; si un veterinario la ajustó, [proximaDosisAjustada] lo dice.
+class VacunaAplicada {
+  const VacunaAplicada({
+    required this.id,
+    required this.vacunaId,
+    required this.fechaAplicacion,
+    required this.proximaDosis,
+    this.proximaDosisAjustada = false,
+    this.lote,
+    this.observaciones,
+  });
+
+  factory VacunaAplicada.desdeJson(Map<String, Object?> json) => VacunaAplicada(
+    id: (json['id']! as num).toInt(),
+    vacunaId: (json['vacunaId']! as num).toInt(),
+    fechaAplicacion: json['fechaAplicacion']! as String,
+    proximaDosis: json['proximaDosis'] as String?,
+    proximaDosisAjustada: json['proximaDosisAjustada'] as bool? ?? false,
+    lote: json['lote'] as String?,
+    observaciones: json['observaciones'] as String?,
+  );
+
+  final int id;
+  final int vacunaId;
+
+  /// Fechas del contrato (AAAA-MM-DD), sin hora.
+  final String fechaAplicacion;
+  final String? proximaDosis;
+  final bool proximaDosisAjustada;
+  final String? lote;
+  final String? observaciones;
+}
+
+/// Expediente de una mascota en la consola (EXP-007, EXP-008, VAC-005). Solo
+/// lo leen el `clinica_admin` y el veterinario; cada lectura del historial y
+/// de una consulta queda auditada en el backend.
+class RepositorioDeExpediente {
+  RepositorioDeExpediente(this._api);
+
+  final ApiCliente _api;
+
+  Future<Pagina<ConsultaResumenResponse>> historial(
+    int mascotaId,
+    int pagina,
+  ) => _api.obtenerPagina(
+    '/mascotas/$mascotaId/consultas',
+    parametros: {'page': pagina, 'size': consultasPorPagina},
+    convertir: (e) =>
+        ConsultaResumenResponse.fromJson(e! as Map<String, Object?>),
+  );
+
+  Future<ConsultaResponse> consulta(int id) => _api.obtener(
+    '/consultas/$id',
+    convertir: (datos) =>
+        ConsultaResponse.fromJson(datos! as Map<String, Object?>),
+  );
+
+  Future<List<VacunaAplicada>> carnet(int mascotaId) => _api.obtener(
+    '/mascotas/$mascotaId/vacunas',
+    convertir: (datos) => [
+      for (final e in datos! as List<Object?>)
+        VacunaAplicada.desdeJson(e! as Map<String, Object?>),
+    ],
+  );
+
+  /// Nombres del catálogo por `id`. Solo trae las activas: una vacuna
+  /// desactivada se muestra por su número (#614).
+  Future<Map<int, String>> nombresDeVacunas() => _api.obtener(
+    '/vacunas/catalogo',
+    convertir: (datos) => {
+      for (final e in datos! as List<Object?>)
+        if (e case {'id': final num id, 'nombre': final String nombre})
+          id.toInt(): nombre,
+    },
+  );
+}
+
+final repositorioDeExpedienteProvider = Provider<RepositorioDeExpediente>(
+  (ref) => RepositorioDeExpediente(ref.watch(apiProvider)),
+);

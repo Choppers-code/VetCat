@@ -576,29 +576,43 @@ class _Ficha extends ConsumerWidget {
               leading: const Icon(Icons.pets_outlined),
               title: Text(mascota.nombre),
               subtitle: Text(_detalleDeMascota(mascota)),
-              trailing: propietario.activo
+              trailing: propietario.activo || admin
                   ? Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        SizedBox(
-                          width: 110,
-                          child: TextButton.icon(
-                            onPressed: () =>
-                                _mascota(context, ref, original: mascota),
-                            icon: const Icon(Icons.edit_outlined),
-                            label: const Text('Editar'),
-                          ),
-                        ),
+                        // Historial y carnet: datos clínicos, solo admin.
                         if (admin)
                           SizedBox(
                             width: 140,
                             child: TextButton.icon(
-                              onPressed: () =>
-                                  _darDeBajaMascota(context, ref, mascota),
-                              icon: const Icon(Icons.remove_circle_outline),
-                              label: const Text('Dar de baja'),
+                              onPressed: () => context.go(
+                                Rutas.expediente(propietario.id, mascota.id),
+                              ),
+                              icon: const Icon(Icons.folder_open_outlined),
+                              label: const Text('Expediente'),
                             ),
                           ),
+                        if (propietario.activo) ...[
+                          SizedBox(
+                            width: 110,
+                            child: TextButton.icon(
+                              onPressed: () =>
+                                  _mascota(context, ref, original: mascota),
+                              icon: const Icon(Icons.edit_outlined),
+                              label: const Text('Editar'),
+                            ),
+                          ),
+                          if (admin)
+                            SizedBox(
+                              width: 140,
+                              child: TextButton.icon(
+                                onPressed: () =>
+                                    _darDeBajaMascota(context, ref, mascota),
+                                icon: const Icon(Icons.remove_circle_outline),
+                                label: const Text('Dar de baja'),
+                              ),
+                            ),
+                        ],
                       ],
                     )
                   : null,

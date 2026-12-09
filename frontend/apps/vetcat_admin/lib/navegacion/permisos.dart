@@ -41,6 +41,10 @@ String? redirigir(EstadoDeSesion estado, Uri ubicacion) {
     if (!estado.esAdminDeClinica && !estado.esRecepcionistaDeClinica) {
       return Rutas.sinPermiso;
     }
+    // Datos clínicos: la recepción no los lee (EXP-007, VAC-005).
+    if (Rutas.esExpediente(ruta) && !estado.esAdminDeClinica) {
+      return Rutas.sinPermiso;
+    }
     return null;
   }
   // La agenda la ven el administrador, recepción y los veterinarios, como

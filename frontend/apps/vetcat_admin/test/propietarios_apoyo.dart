@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:vetcat_admin/app.dart';
+import 'package:vetcat_admin/datos/repositorio_de_expediente.dart';
 import 'package:vetcat_admin/datos/repositorio_de_mascotas.dart';
 import 'package:vetcat_admin/datos/repositorio_de_propietarios.dart';
 import 'package:vetcat_admin/datos/repositorio_del_portal.dart';
@@ -107,6 +108,9 @@ class RepositorioDePropietariosFalso implements RepositorioDePropietarios {
 
   /// El falso de la invitación al portal.
   final portal = RepositorioDelPortalFalso();
+
+  /// El falso del historial y el carnet.
+  final expediente = RepositorioDeExpedienteFalso();
 
   Map<int, PropietarioResponse> get _datos =>
       porClinica.putIfAbsent(_clinicaActiva(), () => {});
@@ -292,6 +296,53 @@ class RepositorioDeMascotasFalso implements RepositorioDeMascotas {
   }
 }
 
+/// Historial y carnet de una sola mascota, con lo que se pidió.
+class RepositorioDeExpedienteFalso implements RepositorioDeExpediente {
+  List<ConsultaResumenResponse> consultas = [];
+
+  /// Si es mayor que `consultas.length`, simula más páginas.
+  int? total;
+  final Map<int, ConsultaResponse> detalles = {};
+  List<VacunaAplicada> aplicaciones = [];
+  Map<int, String> nombres = {};
+
+  /// `(mascotaId, pagina)` de cada página pedida.
+  final List<(int, int)> paginas = [];
+  final List<int> consultasLeidas = [];
+  Object? errorEnHistorial;
+  Object? errorEnCatalogo;
+
+  @override
+  Future<Pagina<ConsultaResumenResponse>> historial(
+    int mascotaId,
+    int pagina,
+  ) async {
+    paginas.add((mascotaId, pagina));
+    if (errorEnHistorial != null) throw errorEnHistorial!;
+    return Pagina(
+      contenido: consultas,
+      pagina: pagina,
+      tamano: consultasPorPagina,
+      total: total ?? consultas.length,
+    );
+  }
+
+  @override
+  Future<ConsultaResponse> consulta(int id) async {
+    consultasLeidas.add(id);
+    return detalles[id] ?? (throw errorDeApi(404, 'No existe'));
+  }
+
+  @override
+  Future<List<VacunaAplicada>> carnet(int mascotaId) async => aplicaciones;
+
+  @override
+  Future<Map<int, String>> nombresDeVacunas() async {
+    if (errorEnCatalogo != null) throw errorEnCatalogo!;
+    return nombres;
+  }
+}
+
 /// `('invitar' | 'codigo', propietarioId)`.
 class RepositorioDelPortalFalso implements RepositorioDelPortal {
   final List<(String, int)> pedidos = [];
@@ -342,6 +393,9 @@ Future<RepositorioDePropietariosFalso> abrirPropietarios(
         repositorioDePropietariosProvider.overrideWithValue(repositorio),
         repositorioDeMascotasProvider.overrideWithValue(mascotas),
         repositorioDelPortalProvider.overrideWithValue(repositorio.portal),
+        repositorioDeExpedienteProvider.overrideWithValue(
+          repositorio.expediente,
+        ),
       ],
       child: const VetcatAdmin(),
     ),
