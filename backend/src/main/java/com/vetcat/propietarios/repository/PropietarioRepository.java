@@ -2,6 +2,8 @@ package com.vetcat.propietarios.repository;
 
 import com.vetcat.propietarios.entity.Propietario;
 import java.time.Instant;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -84,6 +86,12 @@ public interface PropietarioRepository extends JpaRepository<Propietario, Long> 
       nativeQuery = true)
   boolean mascotaEsDelCliente(
       @Param("mascota") long mascota, @Param("cliente") java.util.UUID cliente);
+
+  /** Ids de los propietarios indicados que tienen una cuenta del portal vinculada. */
+  @Query(
+      value = "SELECT propietario_id FROM vinculacion_portal WHERE propietario_id IN (:ids)",
+      nativeQuery = true)
+  List<Long> conCuentaVinculada(@Param("ids") Collection<Long> ids);
 
   /** Cuenta de cliente vinculada al propietario de la mascota activa, si existe. */
   @Query(
