@@ -14,7 +14,7 @@ on:
           - staging
           - produccion
       esquema:
-        description: "catalogo o un esquema de clínica (clinica_NNN)"
+        description: "catalogo, todas (las clínicas activas) o un esquema de clínica (clinica_NNN)"
         required: true
         default: catalogo
         type: string
@@ -89,31 +89,149 @@ jobs:
             -e FLYWAY_CONNECT_RETRIES=10 \
             flyway/flyway:11.14.1-alpine migrate
 
-      - name: Migrar un esquema de clínica
+      # Lo mismo que scripts/migrar-esquemas.ps1 en local (#598): registra cada
+      # esquema en catalogo.migracion_tenant y lo deja `aplicada` con su versión
+      # o `fallida`. Con `todas` recorre las clínicas ACTIVA; una que falla no
+      # detiene a las demás y el job termina en rojo con el resumen.
+      - name: Migrar esquemas de clínica
         if: inputs.esquema != 'catalogo'
         env:
+          ENTORNO: ${{ inputs.entorno }}
           ESQUEMA: ${{ inputs.esquema }}
+          VETCAT_DB_URL: ${{ secrets.VETCAT_DB_URL }}
           FLYWAY_URL: ${{ secrets.VETCAT_DB_URL }}
           FLYWAY_USER: ${{ secrets.VETCAT_DB_USER }}
           FLYWAY_PASSWORD: ${{ secrets.VETCAT_DB_PASSWORD }}
+          PGUSER: ${{ secrets.VETCAT_DB_USER }}
+          PGPASSWORD: ${{ secrets.VETCAT_DB_PASSWORD }}
         run: |
+          set -uo pipefail
           # La misma validación del compose: Flyway crearía las tablas en
           # cualquier esquema si el nombre viene mal.
-          if ! printf '%s' "$ESQUEMA" | grep -Eq '^clinica_[0-9]{3,}$'; then
-            echo "::error::El esquema '$ESQUEMA' no es clinica_NNN."
+          patron='^clinica_[0-9]{3,}$'
+
+          # psql habla libpq, no JDBC: de la URL se toman host, puerto, base y,
+          # si viene, sslmode. Usuario y contraseña van por PGUSER/PGPASSWORD.
+          url='^jdbc:postgresql://([^/:?]+)(:([0-9]+))?/([^?]+)(\?(.*))?$'
+          if [[ ! "$VETCAT_DB_URL" =~ $url ]]; then
+            echo "::error::VETCAT_DB_URL no tiene la forma jdbc:postgresql://host[:puerto]/base."
             exit 1
           fi
-          docker run --rm --network host \
-            -v "$PWD/database/migrations/tenant:/flyway/tenant:ro" \
-            -e FLYWAY_URL \
-            -e FLYWAY_USER \
-            -e FLYWAY_PASSWORD \
-            -e FLYWAY_SCHEMAS="$ESQUEMA,ext" \
-            -e FLYWAY_DEFAULT_SCHEMA="$ESQUEMA" \
-            -e FLYWAY_LOCATIONS=filesystem:/flyway/tenant \
-            -e FLYWAY_CREATE_SCHEMAS=true \
-            -e FLYWAY_CONNECT_RETRIES=10 \
-            flyway/flyway:11.14.1-alpine migrate
+          export PGHOST="${BASH_REMATCH[1]}"
+          export PGPORT="${BASH_REMATCH[3]:-5432}"
+          export PGDATABASE="${BASH_REMATCH[4]}"
+          export PGSSLMODE=prefer
+          if [[ "${BASH_REMATCH[6]}" =~ (^|&)sslmode=([a-z-]+) ]]; then
+            PGSSLMODE="${BASH_REMATCH[2]}"
+          fi
+
+          # SQL contra el catálogo; lee el script de la entrada estándar.
+          catalogo() {
+            docker run --rm -i --network host \
+              -e PGHOST -e PGPORT -e PGDATABASE -e PGUSER -e PGPASSWORD -e PGSSLMODE \
+              postgres:17.11-alpine psql -v ON_ERROR_STOP=1 -tAq
+          }
+
+          if [ "$ESQUEMA" = "todas" ]; then
+            if ! lista=$(catalogo <<'SQL'
+          INSERT INTO catalogo.migracion_tenant (esquema)
+          SELECT esquema FROM catalogo.clinica WHERE estado = 'ACTIVA'
+          ON CONFLICT (esquema) DO NOTHING;
+          SELECT esquema FROM catalogo.clinica WHERE estado = 'ACTIVA' ORDER BY id;
+          SQL
+            ); then
+              echo "::error::No se pudo leer la lista de clínicas del catálogo."
+              exit 1
+            fi
+          else
+            if [[ ! "$ESQUEMA" =~ $patron ]]; then
+              echo "::error::El esquema '$ESQUEMA' no es catalogo, todas ni clinica_NNN."
+              exit 1
+            fi
+            if ! lista=$(catalogo <<SQL
+          INSERT INTO catalogo.migracion_tenant (esquema)
+          SELECT esquema FROM catalogo.clinica WHERE esquema = '$ESQUEMA'
+          ON CONFLICT (esquema) DO NOTHING;
+          SELECT esquema FROM catalogo.clinica WHERE esquema = '$ESQUEMA';
+          SQL
+            ); then
+              echo "::error::No se pudo consultar el catálogo."
+              exit 1
+            fi
+            if [ -z "$lista" ]; then
+              echo "::error::'$ESQUEMA' no es una clínica del catálogo: primero se da de alta."
+              exit 1
+            fi
+          fi
+          mapfile -t esquemas <<< "$lista"
+          if [ -z "$lista" ]; then esquemas=(); fi
+
+          ok=0
+          fallas=0
+          {
+            echo "### Esquemas de clínica en $ENTORNO"
+            echo
+            echo "| Esquema | Resultado |"
+            echo "|---|---|"
+          } >> "$GITHUB_STEP_SUMMARY"
+          anota() { echo "| \`$1\` | $2 |" >> "$GITHUB_STEP_SUMMARY"; }
+
+          for esq in "${esquemas[@]}"; do
+            if [[ ! "$esq" =~ $patron ]]; then
+              echo "::error::El catálogo trae un esquema inválido: '$esq'. No se migra."
+              anota "$esq" "inválido, no se migró"
+              fallas=$((fallas + 1))
+              continue
+            fi
+            echo "::group::$esq"
+            version=''
+            if docker run --rm --network host \
+              -v "$PWD/database/migrations/tenant:/flyway/tenant:ro" \
+              -e FLYWAY_URL \
+              -e FLYWAY_USER \
+              -e FLYWAY_PASSWORD \
+              -e FLYWAY_SCHEMAS="$esq,ext" \
+              -e FLYWAY_DEFAULT_SCHEMA="$esq" \
+              -e FLYWAY_LOCATIONS=filesystem:/flyway/tenant \
+              -e FLYWAY_CREATE_SCHEMAS=true \
+              -e FLYWAY_CONNECT_RETRIES=10 \
+              flyway/flyway:11.14.1-alpine migrate; then
+              # La versión sale del historial de Flyway, como en migrar-esquemas.ps1.
+              # Sin ninguna migración aplicada el esquema no sirve (#572).
+              version=$(catalogo <<SQL
+          UPDATE catalogo.migracion_tenant
+          SET estado = CASE WHEN v.version IS NULL THEN 'fallida' ELSE 'aplicada' END,
+              version_aplicada = v.version, ultimo_intento = now(), actualizado_en = now()
+          FROM (SELECT (SELECT version FROM $esq.flyway_schema_history
+                        WHERE success AND version IS NOT NULL
+                        ORDER BY installed_rank DESC LIMIT 1) AS version) AS v
+          WHERE esquema = '$esq'
+          RETURNING coalesce(v.version, '');
+          SQL
+              ) || version=''
+            fi
+            echo "::endgroup::"
+            if [ -n "$version" ]; then
+              anota "$esq" "aplicada, versión $version"
+              ok=$((ok + 1))
+            else
+              # Falló Flyway, no quedó ninguna versión o no se pudo leer: fallida,
+              # para que la reconciliación de la API lo reintente.
+              catalogo <<SQL || echo "::warning::No se pudo marcar $esq como fallida en el catálogo."
+          UPDATE catalogo.migracion_tenant
+          SET estado = 'fallida', ultimo_intento = now(), actualizado_en = now()
+          WHERE esquema = '$esq';
+          SQL
+              echo "::error::Falló la migración de $esq (queda fallida en el catálogo)."
+              anota "$esq" "**fallida**"
+              fallas=$((fallas + 1))
+            fi
+          done
+
+          echo >> "$GITHUB_STEP_SUMMARY"
+          echo "$ok aplicada(s), $fallas fallida(s)." >> "$GITHUB_STEP_SUMMARY"
+          echo "$ok aplicada(s), $fallas fallida(s)."
+          if [ "$fallas" -gt 0 ]; then exit 1; fi
 
       - name: Nota de roll-forward
         if: always()
