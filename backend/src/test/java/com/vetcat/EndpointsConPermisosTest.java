@@ -40,10 +40,10 @@ class EndpointsConPermisosTest {
           .importPackages("com.vetcat");
 
   /**
-   * Endpoints que a propósito no piden rol: se autentican con el token de identidad de Keycloak,
-   * antes de que el usuario abra una clínica, así que todavía no tiene un rol de clínica. Viven
-   * bajo {@code /api/v1/sesion}. Agregar uno aquí es una decisión de seguridad: va en el PR con su
-   * motivo y lo revisa arquitectura.
+   * Endpoints que a propósito no piden rol: los de sesión se autentican con el token de identidad
+   * de Keycloak, antes de que el usuario abra una clínica, así que todavía no tiene un rol de
+   * clínica; la versión mínima de la app es pública. Agregar uno aquí es una decisión de seguridad:
+   * va en el PR con su motivo y lo revisa arquitectura.
    */
   private static final Set<String> SIN_ROL_A_PROPOSITO =
       Set.of(
@@ -52,7 +52,9 @@ class EndpointsConPermisosTest {
           // Abre una clínica y devuelve el token de tenant (IDA-003); valida la membresía.
           "com.vetcat.sesion.SesionController.abrir",
           // Canjea el código de vinculación (IDA-008): quien canjea aún no pertenece a la clínica.
-          "com.vetcat.portal.controller.CanjeController.canjear");
+          "com.vetcat.portal.controller.CanjeController.canjear",
+          // Versión mínima de la app: la consulta la app antes de iniciar sesión.
+          "com.vetcat.app.controller.VersionAppController.version");
 
   private static final DescribedPredicate<JavaMethod> ENDPOINTS =
       DescribedPredicate.describe(

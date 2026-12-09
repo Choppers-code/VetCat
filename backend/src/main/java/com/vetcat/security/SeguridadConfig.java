@@ -56,6 +56,7 @@ public class SeguridadConfig {
     configuracion.setAllowedOrigins(List.of(origen));
     configuracion.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE"));
     configuracion.setAllowedHeaders(List.of("Authorization", "Content-Type"));
+    configuracion.setExposedHeaders(List.of("Retry-After"));
     configuracion.setAllowCredentials(false);
     configuracion.setMaxAge(3600L);
     UrlBasedCorsConfigurationSource fuente = new UrlBasedCorsConfigurationSource();
@@ -98,7 +99,14 @@ public class SeguridadConfig {
       ManejadorDeErroresDeSeguridad errores)
       throws Exception {
     http.cors(Customizer.withDefaults())
-        .authorizeHttpRequests(reglas -> reglas.anyRequest().authenticated())
+        .authorizeHttpRequests(
+            reglas ->
+                reglas
+                    // La app consulta su versión mínima antes de iniciar sesión.
+                    .requestMatchers("/api/v1/app/version")
+                    .permitAll()
+                    .anyRequest()
+                    .authenticated())
         .oauth2ResourceServer(
             recurso ->
                 recurso

@@ -7,6 +7,8 @@ import com.vetcat.shared.PaginaResponse;
 import com.vetcat.shared.Sobre;
 import jakarta.validation.Valid;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -29,7 +31,7 @@ public class BusquedaController {
       "hasRole('clinica_admin') or "
           + "(hasAnyRole('recepcionista', 'veterinario') and !#peticion.incluirInactivos())")
   public Sobre<PaginaResponse<ResultadoBusquedaResponse>> buscar(
-      @Valid @ModelAttribute BusquedaRequest peticion) {
-    return Sobre.ok(busqueda.buscar(peticion));
+      @Valid @ModelAttribute BusquedaRequest peticion, @AuthenticationPrincipal Jwt usuario) {
+    return Sobre.ok(busqueda.buscar(peticion, usuario.getSubject()));
   }
 }
