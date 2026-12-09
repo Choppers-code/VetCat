@@ -279,7 +279,7 @@ Cada respaldo es un archivo `.vetcatbk`: AES-256-CBC con HMAC-SHA256 (encrypt-th
 
 ## 9. Incidentes y soporte
 
-- Runbook mínimo: base de datos caída, Keycloak caído, restauración de una clínica, migración fallida, certificado vencido.
+- Runbook mínimo en [`Runbook.md`](Runbook.md): base de datos caída, Keycloak caído, restauración de una clínica, migración fallida y certificado vencido.
 - Un canal único de incidentes y un responsable de guardia, aunque sea informal.
 - El soporte no accede a datos clínicos. `super_admin` trabaja sobre configuración, metadatos y disponibilidad, y esa prohibición no tiene excepción por incidente: ver `Decisiones_tecnicas.md` §4. Lo que sí queda en auditoría es cada acceso de soporte a la configuración de una clínica.
 
