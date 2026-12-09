@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:vetcat_core/vetcat_core.dart';
 
@@ -71,7 +73,11 @@ final detalleDeClinicaProvider = FutureProvider.autoDispose
     );
 
 final miPlanProvider = FutureProvider.autoDispose<PlanDeClinica>((ref) {
-  ref.watch(clinicaActivaProvider);
+  // El menú del marco lo observa y sigue montado al cambiar de clínica: sin
+  // clínica no hay token y la petición sería un 401 inútil (#637).
+  if (ref.watch(clinicaActivaProvider) == null) {
+    return Completer<PlanDeClinica>().future;
+  }
   return ref.watch(repositorioDePlanDeClinicaProvider).miPlan();
 });
 
@@ -107,7 +113,9 @@ final horariosProvider = FutureProvider.autoDispose<List<Horario>>((ref) {
 final horariosVeterinarioProvider =
     FutureProvider.autoDispose<List<HorarioVeterinario>>((ref) {
       ref.watch(clinicaActivaProvider);
-      return ref.watch(repositorioDeConfiguracionProvider).horariosVeterinario();
+      return ref
+          .watch(repositorioDeConfiguracionProvider)
+          .horariosVeterinario();
     });
 
 final veterinariosProvider = FutureProvider.autoDispose<List<Veterinario>>((

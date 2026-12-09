@@ -98,8 +98,13 @@ class MarcoDeConsola extends ConsumerWidget {
           if (sesion?.clinica != null && sesion!.clinicas.length > 1)
             TextButton(
               onPressed: () {
-                ref.read(sesionProvider.notifier).volverAlSelector();
+                // Primero se sale de la pantalla y después se suelta la
+                // clínica: al revés, la pantalla aún montada volvería a pedir
+                // sus datos sin token (401 inútiles).
                 context.go(Rutas.clinicas);
+                WidgetsBinding.instance.addPostFrameCallback(
+                  (_) => ref.read(sesionProvider.notifier).volverAlSelector(),
+                );
               },
               child: const Text('Cambiar de clínica'),
             ),
