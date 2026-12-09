@@ -13,7 +13,10 @@
 #
 # .github/workflows/publicar-imagenes.yml hace esos dos pasos y publica el
 # resultado en GHCR con el SHA como etiqueta.
-FROM nginx:1.29-alpine
+#
+# La imagen base va fijada por digest; cómo actualizarla está en
+# backend.Dockerfile.
+FROM nginx:1.29-alpine@sha256:5616878291a2eed594aee8db4dade5878cf7edcb475e59193904b198d9b830de
 
 # La consola usa URLs con ruta (/admin/callback): sin el respaldo a
 # index.html, recargar en una de esas rutas devuelve 404.
