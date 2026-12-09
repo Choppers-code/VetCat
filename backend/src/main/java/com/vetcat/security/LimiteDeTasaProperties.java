@@ -13,11 +13,18 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 public record LimiteDeTasaProperties(Integer maximo, Duration ventana) {
 
   public LimiteDeTasaProperties {
-    if (maximo == null || maximo < 1) {
+    if (maximo == null) {
       maximo = 120;
     }
-    if (ventana == null || ventana.toMillis() < 1000) {
+    if (ventana == null) {
       ventana = Duration.ofMinutes(1);
+    }
+    if (maximo < 1) {
+      throw new IllegalArgumentException("VETCAT_LIMITE_BUSQUEDA_MAXIMO debe ser 1 o más");
+    }
+    if (ventana.toMillis() < 1000) {
+      throw new IllegalArgumentException(
+          "VETCAT_LIMITE_BUSQUEDA_VENTANA debe durar al menos 1 segundo");
     }
   }
 }

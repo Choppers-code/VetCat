@@ -56,6 +56,7 @@ public class SeguridadConfig {
     configuracion.setAllowedOrigins(List.of(origen));
     configuracion.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE"));
     configuracion.setAllowedHeaders(List.of("Authorization", "Content-Type"));
+    configuracion.setExposedHeaders(List.of("Retry-After"));
     configuracion.setAllowCredentials(false);
     configuracion.setMaxAge(3600L);
     UrlBasedCorsConfigurationSource fuente = new UrlBasedCorsConfigurationSource();

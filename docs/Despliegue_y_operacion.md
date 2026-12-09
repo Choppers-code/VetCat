@@ -61,6 +61,9 @@ Un cambio no se considera terminado si solo se probó en local. La Definition of
 | `VETCAT_ADMIN_ORIGIN` | `http://localhost:8081` | Origen del cliente `vetcat-admin`: Web Origin y base de su `redirect_uri` |
 | `VETCAT_VACUNAS_DIAS_ALERTA` | `30` | Días hacia delante que entran en la lista de alertas de vacunas (VAC-007) |
 | `VETCAT_NOTIFICACIONES_RETENCION_DIAS` | `90` | Días que se conserva un aviso en la bandeja de notificaciones (NOT-006) |
+| `VETCAT_APP_VERSION_MINIMA` | `0.0.1` | Versión mínima que publica `/api/v1/app/version`; la app aún no la consume |
+| `VETCAT_LIMITE_BUSQUEDA_MAXIMO` | `120` | Peticiones de `/busqueda` por clínica+usuario y ventana |
+| `VETCAT_LIMITE_BUSQUEDA_VENTANA` | `PT1M` | Ventana ISO-8601 del límite de búsquedas |
 | `VETCAT_SMTP_HOST` | `localhost` | Servidor SMTP de la API para las invitaciones al portal; en local, Mailpit |
 | `VETCAT_SMTP_PUERTO` | `1025` | Puerto SMTP; en local, el de Mailpit |
 | `VETCAT_SMTP_USUARIO` | vacío | Usuario del SMTP; vacío con Mailpit |

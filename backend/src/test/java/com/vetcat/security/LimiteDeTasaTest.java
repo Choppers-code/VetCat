@@ -9,7 +9,13 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 
 /** Ventana fija del límite: máximo, claves separadas y limpieza al vencer la ventana. */
@@ -49,6 +55,47 @@ class LimiteDeTasaTest {
     reloj.avanzar(Duration.ofMinutes(1));
 
     assertThatCode(() -> limite.exigir(1L, "ana")).doesNotThrowAnyException();
+  }
+
+  @Test
+  void rechaza_configuracion_invalida() {
+    assertThatThrownBy(() -> new LimiteDeTasaProperties(0, Duration.ofMinutes(1)))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> new LimiteDeTasaProperties(120, Duration.ofMillis(500)))
+        .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @Test
+  void el_conteo_es_atomico_con_peticiones_concurrentes() throws Exception {
+    LimiteDeTasa concurrente =
+        new LimiteDeTasa(new LimiteDeTasaProperties(10, Duration.ofMinutes(1)), reloj);
+    AtomicInteger permitidas = new AtomicInteger();
+    ExecutorService ejecutor = Executors.newFixedThreadPool(8);
+    CountDownLatch salida = new CountDownLatch(1);
+    var tareas =
+        IntStream.range(0, 40)
+            .mapToObj(
+                i ->
+                    ejecutor.submit(
+                        () -> {
+                          try {
+                            salida.await();
+                            concurrente.exigir(1L, "ana");
+                            permitidas.incrementAndGet();
+                          } catch (LimiteExcedidoException e) {
+                            // Las que superan el máximo: esperado.
+                          } catch (InterruptedException e) {
+                            Thread.currentThread().interrupt();
+                          }
+                          return null;
+                        }))
+            .toList();
+    salida.countDown();
+    for (Future<?> tarea : tareas) {
+      tarea.get();
+    }
+    ejecutor.shutdown();
+    assertThat(permitidas.get()).isEqualTo(10);
   }
 
   /** Reloj que se puede avanzar a mano, para no esperar la ventana real. */
