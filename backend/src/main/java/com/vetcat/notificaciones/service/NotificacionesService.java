@@ -8,7 +8,6 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -16,7 +15,6 @@ import org.springframework.transaction.annotation.Transactional;
 /** Bandeja por usuario y clínica: listar, contar y marcar leído (NOT-005). */
 @Service
 @Transactional("tenantTransactionManager")
-@PreAuthorize("hasAnyRole('cliente', 'veterinario')")
 public class NotificacionesService {
 
   private final NotificacionRepository notificaciones;
