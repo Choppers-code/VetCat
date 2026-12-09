@@ -280,8 +280,8 @@ void main() {
       expect(v.guardadas, isEmpty);
     });
 
-    testWidgets('un 409 se muestra en el diálogo', (tester) async {
-      v.errores.add(errorDeApi(409, 'Ya existe una vacuna con ese nombre'));
+    testWidgets('un 422 del backend se muestra en el diálogo', (tester) async {
+      v.errores.add(errorDeApi(422, 'El concepto no existe en la clínica'));
       await abrir(tester);
       await tester.tap(find.text('Nueva vacuna'));
       await tester.pumpAndSettle();
@@ -291,7 +291,7 @@ void main() {
 
       await guardar(tester);
 
-      expect(find.text('Ya existe una vacuna con ese nombre'), findsOneWidget);
+      expect(find.text('El concepto no existe en la clínica'), findsOneWidget);
       expect(find.byType(AlertDialog), findsOneWidget);
     });
 
@@ -370,6 +370,19 @@ void main() {
     });
   });
 
+  test('lee la respuesta de recepción, sin id ni intervalo', () {
+    final vacuna = VacunaDelCatalogo.desdeJson({
+      'nombre': 'Antirrábica',
+      'especie': 'PERRO',
+      'existencia': 4,
+    });
+
+    expect(vacuna.id, isNull);
+    expect(vacuna.intervaloDias, isNull);
+    expect(vacuna.activo, isTrue);
+    expect(vacuna.especie, Especie.perro);
+  });
+
   group('alertas (VAC-007)', () {
     Future<void> abrirAlertas(WidgetTester tester) async {
       await abrir(tester);
@@ -380,10 +393,13 @@ void main() {
     testWidgets('muestra vencidas y próximas con sus días', (tester) async {
       await abrirAlertas(tester);
 
-      expect(
-        find.text('1 vencida · 2 próximas. La más antigua primero.'),
-        findsOneWidget,
-      );
+      expect(find.text('Vencidas (1)'), findsOneWidget);
+      expect(find.text('Próximas (2)'), findsOneWidget);
+      // Cada alerta queda bajo su sección.
+      final vencidas = tester.getTopLeft(find.text('Vencidas (1)')).dy;
+      final proximas = tester.getTopLeft(find.text('Próximas (2)')).dy;
+      final rocky = tester.getTopLeft(find.text('Rocky · Antirrábica')).dy;
+      expect(rocky, inInclusiveRange(vencidas, proximas));
       expect(find.text('Rocky · Antirrábica'), findsOneWidget);
       expect(
         find.text(

@@ -99,16 +99,18 @@ class _Catalogo extends ConsumerWidget {
     VacunaDelCatalogo vacuna,
   ) async {
     final mensajero = ScaffoldMessenger.of(context);
+    final (id, intervalo) = (vacuna.id, vacuna.intervaloDias);
+    if (id == null || intervalo == null) return;
     if (vacuna.activo && !await _confirmarDesactivar(context, vacuna)) return;
     try {
       final guardada = await ref
           .read(repositorioDeVacunasProvider)
           .editar(
-            vacuna.id,
+            id,
             VacunaCatalogoRequest(
               nombre: vacuna.nombre,
               especie: vacuna.especie,
-              intervaloDias: vacuna.intervaloDias,
+              intervaloDias: intervalo,
               activo: !vacuna.activo,
               conceptoId: vacuna.conceptoId,
             ),
@@ -227,34 +229,43 @@ class _Catalogo extends ConsumerWidget {
                         subtitle: Text(
                           [
                             vacuna.especie.etiqueta,
-                            'cada ${vacuna.intervaloDias} días',
+                            if (vacuna.intervaloDias case final dias?)
+                              'cada $dias días',
                             if (vacuna.conceptoId case final id?)
                               'se cobra como ${conceptos[id] ?? 'concepto $id'}',
                           ].join(' · '),
                         ),
-                        trailing: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            SizedBox(
-                              width: 110,
-                              child: TextButton(
-                                onPressed: () =>
-                                    _abrir(context, ref, original: vacuna),
-                                child: const Text('Editar'),
+                        // Sin `id` (respuesta de recepción) no se edita.
+                        trailing: vacuna.id == null
+                            ? null
+                            : Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  SizedBox(
+                                    width: 110,
+                                    child: TextButton(
+                                      onPressed: () => _abrir(
+                                        context,
+                                        ref,
+                                        original: vacuna,
+                                      ),
+                                      child: const Text('Editar'),
+                                    ),
+                                  ),
+                                  SizedBox(
+                                    width: 120,
+                                    child: TextButton(
+                                      onPressed: () =>
+                                          _cambiarActivo(context, ref, vacuna),
+                                      child: Text(
+                                        vacuna.activo
+                                            ? 'Desactivar'
+                                            : 'Activar',
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
-                            ),
-                            SizedBox(
-                              width: 120,
-                              child: TextButton(
-                                onPressed: () =>
-                                    _cambiarActivo(context, ref, vacuna),
-                                child: Text(
-                                  vacuna.activo ? 'Desactivar' : 'Activar',
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
                       ),
                     ),
                 ],
@@ -283,26 +294,34 @@ class _Alertas extends ConsumerWidget {
           if (alertas.isEmpty) {
             return const VetcatMensaje('No hay dosis vencidas ni por vencer.');
           }
-          final vencidas = alertas
-              .where((a) => a.estado == EstadoDeAlerta.vencida)
-              .length;
+          // El backend ya las ordena: se separan sin reordenar (VAC-007).
+          final vencidas = [
+            for (final a in alertas)
+              if (a.estado == EstadoDeAlerta.vencida) a,
+          ];
+          final proximas = [
+            for (final a in alertas)
+              if (a.estado == EstadoDeAlerta.proxima) a,
+          ];
+          final titulo = Theme.of(context).textTheme.titleMedium;
           return ListView(
             children: [
-              Text(
-                '${_cuantas(vencidas, 'vencida')} · '
-                '${_cuantas(alertas.length - vencidas, 'próxima')}. '
-                'La más antigua primero.',
-              ),
-              const SizedBox(height: VetcatEspaciado.s),
-              for (final alerta in alertas) _TarjetaDeAlerta(alerta),
+              const Text('La más antigua primero.'),
+              for (final (nombre, grupo) in [
+                ('Vencidas', vencidas),
+                ('Próximas', proximas),
+              ])
+                if (grupo.isNotEmpty) ...[
+                  const SizedBox(height: VetcatEspaciado.m),
+                  Text('$nombre (${grupo.length})', style: titulo),
+                  const SizedBox(height: VetcatEspaciado.s),
+                  for (final alerta in grupo) _TarjetaDeAlerta(alerta),
+                ],
             ],
           );
         },
       );
 }
-
-String _cuantas(int cantidad, String palabra) =>
-    '$cantidad ${cantidad == 1 ? palabra : '${palabra}s'}';
 
 class _TarjetaDeAlerta extends StatelessWidget {
   const _TarjetaDeAlerta(this.alerta);
@@ -351,7 +370,7 @@ class _DialogoDeVacunaState extends ConsumerState<DialogoDeVacuna> {
   final _formulario = GlobalKey<FormState>();
   late final _nombre = TextEditingController(text: widget.original?.nombre);
   late final _intervalo = TextEditingController(
-    text: widget.original?.intervaloDias.toString(),
+    text: widget.original?.intervaloDias?.toString(),
   );
   late Especie? _especie = widget.original?.especie;
   late int? _conceptoId = widget.original?.conceptoId;
@@ -383,7 +402,8 @@ class _DialogoDeVacunaState extends ConsumerState<DialogoDeVacuna> {
     try {
       final guardada = original == null
           ? await repositorio.crear(datos)
-          : await repositorio.editar(original.id, datos);
+          // Solo se abre para editar una vacuna con `id`.
+          : await repositorio.editar(original.id!, datos);
       if (!mounted) return;
       Navigator.of(context).pop(guardada);
     } on Object catch (error) {

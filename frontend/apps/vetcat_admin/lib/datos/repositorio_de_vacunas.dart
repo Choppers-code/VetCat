@@ -10,7 +10,10 @@ Especie especieDesdeContrato(Object? valor) =>
 
 String especieAlContrato(Especie especie) => especie.name.toUpperCase();
 
-/// Vacuna del catálogo de la clínica (VAC-001), vista por el administrador.
+/// Vacuna del catálogo de la clínica (VAC-001). El administrador y el
+/// veterinario reciben `id`, `intervaloDias` y `activo`; la recepción
+/// (VAC-008) solo nombre, especie y existencia, así que se toleran nulos como
+/// en la app.
 class VacunaDelCatalogo {
   const VacunaDelCatalogo({
     required this.id,
@@ -23,18 +26,19 @@ class VacunaDelCatalogo {
 
   factory VacunaDelCatalogo.desdeJson(Map<String, Object?> json) =>
       VacunaDelCatalogo(
-        id: (json['id']! as num).toInt(),
+        id: (json['id'] as num?)?.toInt(),
         nombre: json['nombre']! as String,
         especie: especieDesdeContrato(json['especie']),
-        intervaloDias: (json['intervaloDias']! as num).toInt(),
-        activo: json['activo']! as bool,
+        intervaloDias: (json['intervaloDias'] as num?)?.toInt(),
+        // La recepción solo ve las activas.
+        activo: json['activo'] as bool? ?? true,
         conceptoId: (json['conceptoId'] as num?)?.toInt(),
       );
 
-  final int id;
+  final int? id;
   final String nombre;
   final Especie especie;
-  final int intervaloDias;
+  final int? intervaloDias;
   final bool activo;
 
   /// Concepto de caja con el que se cobra, si lo hay (requiere `ventas`).
