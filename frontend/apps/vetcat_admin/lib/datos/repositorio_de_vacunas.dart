@@ -77,6 +77,7 @@ enum EstadoDeAlerta { vencida, proxima }
 class AlertaDeVacuna {
   const AlertaDeVacuna({
     required this.mascotaId,
+    required this.propietarioId,
     required this.mascotaNombre,
     required this.propietarioNombre,
     required this.vacunaNombre,
@@ -87,6 +88,7 @@ class AlertaDeVacuna {
 
   factory AlertaDeVacuna.desdeJson(Map<String, Object?> json) => AlertaDeVacuna(
     mascotaId: (json['mascotaId']! as num).toInt(),
+    propietarioId: (json['propietarioId']! as num).toInt(),
     mascotaNombre: json['mascotaNombre']! as String,
     propietarioNombre: json['propietarioNombre']! as String,
     vacunaNombre: json['vacunaNombre']! as String,
@@ -98,6 +100,7 @@ class AlertaDeVacuna {
   );
 
   final int mascotaId;
+  final int propietarioId;
   final String mascotaNombre;
   final String propietarioNombre;
   final String vacunaNombre;

@@ -5,6 +5,7 @@ import java.time.LocalDate;
 /** Dosis vigente de una mascota y vacuna, vencida o dentro del umbral (VAC-007). */
 public record VacunaAlertaResponse(
     long mascotaId,
+    long propietarioId,
     String mascotaNombre,
     String propietarioNombre,
     long vacunaId,

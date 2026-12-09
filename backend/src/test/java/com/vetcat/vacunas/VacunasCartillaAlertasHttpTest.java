@@ -289,6 +289,7 @@ class VacunasCartillaAlertasHttpTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data.length()").value(3))
         .andExpect(jsonPath("$.data[0].mascotaId").value(1))
+        .andExpect(jsonPath("$.data[0].propietarioId").value(1))
         .andExpect(jsonPath("$.data[0].mascotaNombre").value("Luna"))
         .andExpect(jsonPath("$.data[0].propietarioNombre").value("Ana"))
         .andExpect(jsonPath("$.data[0].vacunaId").value(1))
