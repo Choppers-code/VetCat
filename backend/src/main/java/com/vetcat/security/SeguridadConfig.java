@@ -105,6 +105,10 @@ public class SeguridadConfig {
                     // La app consulta su versión mínima antes de iniciar sesión.
                     .requestMatchers("/api/v1/app/version")
                     .permitAll()
+                    // Salud para el HEALTHCHECK y el balanceador: solo dice UP o DOWN, sin
+                    // detalles. El resto de actuator no se expone (application.yml).
+                    .requestMatchers("/actuator/health", "/actuator/health/**")
+                    .permitAll()
                     .anyRequest()
                     .authenticated())
         .oauth2ResourceServer(
