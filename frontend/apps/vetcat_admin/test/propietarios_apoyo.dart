@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:vetcat_admin/app.dart';
+import 'package:vetcat_admin/datos/repositorio_de_mascotas.dart';
 import 'package:vetcat_admin/datos/repositorio_de_propietarios.dart';
 import 'package:vetcat_core/vetcat_core.dart';
 
@@ -32,12 +33,20 @@ MascotaResponse mascota(
   String nombre, {
   Especie especie = Especie.perro,
   String? raza,
+  Sexo? sexo,
+  DateTime? fechaNacimiento,
+  num? pesoKg,
+  String? notas,
 }) => MascotaResponse(
   id: id,
   propietarioId: propietarioId,
   nombre: nombre,
   especie: especie,
   raza: raza,
+  sexo: sexo,
+  fechaNacimiento: fechaNacimiento,
+  pesoKg: pesoKg,
+  notas: notas,
   activo: true,
 );
 
@@ -65,6 +74,9 @@ class RepositorioDePropietariosFalso implements RepositorioDePropietarios {
   Object? errorAlBuscar;
   Object? errorAlLeer;
   int _siguiente = 100;
+
+  /// El falso de mascotas que comparte estos datos.
+  late final RepositorioDeMascotasFalso mascotas;
 
   Map<int, PropietarioResponse> get _datos =>
       porClinica.putIfAbsent(_clinicaActiva(), () => {});
@@ -124,6 +136,63 @@ class RepositorioDePropietariosFalso implements RepositorioDePropietarios {
       _guardar(id, datos);
 }
 
+/// Guarda las mascotas dentro de los propietarios de [propietarios], para
+/// que la ficha recargada las muestre.
+class RepositorioDeMascotasFalso implements RepositorioDeMascotas {
+  RepositorioDeMascotasFalso(this.propietarios);
+
+  final RepositorioDePropietariosFalso propietarios;
+
+  /// `('alta', propietarioId, cuerpo)` o `('editar', mascotaId, cuerpo)`.
+  final List<(String, int, Map<String, Object?>)> guardadas = [];
+  final List<Object> errores = [];
+  int _siguiente = 500;
+
+  MascotaResponse _guardar(int propietarioId, int id, MascotaRequest datos) {
+    final dueno = propietarios._datos[propietarioId]!;
+    final mascota = MascotaResponse(
+      id: id,
+      propietarioId: propietarioId,
+      nombre: datos.nombre,
+      especie: datos.especie,
+      raza: datos.raza,
+      sexo: datos.sexo,
+      fechaNacimiento: datos.fechaNacimiento,
+      pesoKg: datos.pesoKg,
+      notas: datos.notas,
+      activo: true,
+    );
+    propietarios._datos[propietarioId] = dueno.copyWith(
+      mascotas: [
+        for (final m in dueno.mascotas)
+          if (m.id != id) m,
+        mascota,
+      ],
+    );
+    return mascota;
+  }
+
+  @override
+  Future<MascotaResponse> registrar(
+    int propietarioId,
+    MascotaRequest datos,
+  ) async {
+    guardadas.add(('alta', propietarioId, datos.aJson()));
+    if (errores.isNotEmpty) throw errores.removeAt(0);
+    return _guardar(propietarioId, _siguiente++, datos);
+  }
+
+  @override
+  Future<MascotaResponse> editar(int id, MascotaRequest datos) async {
+    guardadas.add(('editar', id, datos.aJson()));
+    if (errores.isNotEmpty) throw errores.removeAt(0);
+    final dueno = propietarios._datos.values.firstWhere(
+      (p) => p.mascotas.any((m) => m.id == id),
+    );
+    return _guardar(dueno.id, id, datos);
+  }
+}
+
 /// Arranca la consola con sesión en [clinicas] (entra en la primera si es la
 /// única) y abre Propietarios si el menú lo ofrece.
 Future<RepositorioDePropietariosFalso> abrirPropietarios(
@@ -139,6 +208,8 @@ Future<RepositorioDePropietariosFalso> abrirPropietarios(
   final repositorio = RepositorioDePropietariosFalso(
     () => e.sesiones.aperturas.last,
   );
+  final mascotas = RepositorioDeMascotasFalso(repositorio);
+  repositorio.mascotas = mascotas;
   e.auth.alProcesar = SesionFalsa(rolesDePrueba: const {});
   e.sesiones.lista = [for (final id in clinicas) clinica(id, roles: roles)];
   for (final id in clinicas) {
@@ -149,6 +220,7 @@ Future<RepositorioDePropietariosFalso> abrirPropietarios(
       overrides: [
         ...e.overrides,
         repositorioDePropietariosProvider.overrideWithValue(repositorio),
+        repositorioDeMascotasProvider.overrideWithValue(mascotas),
       ],
       child: const VetcatAdmin(),
     ),
