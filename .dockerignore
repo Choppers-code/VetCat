@@ -1,0 +1,24 @@
+# Contexto de build con la raíz del repositorio.
+#
+# infrastructure/docker/backend.Dockerfile se construye con la raíz como
+# contexto (lleva las migraciones de tenant, #520). Sin este archivo Docker
+# manda todo el repo al builder: .git, el frontend con sus builds (.dart_tool,
+# build/), los .env con contraseñas locales y lo que haya en carpetas ignoradas
+# por git, como backend/build o backend/.gradle.
+#
+# Por eso es una lista blanca: se excluye todo y solo se deja pasar lo que
+# copia backend.Dockerfile. Si un Dockerfile nuevo usa la raíz como contexto,
+# agrega aquí sus rutas con `!`; si no, su COPY fallará con "not found".
+# La consola usa frontend/apps/vetcat_admin como contexto y no lee este archivo.
+
+*
+
+# backend.Dockerfile, etapa build
+!backend/gradlew
+!backend/settings.gradle.kts
+!backend/build.gradle.kts
+!backend/gradle/
+!backend/src/
+
+# backend.Dockerfile, imagen final (MigradorTenant)
+!database/migrations/tenant/
