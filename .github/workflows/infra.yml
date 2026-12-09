@@ -123,7 +123,7 @@ jobs:
           fi
           git fetch --no-tags origin "${{ github.base_ref }}"
           if git diff --name-only "FETCH_HEAD...HEAD" \
-              | grep -Eq '^(infrastructure/docker/.*Dockerfile|\.github/workflows/(infra|publicar-imagenes)\.yml|database/migrations/tenant/|backend/(build\.gradle\.kts|settings\.gradle\.kts|gradlew|gradle/))'; then
+              | grep -Eq '^(\.dockerignore$|infrastructure/docker/.*Dockerfile|\.github/workflows/(infra|publicar-imagenes)\.yml|database/migrations/tenant/|backend/(build\.gradle\.kts|settings\.gradle\.kts|gradlew|gradle/))'; then
             echo "hay=true" >> "$GITHUB_OUTPUT"
           else
             echo "hay=false" >> "$GITHUB_OUTPUT"
