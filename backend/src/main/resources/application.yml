@@ -1,4 +1,27 @@
 # La configuración llega por variables de entorno; nada depende de la máquina.
+
+# Salud (Despliegue_y_operacion.md §10): solo /actuator/health, sin detalles,
+# con /liveness (el proceso responde) y /readiness (además llega a la base). El
+# HEALTHCHECK de backend.Dockerfile usa liveness. El correo no cuenta: sin SMTP
+# configurado la API sigue sana (#529).
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+      show-components: never
+      probes:
+        enabled: true
+      group:
+        readiness:
+          include: readinessState,db
+  health:
+    mail:
+      enabled: false
+
 spring:
   application:
     name: vetcat-backend
