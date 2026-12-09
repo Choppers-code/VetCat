@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:vetcat_core/vetcat_core.dart';
 import 'package:vetcat_ui/vetcat_ui.dart';
 
@@ -7,6 +8,7 @@ import '../../datos/errores.dart';
 import '../../datos/modelos_de_inventario.dart';
 import '../../datos/proveedores.dart';
 import '../../datos/repositorio_de_vacunas.dart';
+import '../../navegacion/destinos.dart';
 import '../../sesion/controlador_de_sesion.dart';
 import '../comunes.dart';
 
@@ -340,6 +342,7 @@ class _TarjetaDeAlerta extends StatelessWidget {
     final vencida = alerta.estado == EstadoDeAlerta.vencida;
     return Card(
       child: ListTile(
+        onTap: () => context.go(Rutas.propietario(alerta.propietarioId)),
         leading: const Icon(Icons.pets_outlined),
         title: Text('${alerta.mascotaNombre} · ${alerta.vacunaNombre}'),
         subtitle: Text(

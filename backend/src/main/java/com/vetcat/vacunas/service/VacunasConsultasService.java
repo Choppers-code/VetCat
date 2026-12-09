@@ -120,6 +120,7 @@ public class VacunasConsultasService {
       alertas.add(
           new VacunaAlertaResponse(
               mascota.id(),
+              mascota.propietarioId(),
               mascota.nombre(),
               propietario,
               fila.getVacunaId(),

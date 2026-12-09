@@ -7,6 +7,7 @@ import 'package:vetcat_admin/datos/repositorio_de_expediente.dart';
 import 'package:vetcat_admin/datos/repositorio_de_vacunas.dart';
 import 'package:vetcat_admin/navegacion/destinos.dart';
 import 'package:vetcat_admin/navegacion/permisos.dart';
+import 'package:vetcat_admin/navegacion/router.dart';
 import 'package:vetcat_admin/sesion/controlador_de_sesion.dart';
 import 'package:vetcat_core/vetcat_core.dart';
 
@@ -35,6 +36,7 @@ AlertaDeVacuna alerta(
   String proxima = '2026-12-05',
 }) => AlertaDeVacuna(
   mascotaId: 1,
+  propietarioId: 1,
   mascotaNombre: mascota,
   propietarioNombre: 'Ana Torres',
   vacunaNombre: vacuna,
@@ -441,6 +443,26 @@ void main() {
       expect(find.textContaining('(en 1 día)'), findsOneWidget);
       expect(find.text('VENCIDA'), findsOneWidget);
       expect(find.text('PRÓXIMA'), findsNWidgets(2));
+    });
+
+    testWidgets('tocar una alerta abre la ficha del propietario', (
+      tester,
+    ) async {
+      await abrirAlertas(tester);
+
+      await tester.tap(find.text('Rocky · Antirrábica'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+
+      final contenedor = ProviderScope.containerOf(
+        tester.element(find.byType(VetcatAdmin)),
+        listen: false,
+      );
+      final router = contenedor.read(routerProvider);
+      expect(
+        router.routerDelegate.currentConfiguration.uri.toString(),
+        Rutas.propietario(1),
+      );
     });
 
     testWidgets('sin alertas lo dice', (tester) async {
