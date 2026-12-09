@@ -9,6 +9,7 @@ import '../features/clinica/mi_plan.dart';
 import '../features/clinica/personal.dart';
 import '../features/clinica/reportes.dart';
 import '../features/inventario/inventario.dart';
+import '../features/propietarios/expediente.dart';
 import '../features/propietarios/propietarios.dart';
 import '../features/sesion/elegir_clinica.dart';
 import '../features/vacunas/vacunas.dart';
@@ -104,6 +105,17 @@ final routerProvider = Provider<GoRouter>((ref) {
                   propietarioId:
                       int.tryParse(estado.pathParameters['id']!) ?? 0,
                 ),
+                routes: [
+                  GoRoute(
+                    path: 'mascotas/:mascota',
+                    builder: (_, estado) => PantallaDeExpediente(
+                      propietarioId:
+                          int.tryParse(estado.pathParameters['id']!) ?? 0,
+                      mascotaId:
+                          int.tryParse(estado.pathParameters['mascota']!) ?? 0,
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
