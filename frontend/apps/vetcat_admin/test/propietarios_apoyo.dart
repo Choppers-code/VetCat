@@ -311,6 +311,12 @@ class RepositorioDeExpedienteFalso implements RepositorioDeExpediente {
   final List<int> consultasLeidas = [];
   Object? errorEnHistorial;
   Object? errorEnCatalogo;
+  final Map<int, List<ConsultaVersionResumenResponse>> listaDeVersiones = {};
+  final Map<(int, int), ConsultaVersionResponse> contenidoDeVersiones = {};
+  Object? errorEnVersiones;
+
+  /// `(consultaId, numero)` de cada versión pedida.
+  final List<(int, int)> versionesLeidas = [];
 
   @override
   Future<Pagina<ConsultaResumenResponse>> historial(
@@ -331,6 +337,19 @@ class RepositorioDeExpedienteFalso implements RepositorioDeExpediente {
   Future<ConsultaResponse> consulta(int id) async {
     consultasLeidas.add(id);
     return detalles[id] ?? (throw errorDeApi(404, 'No existe'));
+  }
+
+  @override
+  Future<List<ConsultaVersionResumenResponse>> versiones(int id) async {
+    if (errorEnVersiones != null) throw errorEnVersiones!;
+    return listaDeVersiones[id] ?? const [];
+  }
+
+  @override
+  Future<ConsultaVersionResponse> version(int id, int numero) async {
+    versionesLeidas.add((id, numero));
+    return contenidoDeVersiones[(id, numero)] ??
+        (throw errorDeApi(404, 'No existe'));
   }
 
   @override

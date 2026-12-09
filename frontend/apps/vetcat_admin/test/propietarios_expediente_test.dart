@@ -1,4 +1,6 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:vetcat_admin/datos/modelos_de_configuracion.dart';
 import 'package:vetcat_admin/datos/repositorio_de_expediente.dart';
 import 'package:vetcat_admin/navegacion/destinos.dart';
 import 'package:vetcat_admin/navegacion/permisos.dart';
@@ -12,13 +14,18 @@ void main() {
   late Entorno e;
   setUp(() => e = Entorno());
 
-  ConsultaResumenResponse resumen(int id, {String? motivo, String? dx}) =>
-      ConsultaResumenResponse(
-        id: id,
-        abiertaEn: DateTime.utc(2026, 11, 20, 18),
-        motivo: motivo,
-        diagnostico: dx,
-      );
+  ConsultaResumenResponse resumen(
+    int id, {
+    String? motivo,
+    String? dx,
+    String? veterinario,
+  }) => ConsultaResumenResponse(
+    id: id,
+    veterinarioKeycloakId: veterinario,
+    abiertaEn: DateTime.utc(2026, 11, 20, 18),
+    motivo: motivo,
+    diagnostico: dx,
+  );
 
   Future<RepositorioDePropietariosFalso> abrirFicha(
     WidgetTester tester, {
@@ -105,6 +112,36 @@ void main() {
       expect(find.textContaining('cerrada'), findsOneWidget);
     });
 
+    testWidgets('muestra quién atendió cada consulta', (tester) async {
+      e.configuracion.listaDeVeterinarios = [
+        const Veterinario(id: 1, keycloakId: 'ana', nombre: 'Dra. Ana'),
+      ];
+      await abrirExpediente(
+        tester,
+        datos: (x) => x.consultas = [
+          resumen(3, motivo: 'Vómito', veterinario: 'ana'),
+          resumen(2, motivo: 'Tos', veterinario: 'otra-persona'),
+        ],
+      );
+
+      expect(find.textContaining('Dra. Ana'), findsOneWidget);
+      // Quien no está en la lista no recibe un nombre inventado.
+      expect(find.textContaining('otra-persona'), findsNothing);
+    });
+
+    testWidgets('si la lista de veterinarios falla, el historial se ve', (
+      tester,
+    ) async {
+      e.configuracion.errorAlListar = errorDeApi(500, 'boom');
+      await abrirExpediente(
+        tester,
+        datos: (x) =>
+            x.consultas = [resumen(3, motivo: 'Vómito', veterinario: 'ana')],
+      );
+
+      expect(find.text('Vómito'), findsOneWidget);
+    });
+
     testWidgets('sin consultas lo dice', (tester) async {
       await abrirExpediente(tester);
 
@@ -143,16 +180,143 @@ void main() {
     });
   });
 
+  group('versiones de una consulta (EXP-006, EXP-007)', () {
+    ConsultaResponse consulta() => ConsultaResponse(
+      id: 3,
+      mascotaId: 10,
+      estado: EstadoDeConsulta.cerrada,
+      abiertaEn: DateTime.utc(2026, 11, 20, 18),
+      version: const ConsultaVersionResponse(
+        numero: 2,
+        autorKeycloakId: 'ana',
+        motivo: 'Vómito',
+        diagnosticos: ['Gastritis'],
+      ),
+    );
+
+    ConsultaVersionResumenResponse resumenDeVersion(int numero) =>
+        ConsultaVersionResumenResponse(numero: numero, autorKeycloakId: 'ana');
+
+    Future<RepositorioDePropietariosFalso> abrirConsulta(
+      WidgetTester tester, {
+      void Function(RepositorioDeExpedienteFalso)? datos,
+    }) async {
+      e.configuracion.listaDeVeterinarios = [
+        const Veterinario(id: 1, keycloakId: 'ana', nombre: 'Dra. Ana'),
+      ];
+      final p = await abrirExpediente(
+        tester,
+        datos: (x) {
+          x.consultas = [resumen(3, motivo: 'Vómito')];
+          x.detalles[3] = consulta();
+          x.listaDeVersiones[3] = [resumenDeVersion(2), resumenDeVersion(1)];
+          x.contenidoDeVersiones[(3, 1)] = const ConsultaVersionResponse(
+            numero: 1,
+            autorKeycloakId: 'ana',
+            motivo: 'Vomita',
+            diagnosticos: ['Sin diagnóstico'],
+          );
+          datos?.call(x);
+        },
+      );
+      await tocar(tester, find.text('Vómito'));
+      return p;
+    }
+
+    testWidgets('abre en la vigente y deja ir a una anterior', (tester) async {
+      final p = await abrirConsulta(tester);
+
+      expect(find.text('Versión 2 (vigente)'), findsOneWidget);
+      expect(find.text('Gastritis'), findsOneWidget);
+      expect(find.textContaining('Dra. Ana'), findsWidgets);
+      expect(p.expediente.versionesLeidas, isEmpty);
+
+      await tocar(tester, find.text('Versión 1'));
+
+      expect(p.expediente.versionesLeidas, [(3, 1)]);
+      expect(find.text('Sin diagnóstico'), findsOneWidget);
+      expect(find.text('Gastritis'), findsNothing);
+      expect(
+        find.text('Versión anterior: ya no es la vigente.'),
+        findsOneWidget,
+      );
+
+      await tocar(tester, find.text('Versión 2 (vigente)'));
+
+      expect(find.text('Gastritis'), findsOneWidget);
+      expect(find.textContaining('Versión anterior'), findsNothing);
+    });
+
+    testWidgets('con una sola versión no ofrece elegir', (tester) async {
+      await abrirConsulta(
+        tester,
+        datos: (x) => x.listaDeVersiones[3] = [resumenDeVersion(2)],
+      );
+
+      expect(find.byType(ChoiceChip), findsNothing);
+      expect(find.text('Gastritis'), findsOneWidget);
+    });
+
+    testWidgets('si las versiones fallan, la consulta se lee igual', (
+      tester,
+    ) async {
+      await abrirConsulta(
+        tester,
+        datos: (x) => x.errorEnVersiones = errorDeApi(403, 'PSQLException'),
+      );
+
+      // Riverpod reintenta antes de dar el error; se deja correr el tiempo.
+      await tester.pump(const Duration(minutes: 2));
+      expect(find.text('No se pudieron leer las versiones.'), findsOneWidget);
+      expect(find.text('Gastritis'), findsOneWidget);
+      expect(find.textContaining('PSQLException'), findsNothing);
+    });
+
+    testWidgets('una versión que ya no existe se explica', (tester) async {
+      await abrirConsulta(tester, datos: (x) => x.contenidoDeVersiones.clear());
+
+      await tocar(tester, find.text('Versión 1'));
+
+      expect(find.text('No se encontró lo que buscas.'), findsOneWidget);
+    });
+
+    testWidgets('el veterinario también navega las versiones', (tester) async {
+      final p = await abrirFicha(
+        tester,
+        roles: const ['veterinario'],
+        datos: (x) {
+          x.consultas = [resumen(3, motivo: 'Vómito')];
+          x.detalles[3] = consulta();
+          x.listaDeVersiones[3] = [resumenDeVersion(2), resumenDeVersion(1)];
+          x.contenidoDeVersiones[(3, 1)] = const ConsultaVersionResponse(
+            numero: 1,
+            motivo: 'Vomita',
+          );
+        },
+      );
+      await tocar(tester, find.text('Expediente'));
+      await tocar(tester, find.text('Vómito'));
+      await tocar(tester, find.text('Versión 1'));
+
+      expect(p.expediente.versionesLeidas, [(3, 1)]);
+      expect(find.text('Vomita'), findsOneWidget);
+    });
+  });
+
   group('carnet de vacunas (VAC-005)', () {
-    VacunaAplicada aplicada(int vacunaId, {bool ajustada = false}) =>
-        VacunaAplicada(
-          id: vacunaId,
-          vacunaId: vacunaId,
-          fechaAplicacion: '2026-01-15',
-          proximaDosis: '2027-01-15',
-          proximaDosisAjustada: ajustada,
-          lote: 'L-77',
-        );
+    VacunaAplicada aplicada(
+      int vacunaId, {
+      bool ajustada = false,
+      int? veterinarioId,
+    }) => VacunaAplicada(
+      id: vacunaId,
+      vacunaId: vacunaId,
+      veterinarioId: veterinarioId,
+      fechaAplicacion: '2026-01-15',
+      proximaDosis: '2027-01-15',
+      proximaDosisAjustada: ajustada,
+      lote: 'L-77',
+    );
 
     testWidgets('muestra cada aplicación con su vacuna', (tester) async {
       await abrirExpediente(
@@ -175,6 +339,27 @@ void main() {
       );
       // Una vacuna que el catálogo no devuelve (inactiva, #614).
       expect(find.text('Vacuna 9'), findsOneWidget);
+    });
+
+    testWidgets('muestra quién aplicó la vacuna', (tester) async {
+      e.configuracion.listaDeVeterinarios = [
+        const Veterinario(id: 4, keycloakId: 'ana', nombre: 'Dra. Ana'),
+      ];
+      await abrirExpediente(
+        tester,
+        datos: (x) {
+          x.aplicaciones = [
+            aplicada(1, veterinarioId: 4),
+            aplicada(2, veterinarioId: 99),
+          ];
+          x.nombres = {1: 'Antirrábica', 2: 'Triple'};
+        },
+      );
+
+      await tocar(tester, find.text('Carnet de vacunas'));
+
+      expect(find.textContaining('Dra. Ana'), findsOneWidget);
+      expect(find.text('Triple'), findsOneWidget);
     });
 
     testWidgets('si el catálogo falla, el carnet se ve igual', (tester) async {
