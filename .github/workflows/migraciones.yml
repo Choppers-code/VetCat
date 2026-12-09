@@ -217,13 +217,20 @@ jobs:
             else
               # Falló Flyway, no quedó ninguna versión o no se pudo leer: fallida,
               # para que la reconciliación de la API lo reintente.
-              catalogo <<SQL || echo "::warning::No se pudo marcar $esq como fallida en el catálogo."
+              if catalogo <<SQL
           UPDATE catalogo.migracion_tenant
           SET estado = 'fallida', ultimo_intento = now(), actualizado_en = now()
           WHERE esquema = '$esq';
           SQL
-              echo "::error::Falló la migración de $esq (queda fallida en el catálogo)."
-              anota "$esq" "**fallida**"
+              then
+                echo "::error::Falló la migración de $esq (queda fallida en el catálogo)."
+                anota "$esq" "**fallida**"
+              else
+                # Sin la marca, el catálogo conserva el estado anterior (puede
+                # decir `aplicada`) y la reconciliación de la API no lo reintenta.
+                echo "::error::Falló la migración de $esq y no se pudo marcar como fallida: el catálogo conserva su estado anterior. Revísalo a mano."
+                anota "$esq" "**fallida** (sin marcar en el catálogo)"
+              fi
               fallas=$((fallas + 1))
             fi
           done
