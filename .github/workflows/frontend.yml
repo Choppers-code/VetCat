@@ -95,4 +95,11 @@ jobs:
 
       - name: Compilar la consola web
         if: steps.toca.outputs.hay == 'true'
-        run: cd frontend/apps/vetcat_admin && flutter build web --release
+        # La consola exige estos defines en runtime: sin ellos compila pero no
+        # puede iniciar sesión ni llamar a la API (#631).
+        run: |
+          cd frontend/apps/vetcat_admin
+          flutter build web --release \
+            --dart-define=KEYCLOAK_EMISOR=http://localhost:8080/realms/vetcat \
+            --dart-define=API_BASE_URL=http://localhost:8090/api/v1 \
+            --dart-define=CONSOLA_ORIGEN=http://localhost:8081

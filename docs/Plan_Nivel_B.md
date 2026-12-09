@@ -51,7 +51,7 @@
 
 1. `docker compose up -d` y `scripts/sembrar-demo.ps1`: 15 OK, 0 fallas, 168 franjas.
 2. Backend: suite completa, aislamiento entre clínicas y roles (CI).
-3. Consola: `flutter analyze`, `flutter test` y `flutter build web --release` (CI y local).
+3. Consola: `flutter analyze`, `flutter test` y `flutter build web --release` con `KEYCLOAK_EMISOR`, `API_BASE_URL` y `CONSOLA_ORIGEN` (CI y local). Sin esos defines compila pero no inicia sesión (#631).
 4. App: `flutter analyze`, `flutter test` y APK debug con `API_BASE_URL`/`KEYCLOAK_EMISOR` (build local).
 5. Recorrido manual sin SQL: super_admin crea clínica; clinica_admin configura, da personal, registra propietario/mascota, catálogo de vacunas, agenda, caja e inventario; cliente entra al portal.
 6. Ningún paso requiere SQL manual.
