@@ -120,6 +120,7 @@ class MarcoDeConsola extends ConsumerWidget {
           NavigationRail(
             selectedIndex: indice,
             labelType: NavigationRailLabelType.all,
+            scrollable: true,
             onDestinationSelected: (seleccionado) =>
                 context.go(destinos[seleccionado].ruta),
             destinations: [
