@@ -29,6 +29,12 @@ public class FiltroDeTenant extends OncePerRequestFilter {
   /** Pública y exacta: la app pide su versión mínima antes de tener token. */
   private static final String VERSION_DE_LA_APP = "/api/v1/app/version";
 
+  /**
+   * Pública: la salud del proceso no pertenece a ninguna clínica. La usa el HEALTHCHECK de la
+   * imagen y el balanceador; la seguridad ya la deja pasar y solo devuelve UP o DOWN.
+   */
+  private static final String SALUD = "/actuator/health";
+
   private static final String CUERPO_401 =
       "{\"success\":false,\"message\":\"No autenticado o sesión caducada\",\"data\":null}";
 
@@ -60,6 +66,9 @@ public class FiltroDeTenant extends OncePerRequestFilter {
 
   private static boolean esRutaSinTenant(String ruta) {
     if (VERSION_DE_LA_APP.equals(ruta)) {
+      return true;
+    }
+    if (SALUD.equals(ruta) || ruta.startsWith(SALUD + "/")) {
       return true;
     }
     for (String prefijo : RUTAS_SIN_TENANT) {
