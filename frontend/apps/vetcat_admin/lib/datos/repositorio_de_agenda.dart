@@ -34,7 +34,62 @@ class RepositorioDeAgenda {
         CitaResponse.fromJson(e! as Map<String, Object?>),
     ],
   );
+
+  /// Franjas libres de un día (AGE-013). [fecha] es `AAAA-MM-DD`.
+  Future<List<FranjaDisponible>> franjas({
+    required String fecha,
+    required int veterinarioId,
+    required int consultorioId,
+    required int duracionMinutos,
+  }) => _api.obtener(
+    '/disponibilidad',
+    parametros: {
+      'fecha': fecha,
+      'veterinarioId': veterinarioId,
+      'consultorioId': consultorioId,
+      'duracionMinutos': duracionMinutos,
+    },
+    convertir: (datos) => [
+      for (final e in datos! as List<Object?>)
+        FranjaDisponible.fromJson(e! as Map<String, Object?>),
+    ],
+  );
+
+  /// Mascotas activas de propietarios activos que coinciden con [texto]
+  /// (`GET /busqueda`, 3 letras o más), con el nombre del propietario.
+  Future<List<MascotaParaCita>> buscarMascotas(String texto) async {
+    final pagina = await _api.obtenerPagina(
+      '/busqueda',
+      parametros: {'q': texto, 'page': 0, 'size': 20},
+      convertir: (e) =>
+          ResultadoDeBusqueda.fromJson(e! as Map<String, Object?>),
+    );
+    return [
+      for (final r in pagina.contenido)
+        if (r.mascota case final mascota?
+            when mascota.activo && r.propietario.activo)
+          (mascota: mascota, propietario: r.propietario.nombre),
+    ];
+  }
+
+  /// Crea la cita (AGE-001). 409 si otra persona tomó la franja.
+  Future<CitaResponse> crear(CitaRequest datos) =>
+      _api.enviar('/citas', cuerpo: datos.toJson(), convertir: _cita);
+
+  /// Reprograma (AGE-006): la original se cancela y nace una nueva
+  /// `PENDIENTE`, con las mismas validaciones que [crear].
+  Future<CitaResponse> reprogramar(int id, CitaRequest datos) => _api.enviar(
+    '/citas/$id/reprogramar',
+    cuerpo: datos.toJson(),
+    convertir: _cita,
+  );
+
+  static CitaResponse _cita(Object? datos) =>
+      CitaResponse.fromJson(datos! as Map<String, Object?>);
 }
+
+/// Mascota elegible para una cita y el nombre de su propietario.
+typedef MascotaParaCita = ({MascotaResponse mascota, String propietario});
 
 final repositorioDeAgendaProvider = Provider<RepositorioDeAgenda>(
   (ref) => RepositorioDeAgenda(ref.watch(apiProvider)),

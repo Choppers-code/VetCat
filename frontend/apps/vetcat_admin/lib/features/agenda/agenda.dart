@@ -7,6 +7,7 @@ import '../../datos/errores.dart';
 import '../../datos/modelos_de_configuracion.dart';
 import '../../datos/proveedores.dart';
 import '../../datos/repositorio_de_agenda.dart';
+import 'dialogo_de_cita.dart';
 import 'estilo_de_cita.dart';
 
 enum VistaDeAgenda { dia, semana }
@@ -167,7 +168,24 @@ class PantallaDeAgenda extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Agenda', style: Theme.of(context).textTheme.headlineMedium),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Agenda',
+                  style: Theme.of(context).textTheme.headlineMedium,
+                ),
+              ),
+              SizedBox(
+                width: 180,
+                child: FilledButton.icon(
+                  onPressed: () => abrirDialogoDeCita(context, ref),
+                  icon: const Icon(Icons.add),
+                  label: const Text('Nueva cita'),
+                ),
+              ),
+            ],
+          ),
           const SizedBox(height: VetcatEspaciado.m),
           const _Controles(),
           const SizedBox(height: VetcatEspaciado.m),
@@ -419,14 +437,44 @@ class _ColumnaDelDia extends StatelessWidget {
 
 /// Una cita en la agenda: hora, mascota, propietario, veterinario, lugar y
 /// estado en texto (el color nunca es lo único que lo distingue).
-class TarjetaDeCita extends StatelessWidget {
+/// Abre el diálogo de nueva cita, o de reprogramar [original], y al
+/// guardar vuelve a pedir la agenda.
+Future<void> abrirDialogoDeCita(
+  BuildContext context,
+  WidgetRef ref, {
+  CitaResponse? original,
+}) async {
+  final mensajes = ScaffoldMessenger.of(context);
+  final guardada = await showDialog<bool>(
+    context: context,
+    barrierDismissible: false,
+    builder: (_) => DialogoDeCita(
+      diaInicial: ref.read(filtroDeAgendaProvider).dia,
+      original: original,
+    ),
+  );
+  if (guardada != true) return;
+  ref.invalidate(citasDeAgendaProvider);
+  mensajes.showSnackBar(
+    SnackBar(
+      content: Text(
+        original == null
+            ? 'Cita creada.'
+            : 'Cita reprogramada: la nueva queda pendiente.',
+      ),
+    ),
+  );
+}
+
+class TarjetaDeCita extends ConsumerWidget {
   const TarjetaDeCita(this.cita, {this.compacta = false, super.key});
 
   final CitaResponse cita;
   final bool compacta;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final reprogramable = ref.watch(permisoDeAgendarProvider).reprogramar(cita);
     final cancelada = cita.estado == EstadoDeCita.cancelada;
     final secundario = const TextStyle(
       color: VetcatColores.textoSecundario,
@@ -454,13 +502,26 @@ class TarjetaDeCita extends StatelessWidget {
       if (!compacta && cita.motivo != null && cita.motivo!.isNotEmpty)
         Text(cita.motivo!, style: secundario),
       const SizedBox(height: VetcatEspaciado.xs),
-      Text(
-        textoDeEstado(cita.estado),
-        style: TextStyle(
-          color: colorDeEstado(cita.estado),
-          fontSize: VetcatTipografia.etiqueta,
-          fontWeight: VetcatTipografia.pesoEnfasis,
-        ),
+      Row(
+        children: [
+          Expanded(
+            child: Text(
+              textoDeEstado(cita.estado),
+              style: TextStyle(
+                color: colorDeEstado(cita.estado),
+                fontSize: VetcatTipografia.etiqueta,
+                fontWeight: VetcatTipografia.pesoEnfasis,
+              ),
+            ),
+          ),
+          if (reprogramable)
+            IconButton(
+              tooltip: 'Reprogramar',
+              visualDensity: VisualDensity.compact,
+              onPressed: () => abrirDialogoDeCita(context, ref, original: cita),
+              icon: const Icon(Icons.edit_calendar_outlined),
+            ),
+        ],
       ),
     ];
     return Card(
