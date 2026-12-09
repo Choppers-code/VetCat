@@ -2,12 +2,15 @@ package com.vetcat.vacunas;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.vetcat.catalogo.service.CatalogoFachada;
 import com.vetcat.expediente.service.AuditoriaClinicaFachada;
 import com.vetcat.mascotas.service.MascotaFachada;
+import com.vetcat.notificaciones.service.AvisosFachada;
+import com.vetcat.planes.service.VerificadorDePlan;
 import com.vetcat.plataforma.repository.MigracionTenantRepository;
 import com.vetcat.plataforma.service.MigradorTenant;
 import com.vetcat.propietarios.service.PropietarioFachada;
@@ -34,6 +37,7 @@ import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -87,6 +91,8 @@ class VacunasCartillaAlertasHttpTest {
   @Autowired PropietarioFachada propietarios;
   @Autowired CatalogoFachada catalogo;
   @Autowired AuditoriaClinicaFachada auditoria;
+  @Autowired VerificadorDePlan planes;
+  @Autowired AvisosFachada avisos;
   @Autowired PlatformTransactionManager tenantTransactionManager;
 
   @DynamicPropertySource
@@ -135,9 +141,11 @@ class VacunasCartillaAlertasHttpTest {
     for (ClinicaPrueba clinica : List.of(clinicaA, clinicaB)) {
       ejecuta(
           ("TRUNCATE %1$s.auditoria, %1$s.vacuna_aplicada_version, %1$s.vacuna_aplicada,"
-                  + " %1$s.vacuna_catalogo, %1$s.mascota, %1$s.propietario RESTART IDENTITY CASCADE")
+                  + " %1$s.vacuna_catalogo, %1$s.mascota, %1$s.propietario,"
+                  + " %1$s.notificacion RESTART IDENTITY CASCADE")
               .formatted(clinica.esquema()));
       ejecuta("DELETE FROM catalogo.usuario_clinica WHERE clinica_id = " + clinica.id());
+      ejecuta("UPDATE catalogo.clinica SET plan_id = NULL WHERE id = " + clinica.id());
     }
     membresia(VET_A, clinicaA);
     membresia(ADMIN_A, clinicaA);
@@ -389,11 +397,159 @@ class VacunasCartillaAlertasHttpTest {
                                     propietarios,
                                     catalogo,
                                     auditoria,
+                                    planes,
+                                    avisos,
                                     new VacunasProperties(5),
                                     Clock.fixed(referencia.atStartOfDay(ZONA).toInstant(), ZONA))
                                 .alertas(VET_A)));
 
     assertThat(conCinco).extracting(VacunaAlertaResponse::vacunaNombre).containsExactly("Rabia");
+  }
+
+  /**
+   * NOT-007: la consulta de alertas deja el recordatorio en la bandeja del cliente vinculado, una
+   * vez por dosis, solo con la función de plan y solo en la clínica del token.
+   */
+  @Nested
+  class RecordatoriosDeVacunas {
+
+    private static final UUID CLIENTE_A = UUID.fromString("c2d10b20-c7c6-4f82-bf11-000000000004");
+    private static final UUID CLIENTE_B = UUID.fromString("c2d10b20-c7c6-4f82-bf11-000000000005");
+
+    @BeforeEach
+    void vinculaClientes() throws SQLException {
+      membresia(CLIENTE_A, clinicaA, "cliente");
+      membresia(CLIENTE_B, clinicaB, "cliente");
+      vincula(clinicaA, 1, CLIENTE_A);
+      vincula(clinicaB, 1, CLIENTE_B);
+    }
+
+    @Test
+    void el_aviso_llega_solo_al_cliente_de_la_clinica_que_lo_genera() throws Exception {
+      asignaPlan(clinicaA, planConRecordatorios());
+      asignaPlan(clinicaB, planConRecordatorios());
+      LocalDate hoy = LocalDate.now(ZONA);
+      aplicacion(clinicaA, 1, 1, hoy.minusDays(366), hoy.plusDays(3), hoy.plusDays(3), null, 1);
+      aplicacion(clinicaB, 1, 1, hoy.minusDays(366), hoy.plusDays(3), hoy.plusDays(3), null, 1);
+
+      como(VET_A, "veterinario", clinicaA, get(ALERTAS)).andExpect(status().isOk());
+
+      assertThat(avisosEn(clinicaA, CLIENTE_A)).isEqualTo(1);
+      assertThat(avisosEn(clinicaB, CLIENTE_B)).isZero();
+
+      como(VET_B, "veterinario", clinicaB, get(ALERTAS)).andExpect(status().isOk());
+
+      assertThat(avisosEn(clinicaB, CLIENTE_B)).isEqualTo(1);
+      assertThat(avisosEn(clinicaA, CLIENTE_A)).isEqualTo(1);
+    }
+
+    @Test
+    void sin_la_funcion_recordatorios_no_se_crea_el_aviso() throws Exception {
+      asignaPlan(clinicaB, planConRecordatorios());
+      LocalDate hoy = LocalDate.now(ZONA);
+      aplicacion(clinicaA, 1, 1, hoy.minusDays(366), hoy.plusDays(3), hoy.plusDays(3), null, 1);
+      aplicacion(clinicaB, 1, 1, hoy.minusDays(366), hoy.plusDays(3), hoy.plusDays(3), null, 1);
+
+      como(VET_A, "veterinario", clinicaA, get(ALERTAS))
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.data.length()").value(1));
+      assertThat(avisosEn(clinicaA, CLIENTE_A)).isZero();
+
+      como(VET_B, "veterinario", clinicaB, get(ALERTAS)).andExpect(status().isOk());
+      assertThat(avisosEn(clinicaB, CLIENTE_B)).isEqualTo(1);
+    }
+
+    @Test
+    void consultar_dos_veces_no_duplica_el_mismo_recordatorio() throws Exception {
+      asignaPlan(clinicaA, planConRecordatorios());
+      LocalDate hoy = LocalDate.now(ZONA);
+      aplicacion(clinicaA, 1, 1, hoy.minusDays(366), hoy.plusDays(3), hoy.plusDays(3), null, 1);
+
+      for (int vez = 0; vez < 2; vez++) {
+        como(VET_A, "veterinario", clinicaA, get(ALERTAS)).andExpect(status().isOk());
+      }
+
+      assertThat(avisosEn(clinicaA, CLIENTE_A)).isEqualTo(1);
+    }
+
+    @Test
+    void fuera_de_siete_dias_sigue_en_alertas_pero_no_en_la_bandeja() throws Exception {
+      asignaPlan(clinicaA, planConRecordatorios());
+      LocalDate hoy = LocalDate.now(ZONA);
+      aplicacion(clinicaA, 1, 1, hoy.minusDays(360), hoy.plusDays(10), hoy.plusDays(10), null, 1);
+
+      como(VET_A, "veterinario", clinicaA, get(ALERTAS))
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.data.length()").value(1));
+      assertThat(avisosEn(clinicaA, CLIENTE_A)).isZero();
+    }
+
+    @Test
+    void sin_cuenta_vinculada_no_hay_aviso_pero_la_alerta_sigue() throws Exception {
+      asignaPlan(clinicaA, planConRecordatorios());
+      ejecuta(
+          "DELETE FROM %s.vinculacion_portal WHERE propietario_id = 1"
+              .formatted(clinicaA.esquema()));
+      LocalDate hoy = LocalDate.now(ZONA);
+      aplicacion(clinicaA, 1, 1, hoy.minusDays(366), hoy.plusDays(3), hoy.plusDays(3), null, 1);
+
+      como(VET_A, "veterinario", clinicaA, get(ALERTAS))
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.data.length()").value(1));
+      assertThat(avisosEn(clinicaA, CLIENTE_A)).isZero();
+    }
+
+    @Test
+    void el_aviso_aparece_en_la_bandeja_del_cliente_y_se_marca_leido() throws Exception {
+      asignaPlan(clinicaA, planConRecordatorios());
+      LocalDate hoy = LocalDate.now(ZONA);
+      aplicacion(clinicaA, 1, 1, hoy.minusDays(366), hoy.plusDays(3), hoy.plusDays(3), null, 1);
+      como(VET_A, "veterinario", clinicaA, get(ALERTAS)).andExpect(status().isOk());
+
+      String token = tokenDe(CLIENTE_A, "cliente", clinicaA);
+      mockMvc
+          .perform(get("/api/v1/notificaciones").header("Authorization", "Bearer " + token))
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.data.notificaciones.length()").value(1))
+          .andExpect(jsonPath("$.data.notificaciones[0].tipo").value("VACUNA"))
+          .andExpect(jsonPath("$.data.notificaciones[0].titulo").value("Recordatorio de vacuna"))
+          .andExpect(
+              jsonPath("$.data.notificaciones[0].texto")
+                  .value("Tu mascota tiene una próxima dosis de vacuna pendiente."))
+          .andExpect(jsonPath("$.data.notificaciones[0].referenciaTipo").value("mascota"))
+          .andExpect(jsonPath("$.data.notificaciones[0].referenciaId").value(1))
+          .andExpect(jsonPath("$.data.notificaciones[0].leida").value(false));
+
+      long aviso =
+          Long.parseLong(
+              valor(
+                  "SELECT id FROM %s.notificacion WHERE usuario_keycloak_id = '%s'"
+                      .formatted(clinicaA.esquema(), CLIENTE_A)));
+      mockMvc
+          .perform(
+              put("/api/v1/notificaciones/" + aviso + "/leida")
+                  .header("Authorization", "Bearer " + token))
+          .andExpect(status().isOk());
+      mockMvc
+          .perform(
+              get("/api/v1/notificaciones/contador").header("Authorization", "Bearer " + token))
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.data.noLeidas").value(0));
+    }
+
+    @Test
+    void una_dosis_nueva_genera_un_aviso_nuevo() throws Exception {
+      asignaPlan(clinicaA, planConRecordatorios());
+      LocalDate hoy = LocalDate.now(ZONA);
+      aplicacion(clinicaA, 1, 1, hoy.minusDays(366), hoy.plusDays(3), hoy.plusDays(3), null, 1);
+      como(VET_A, "veterinario", clinicaA, get(ALERTAS)).andExpect(status().isOk());
+      aplicacion(clinicaA, 1, 1, hoy.minusDays(10), hoy.plusDays(355), hoy.plusDays(355), null, 1);
+      aplicacion(clinicaA, 1, 1, hoy.minusDays(1), hoy.plusDays(2), hoy.plusDays(2), null, 1);
+
+      como(VET_A, "veterinario", clinicaA, get(ALERTAS)).andExpect(status().isOk());
+
+      assertThat(avisosEn(clinicaA, CLIENTE_A)).isEqualTo(2);
+    }
   }
 
   // ---------- Ayudas ----------
@@ -488,9 +644,49 @@ class VacunasCartillaAlertasHttpTest {
   }
 
   private static void membresia(UUID persona, ClinicaPrueba clinica) throws SQLException {
+    membresia(persona, clinica, "veterinario");
+  }
+
+  private static void membresia(UUID persona, ClinicaPrueba clinica, String rol)
+      throws SQLException {
     ejecuta(
-        "INSERT INTO catalogo.usuario_clinica (keycloak_id, clinica_id, rol) VALUES ('%s', %d, 'veterinario')"
-            .formatted(persona, clinica.id()));
+        "INSERT INTO catalogo.usuario_clinica (keycloak_id, clinica_id, rol) VALUES ('%s', %d, '%s')"
+            .formatted(persona, clinica.id(), rol));
+  }
+
+  /** Cuenta del portal vinculada al propietario indicado de la clínica. */
+  private static void vincula(ClinicaPrueba clinica, long propietario, UUID cliente)
+      throws SQLException {
+    ejecuta(
+        "INSERT INTO %s.vinculacion_portal (propietario_id, keycloak_id) VALUES (%d, '%s')"
+            .formatted(clinica.esquema(), propietario, cliente));
+  }
+
+  private static long planConRecordatorios() throws SQLException {
+    long plan =
+        Long.parseLong(
+            valor(
+                "INSERT INTO catalogo.plan (nombre) VALUES ('Recordatorios %s') RETURNING id"
+                    .formatted(UUID.randomUUID())));
+    ejecuta(
+        "INSERT INTO catalogo.plan_funcion (plan_id, funcion) VALUES (%d, 'recordatorios')"
+            .formatted(plan));
+    return plan;
+  }
+
+  private static void asignaPlan(ClinicaPrueba clinica, long plan) throws SQLException {
+    ejecuta("UPDATE catalogo.clinica SET plan_id = %d WHERE id = %d".formatted(plan, clinica.id()));
+  }
+
+  private static long avisosEn(ClinicaPrueba clinica, UUID usuario) throws SQLException {
+    return Long.parseLong(
+        valor(
+            "SELECT count(*) FROM %s.notificacion WHERE usuario_keycloak_id = '%s'"
+                .formatted(clinica.esquema(), usuario)));
+  }
+
+  private String tokenDe(UUID persona, String rol, ClinicaPrueba clinica) {
+    return tokens.emitir(persona.toString(), clinica.id(), List.of(rol));
   }
 
   private static ClinicaPrueba registraClinica(

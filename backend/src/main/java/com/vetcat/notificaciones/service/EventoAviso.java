@@ -1,7 +1,7 @@
 package com.vetcat.notificaciones.service;
 
 /**
- * Eventos de dominio de la agenda que generan un aviso (NOT-001 a NOT-004).
+ * Eventos de dominio que generan un aviso (NOT-001 a NOT-004 y NOT-007).
  *
  * <p>El texto de la bandeja lleva el detalle que piden los requisitos; el de push es siempre
  * general: sin nombres, fechas, motivos ni datos clínicos (NOT-008/FR-005).
@@ -17,7 +17,11 @@ public enum EventoAviso {
   SOLICITUD_PENDIENTE(
       "SOLICITUD", "Solicitud por revisar", "Tienes una solicitud de cancelación por revisar."),
   SOLICITUD_RESUELTA(
-      "SOLICITUD", "Solicitud resuelta", "Tu solicitud de cancelación fue resuelta.");
+      "SOLICITUD", "Solicitud resuelta", "Tu solicitud de cancelación fue resuelta."),
+  VACUNA_PROXIMA_DOSIS(
+      "VACUNA",
+      "Recordatorio de vacuna",
+      "Tu mascota tiene una próxima dosis de vacuna pendiente.");
 
   private final String tipo;
   private final String titulo;

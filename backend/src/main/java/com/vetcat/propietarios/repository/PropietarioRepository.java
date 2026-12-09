@@ -93,6 +93,24 @@ public interface PropietarioRepository extends JpaRepository<Propietario, Long> 
       nativeQuery = true)
   List<Long> conCuentaVinculada(@Param("ids") Collection<Long> ids);
 
+  /** Cuenta del portal de cada propietario indicado, en una sola consulta. */
+  @Query(
+      value =
+          """
+          SELECT propietario_id AS propietarioId, keycloak_id AS cliente
+          FROM vinculacion_portal WHERE propietario_id IN (:ids)
+          """,
+      nativeQuery = true)
+  List<CuentaVinculada> cuentasVinculadas(@Param("ids") Collection<Long> ids);
+
+  /** Cuenta del portal de un propietario. */
+  interface CuentaVinculada {
+
+    Long getPropietarioId();
+
+    java.util.UUID getCliente();
+  }
+
   /** Cuenta de cliente vinculada al propietario de la mascota activa, si existe. */
   @Query(
       value =

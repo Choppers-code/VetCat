@@ -61,11 +61,11 @@ public interface VacunaAplicadaRepository extends JpaRepository<VacunaAplicada, 
   @Query(
       value =
           """
-          SELECT d.mascota_id AS mascotaId, d.vacuna_id AS vacunaId,
+          SELECT d.id AS aplicacionId, d.mascota_id AS mascotaId, d.vacuna_id AS vacunaId,
                  v.nombre AS vacunaNombre, d.proxima_dosis AS proximaDosis
           FROM (
               SELECT DISTINCT ON (a.mascota_id, a.vacuna_id)
-                     a.mascota_id, a.vacuna_id, a.proxima_dosis
+                     a.id, a.mascota_id, a.vacuna_id, a.proxima_dosis
               FROM vacuna_aplicada a
               ORDER BY a.mascota_id, a.vacuna_id, a.fecha_aplicacion DESC, a.id DESC
           ) d
@@ -76,8 +76,10 @@ public interface VacunaAplicadaRepository extends JpaRepository<VacunaAplicada, 
       nativeQuery = true)
   List<FilaAlerta> dosisPorVencer(@Param("limite") LocalDate limite);
 
-  /** Una fila de alerta: la dosis vigente y el nombre de su vacuna. */
+  /** Una fila de alerta: la aplicación vigente, su mascota y vacuna y la próxima dosis. */
   interface FilaAlerta {
+
+    Long getAplicacionId();
 
     Long getMascotaId();
 

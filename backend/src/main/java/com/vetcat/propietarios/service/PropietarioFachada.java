@@ -84,6 +84,19 @@ public class PropietarioFachada {
     return propietarios.clienteVinculadoDeMascota(mascotaId);
   }
 
+  /** Cuenta del portal de cada propietario indicado, por id de propietario. */
+  @Transactional(value = "tenantTransactionManager", readOnly = true)
+  public Map<Long, UUID> cuentasVinculadas(Collection<Long> propietarioIds) {
+    if (propietarioIds.isEmpty()) {
+      return Map.of();
+    }
+    return propietarios.cuentasVinculadas(propietarioIds).stream()
+        .collect(
+            Collectors.toMap(
+                PropietarioRepository.CuentaVinculada::getPropietarioId,
+                PropietarioRepository.CuentaVinculada::getCliente));
+  }
+
   /**
    * De los propietarios indicados, los que tienen cuenta del portal vinculada. Una consulta para
    * toda la lista, sin llamar a Keycloak.
