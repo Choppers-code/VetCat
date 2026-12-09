@@ -15,6 +15,7 @@ class VacunaAplicada {
     required this.vacunaId,
     required this.fechaAplicacion,
     required this.proximaDosis,
+    this.veterinarioId,
     this.proximaDosisAjustada = false,
     this.lote,
     this.observaciones,
@@ -25,6 +26,7 @@ class VacunaAplicada {
     vacunaId: (json['vacunaId']! as num).toInt(),
     fechaAplicacion: json['fechaAplicacion']! as String,
     proximaDosis: json['proximaDosis'] as String?,
+    veterinarioId: (json['veterinarioId'] as num?)?.toInt(),
     proximaDosisAjustada: json['proximaDosisAjustada'] as bool? ?? false,
     lote: json['lote'] as String?,
     observaciones: json['observaciones'] as String?,
@@ -36,6 +38,9 @@ class VacunaAplicada {
   /// Fechas del contrato (AAAA-MM-DD), sin hora.
   final String fechaAplicacion;
   final String? proximaDosis;
+
+  /// Veterinario que la aplicó (`id` de `GET /veterinarios`).
+  final int? veterinarioId;
   final bool proximaDosisAjustada;
   final String? lote;
   final String? observaciones;
@@ -63,6 +68,24 @@ class RepositorioDeExpediente {
     '/consultas/$id',
     convertir: (datos) =>
         ConsultaResponse.fromJson(datos! as Map<String, Object?>),
+  );
+
+  /// Versiones de la consulta, de la más reciente a la más antigua (EXP-006).
+  /// Cada lectura queda auditada en el backend.
+  Future<List<ConsultaVersionResumenResponse>> versiones(int id) =>
+      _api.obtener(
+        '/consultas/$id/versiones',
+        convertir: (datos) => [
+          for (final e in datos! as List<Object?>)
+            ConsultaVersionResumenResponse.fromJson(e! as Map<String, Object?>),
+        ],
+      );
+
+  /// Una versión concreta con su contenido completo, de solo lectura.
+  Future<ConsultaVersionResponse> version(int id, int numero) => _api.obtener(
+    '/consultas/$id/versiones/$numero',
+    convertir: (datos) =>
+        ConsultaVersionResponse.fromJson(datos! as Map<String, Object?>),
   );
 
   Future<List<VacunaAplicada>> carnet(int mascotaId) => _api.obtener(
