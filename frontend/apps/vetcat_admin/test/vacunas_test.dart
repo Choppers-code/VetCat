@@ -471,4 +471,24 @@ void main() {
       expect(v.catalogosPedidos.last, 2);
     });
   });
+
+  test('el catálogo pide también las inactivas', () async {
+    final api = _ApiDeCatalogoFalsa();
+    await RepositorioDeVacunas(api).catalogo();
+    expect(api.parametros, {'incluirInactivos': true});
+  });
+}
+
+class _ApiDeCatalogoFalsa extends Fake implements ApiCliente {
+  Map<String, Object?>? parametros;
+
+  @override
+  Future<T> obtener<T>(
+    String ruta, {
+    Map<String, Object?>? parametros,
+    required T Function(Object? datos) convertir,
+  }) async {
+    this.parametros = parametros;
+    return convertir(const <Object?>[]);
+  }
 }
