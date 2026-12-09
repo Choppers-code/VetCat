@@ -154,6 +154,62 @@ void main() {
     expect((agenda.consultas.last.$3, agenda.consultas.last.$4), (null, 1));
   });
 
+  group('agenda propia del veterinario (AGE-012, #615)', () {
+    setUp(
+      () => e.configuracion.listaDeVeterinarios = [
+        const Veterinario(id: 1, keycloakId: 'ana', nombre: 'Dra. Ana'),
+        const Veterinario(id: 2, keycloakId: 'beto', nombre: 'Dr. Beto'),
+      ],
+    );
+
+    testWidgets('abre filtrada a su agenda y puede ver toda la clínica', (
+      tester,
+    ) async {
+      await abrirAgenda(
+        tester,
+        e,
+        agenda,
+        roles: const ['veterinario'],
+        sujeto: 'beto',
+      );
+
+      expect(agenda.consultas.last.$3, 2);
+      expect(
+        find.descendant(
+          of: find.widgetWithText(DropdownButtonFormField<int?>, 'Veterinario'),
+          matching: find.text('Dr. Beto'),
+        ),
+        findsOneWidget,
+      );
+
+      await elegir(tester, 'Veterinario', 'Todos');
+      expect(agenda.consultas.last.$3, isNull);
+      // Moverse de día no vuelve a poner el filtro.
+      await tester.tap(find.byTooltip('Siguiente día'));
+      await tester.pumpAndSettle();
+      expect(agenda.consultas.last.$3, isNull);
+    });
+
+    testWidgets('el administrador abre la de toda la clínica', (tester) async {
+      await abrirAgenda(tester, e, agenda, sujeto: 'ana');
+
+      expect(agenda.consultas, isNotEmpty);
+      expect(agenda.consultas.map((c) => c.$3), everyElement(isNull));
+    });
+
+    testWidgets('si no está en la lista, abre sin filtro', (tester) async {
+      await abrirAgenda(
+        tester,
+        e,
+        agenda,
+        roles: const ['veterinario'],
+        sujeto: 'otro',
+      );
+
+      expect(agenda.consultas.last.$3, isNull);
+    });
+  });
+
   testWidgets('día vacío sin filtros', (tester) async {
     await abrir(tester);
 
