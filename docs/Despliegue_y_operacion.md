@@ -285,17 +285,22 @@ Cada respaldo es un archivo `.vetcatbk`: AES-256-CBC con HMAC-SHA256 (encrypt-th
 - [ ] Dominio y certificado con renovación automática.
 - [ ] Servidor SMTP real configurado en Keycloak (recuperación de contraseña e invitaciones).
 - [ ] Proyecto de Firebase creado y credenciales como secreto.
-- [ ] Suspensión automática por vencimiento de plan activa y probada.
+- [x] Suspensión automática por vencimiento de plan activa y probada: `SuspensionProgramada` corre a diario (03:30, `VETCAT_PLANES_SUSPENSION_CRON`) y `SuspensionDeClinicasTest` cubre gracia, suspensión, baja y vigencia futura (PLA-007).
 - [ ] Secretos fuera del repositorio y con rotación.
-- [ ] Cuenta de servicio de la Admin API creada con `scripts\cliente-admin-keycloak.ps1`, su secreto en el gestor y `VETCAT_KEYCLOAK_ADMIN_USUARIO`/`VETCAT_KEYCLOAK_ADMIN_CLAVE` vacíos (#496).
-- [ ] Registro de imágenes con tags inmutables por SHA: `publicar-imagenes.yml` publica backend y consola en GHCR con el SHA completo; el alias de versión es opcional, nunca `latest`, y un guard falla si la etiqueta ya existe.
-- [ ] Imágenes base fijadas por digest y contenedores sin root, con healthchecks reales (el backend aún no tiene endpoint de salud).
-- [ ] Migraciones como job y política de roll-forward documentada: `migraciones.yml` es manual, usa secretos de entorno, migra todas las clínicas con `todas` y deja su estado en `catalogo.migracion_tenant`; faltan los entornos y sus revisores en GitHub (§5).
-- [ ] Horarios de los veterinarios sembrados antes de desplegar (CON-006).
-- [ ] Respaldos cifrados con `scripts\respaldar.ps1` y una restauración de clínica ensayada con `scripts\probar-respaldo-clinica.ps1`, con tiempo medido.
+- [x] Script de la cuenta de servicio de la Admin API: `scripts\cliente-admin-keycloak.ps1` (#496).
+- [ ] En la nube: cuenta de servicio creada con ese script, su secreto en el gestor y `VETCAT_KEYCLOAK_ADMIN_USUARIO`/`VETCAT_KEYCLOAK_ADMIN_CLAVE` vacíos.
+- [x] Registro de imágenes con tags inmutables por SHA (#520): `publicar-imagenes.yml` publica backend y consola en GHCR con el SHA completo; el alias de versión es opcional, nunca `latest`, y un guard falla si la etiqueta ya existe.
+- [x] Imágenes base fijadas por digest: los tres `FROM` de `backend.Dockerfile` y `consola.Dockerfile` (#642).
+- [ ] Contenedores sin root: el backend ya corre como `USER vetcat`; falta la consola (nginx escucha en el 80 como root).
+- [ ] Healthchecks reales: la consola ya tiene `HEALTHCHECK`; el backend aún no tiene endpoint de salud.
+- [x] Migraciones como job y política de roll-forward documentada: `migraciones.yml` es manual, usa secretos de entorno, migra todas las clínicas con `todas` y deja su estado en `catalogo.migracion_tenant` (#520, #603).
+- [ ] Entornos de GitHub con sus revisores para `migraciones.yml` y `publicar-imagenes.yml` (§5; necesita admin del repositorio).
+- [x] Horarios de los veterinarios sembrados antes de desplegar (CON-006): `scripts\sembrar-demo.ps1` siembra el horario del consultorio y del veterinario de la demo (#567); en una clínica real se capturan desde la consola (#552).
+- [x] Respaldos cifrados con `scripts\respaldar.ps1` y una restauración de clínica ensayada con `scripts\probar-respaldo-clinica.ps1`, con tiempo medido: 9 dic 2026, respaldo 6,7 s y restauración 6,3 s, huella idéntica ([ensayo en #12](https://github.com/Choppers-code/VetCat/issues/12#issuecomment-7556733634)). Se repite al menos una vez por trimestre (§7).
 - [ ] Monitoreo y alertas activos.
-- [ ] Límites de tasa en login y búsquedas.
-- [ ] Límite de tamaño y tipo del logo de la clínica (PNG o JPG, hasta 500 KB).
+- [ ] Límite en el login: política de contraseñas y bloqueo por intentos fallidos en el realm de Keycloak.
+- [ ] Límite de tasa en búsquedas.
+- [x] Límite de tamaño y tipo del logo de la clínica (PNG o JPG, hasta 500 KB): `LogoClinicaService` (CON-010).
 - [ ] Endpoint de versión mínima de la app funcionando.
 - [ ] Cuenta de desarrollador de Google Play y la app creada en Play Console, con Play App Signing activo.
 - [ ] URLs públicas de release definidas para `liberar-android`: `KEYCLOAK_EMISOR` (`https://.../realms/vetcat`) y `API_BASE_URL` (`https://.../api/v1`).
