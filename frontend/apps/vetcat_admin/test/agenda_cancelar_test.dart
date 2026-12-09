@@ -114,6 +114,32 @@ void main() {
       expect(find.textContaining('PSQLException'), findsNothing);
     });
 
+    for (final (codigo, texto, esperado) in [
+      (403, 'Forbidden', 'No tienes permiso para hacer esto.'),
+      (404, 'Cita no encontrada', 'No se encontró lo que buscas.'),
+      (422, 'El motivo es obligatorio', 'El motivo es obligatorio'),
+    ]) {
+      testWidgets('un $codigo se explica y deja reintentar', (tester) async {
+        agenda.citas = [cita(5, inicio: DateTime.utc(2026, 12, 8, 9))];
+        agenda.erroresAlGuardar.add(errorDeApi(codigo, texto));
+        await abrirAgenda(tester, e, agenda);
+        await abrirCancelar(tester);
+        await tester.enterText(
+          find.widgetWithText(TextField, 'Motivo'),
+          'Viaje',
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(botonCancelar);
+        await tester.pumpAndSettle();
+
+        expect(cancelar, findsOneWidget);
+        expect(find.text(esperado), findsOneWidget);
+        expect(find.text('Cita cancelada.'), findsNothing);
+        // Con el error a la vista se puede volver a intentar.
+        expect(tester.widget<FilledButton>(botonCancelar).enabled, isTrue);
+      });
+    }
+
     testWidgets('solo pendientes, confirmadas y no asistidas', (tester) async {
       agenda.citas = [
         for (final (i, estado) in EstadoDeCita.values.indexed)
@@ -221,6 +247,21 @@ void main() {
       expect(find.textContaining('NullPointerException'), findsNothing);
       expect(find.widgetWithText(ChoiceChip, '10:00'), findsNothing);
     });
+
+    for (final (codigo, esperado) in [
+      (403, 'No tienes permiso para hacer esto.'),
+      (404, 'No se encontró lo que buscas.'),
+    ]) {
+      testWidgets('un $codigo al pedir franjas se explica', (tester) async {
+        agenda.errorDeFranjas = errorDeApi(codigo, 'texto del servidor');
+        await abrirAgenda(tester, e, agenda);
+        await abrirDisponibilidad(tester);
+
+        expect(find.text(esperado), findsOneWidget);
+        expect(find.textContaining('texto del servidor'), findsNothing);
+        expect(find.widgetWithText(ChoiceChip, '10:00'), findsNothing);
+      });
+    }
 
     testWidgets('«Agendar aquí» abre la nueva cita con esa franja', (
       tester,
