@@ -181,3 +181,101 @@ jobs:
           # El mismo comando del HEALTHCHECK, sin esperar su intervalo.
           docker exec consola-ci wget -q -O /dev/null http://127.0.0.1:8080/
 
+  # El realm solo se importa en un Keycloak vacío, así que un error en
+  # realm-vetcat.json no se ve hasta que alguien hace `down -v`. Este job lo
+  # importa en el mismo Keycloak del compose y comprueba las reglas de acceso
+  # que viven en el realm (#657, #658): política de contraseñas, bloqueo por
+  # intentos fallidos y apellido opcional.
+  realm:
+    name: realm de Keycloak
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: ¿Toca el realm?
+        id: toca
+        run: |
+          if [ "${{ github.event_name }}" != "pull_request" ]; then
+            echo "hay=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git fetch --no-tags origin "${{ github.base_ref }}"
+          if git diff --name-only "FETCH_HEAD...HEAD" \
+              | grep -Eq '^(infrastructure/keycloak/|\.github/workflows/infra\.yml)'; then
+            echo "hay=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "hay=false" >> "$GITHUB_OUTPUT"
+            echo "Sin cambios del realm: el check se cumple sin levantar Keycloak."
+          fi
+
+      - name: Importar el realm y probar sus reglas
+        if: steps.toca.outputs.hay == 'true'
+        run: |
+          set -euo pipefail
+          imagen=$(grep -E '^\s+image: quay.io/keycloak/keycloak:' infrastructure/docker/compose.yaml | awk '{print $2}')
+          echo "Keycloak: $imagen"
+          docker run -d --name kc -p 8080:8080 \
+            -e KC_BOOTSTRAP_ADMIN_USERNAME=admin -e KC_BOOTSTRAP_ADMIN_PASSWORD=admin-solo-ci \
+            -e KC_HTTP_ENABLED=true \
+            -e KC_SMTP_HOST=localhost -e KC_SMTP_PORT=1025 -e KC_SMTP_FROM=no-reply@vetcat.dev \
+            -e VETCAT_APP_REDIRECT_URI=vetcat://callback -e VETCAT_ADMIN_ORIGIN=http://localhost:8081 \
+            -v "$PWD/infrastructure/keycloak:/opt/keycloak/data/import:ro" \
+            -v "$PWD/infrastructure/keycloak/themes/vetcat:/opt/keycloak/themes/vetcat:ro" \
+            "$imagen" start-dev --import-realm
+          trap 'docker logs kc | tail -80' EXIT
+
+          kc=http://127.0.0.1:8080
+          for i in $(seq 1 90); do
+            curl -sf -o /dev/null "$kc/realms/vetcat/.well-known/openid-configuration" && break
+            sleep 2
+          done
+          curl -sf -o /dev/null "$kc/realms/vetcat/.well-known/openid-configuration" \
+            || { echo "::error::Keycloak no importó el realm vetcat."; exit 1; }
+
+          token=$(curl -sf "$kc/realms/master/protocol/openid-connect/token" \
+            -d grant_type=password -d client_id=admin-cli -d username=admin -d password=admin-solo-ci | jq -r .access_token)
+          api() { curl -s -H "Authorization: Bearer $token" -H 'Content-Type: application/json' "$@"; }
+          falla() { echo "::error::$1"; exit 1; }
+
+          # 1. Política de contraseñas (#657).
+          politica=$(api "$kc/admin/realms/vetcat" | jq -r .passwordPolicy)
+          echo "passwordPolicy: $politica"
+          echo "$politica" | grep -q 'length(10)' || falla "El realm no exige 10 caracteres."
+
+          # 2. Apellido opcional en el perfil de usuario (#658).
+          api "$kc/admin/realms/vetcat/users/profile" \
+            | jq -e '.attributes[] | select(.name == "lastName") | has("required") | not' >/dev/null \
+            || falla "El perfil sigue exigiendo el apellido."
+
+          # 3. Una persona invitada solo con nombre, como hace el alta de la API.
+          codigo=$(api -o /dev/null -w '%{http_code}' -X POST "$kc/admin/realms/vetcat/users" \
+            -d '{"username":"ci@vetcat.dev","email":"ci@vetcat.dev","firstName":"Prueba CI","enabled":true,"emailVerified":true}')
+          [ "$codigo" = "201" ] || falla "No se pudo crear el usuario de prueba ($codigo)."
+          id=$(api "$kc/admin/realms/vetcat/users?exact=true&email=ci@vetcat.dev" | jq -r '.[0].id')
+
+          codigo=$(api -o /dev/null -w '%{http_code}' -X PUT "$kc/admin/realms/vetcat/users/$id/reset-password" \
+            -d '{"type":"password","value":"a","temporary":false}')
+          [ "$codigo" = "400" ] || falla "Keycloak aceptó la contraseña «a» ($codigo)."
+          codigo=$(api -o /dev/null -w '%{http_code}' -X PUT "$kc/admin/realms/vetcat/users/$id/reset-password" \
+            -d '{"type":"password","value":"Prueba-ci-solo-2026","temporary":false}')
+          [ "$codigo" = "204" ] || falla "Keycloak rechazó una contraseña válida ($codigo)."
+
+          entrar() {
+            curl -s -o /dev/null -w '%{http_code}' "$kc/realms/vetcat/protocol/openid-connect/token" \
+              -d grant_type=password -d client_id=admin-cli -d username=ci@vetcat.dev -d "password=$1"
+          }
+          # Sin apellido entra igual: si el perfil lo exigiera, Keycloak
+          # respondería «Account is not fully set up».
+          [ "$(entrar Prueba-ci-solo-2026)" = "200" ] || falla "El usuario sin apellido no pudo iniciar sesión."
+
+          # 4. Bloqueo por intentos fallidos (#657): tras 5 fallos, la contraseña
+          # correcta tampoco entra mientras dura la espera.
+          for i in 1 2 3 4 5; do entrar "equivocada-$i" >/dev/null; done
+          # Keycloak no dice «bloqueada» (no revela si la cuenta existe): basta
+          # con que la contraseña correcta deje de dar token.
+          codigo=$(entrar Prueba-ci-solo-2026)
+          echo "Contraseña correcta tras 5 fallos: $codigo"
+          [ "$codigo" != "200" ] || falla "La cuenta no se bloqueó tras 5 intentos fallidos."
+          echo "Realm correcto: política, perfil y bloqueo."
