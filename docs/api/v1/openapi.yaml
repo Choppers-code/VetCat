@@ -674,8 +674,15 @@ paths:
         Roles: clinica_admin, veterinario y recepcionista; super_admin y cliente
         no acceden. Vacunas no está condicionada a una función del plan. La
         recepción solo recibe nombre y especie; existencia se incluye únicamente
-        si el plan tiene ventas e inventario.
+        si el plan tiene ventas e inventario. Con incluirInactivos=true también
+        salen las dadas de baja, para poder reactivarlas; solo el clinica_admin
+        (los demás roles reciben 403).
       operationId: listarVacunas
+      parameters:
+        - name: incluirInactivos
+          in: query
+          required: false
+          schema: {type: boolean, default: false}
       responses:
         '200': {$ref: '#/components/responses/VacunasCatalogo'}
         '401': {$ref: '#/components/responses/NoAutenticado'}
@@ -685,7 +692,9 @@ paths:
       description: >-
         Roles: clinica_admin y veterinario; solo clinica_admin establece
         conceptoId, y solo si el plan incluye ventas. El catálogo de vacunas no
-        está condicionado a una función del plan.
+        está condicionado a una función del plan. 409 si ya existe una vacuna con
+        ese nombre para la misma especie (sin distinguir mayúsculas ni espacios
+        de más; cuentan también las desactivadas).
       operationId: crearVacuna
       requestBody:
         required: true
@@ -697,6 +706,7 @@ paths:
         '201': {$ref: '#/components/responses/JsonExito'}
         '401': {$ref: '#/components/responses/NoAutenticado'}
         '403': {$ref: '#/components/responses/Prohibido'}
+        '409': {$ref: '#/components/responses/Conflicto'}
         '422': {$ref: '#/components/responses/EntradaInvalida'}
 
   /vacunas/catalogo/{id}:
@@ -706,7 +716,7 @@ paths:
       description: >-
         Roles: clinica_admin y veterinario. activo=false desactiva; el intervalo
         no recalcula aplicaciones. Vacunas no está condicionada a una función
-        del plan.
+        del plan. 409 si el nuevo nombre ya existe para la misma especie.
       operationId: editarVacuna
       requestBody:
         required: true
@@ -719,6 +729,7 @@ paths:
         '401': {$ref: '#/components/responses/NoAutenticado'}
         '403': {$ref: '#/components/responses/Prohibido'}
         '404': {$ref: '#/components/responses/NoEncontrado'}
+        '409': {$ref: '#/components/responses/Conflicto'}
         '422': {$ref: '#/components/responses/EntradaInvalida'}
 
   /vacunas/aplicaciones:
