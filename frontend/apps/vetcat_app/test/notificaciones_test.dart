@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:vetcat_app/features/cliente/repositorio_del_portal.dart';
 import 'package:vetcat_app/features/notificaciones/bandeja_de_notificaciones.dart';
+import 'package:vetcat_app/features/notificaciones/repositorio_de_cita_del_aviso.dart';
 import 'package:vetcat_app/features/notificaciones/repositorio_de_notificaciones.dart';
 import 'package:vetcat_app/navegacion/destinos.dart';
 import 'package:vetcat_core/vetcat_core.dart';
@@ -86,9 +87,11 @@ void main() {
       expect(find.byIcon(Icons.notifications_none), findsOneWidget);
     });
 
-    testWidgets('abrir un aviso de cita lo marca leído y lleva a la agenda', (
+    testWidgets('un aviso de cita lo marca leído y abre la cita exacta', (
       tester,
     ) async {
+      final citas = CitasDelAvisoFalsas()..personal = citaDelPersonal();
+      e.extra.add(repositorioDeCitaDelAvisoProvider.overrideWithValue(citas));
       e.notificaciones.lista = [aviso(4, 'Nueva cita', referenciaTipo: 'cita')];
 
       await abrirBandeja(tester);
@@ -96,8 +99,77 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(e.notificaciones.leidas, [4]);
-      expect(ubicacion(tester), Rutas.agenda);
+      expect(citas.pedidas, [(7, false)]);
+      expect(find.text('Detalle de la cita'), findsOneWidget);
+      expect(find.text('Luna'), findsOneWidget);
+      expect(find.text('Consultorio 2'), findsOneWidget);
+      expect(find.text('Dra. Ruiz'), findsOneWidget);
       expect(tester.widget<Badge>(find.byType(Badge)).isLabelVisible, isFalse);
+    });
+
+    testWidgets('si la cita ya no existe lo dice y no inventa datos', (
+      tester,
+    ) async {
+      final citas = CitasDelAvisoFalsas()
+        ..error = errorDeApi(404, 'No encontrada');
+      e.extra.add(repositorioDeCitaDelAvisoProvider.overrideWithValue(citas));
+      e.notificaciones.lista = [aviso(4, 'Nueva cita', referenciaTipo: 'cita')];
+
+      await abrirBandeja(tester);
+      await tester.tap(find.text('Nueva cita'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Esta cita ya no existe o ya no está disponible para ti.'),
+        findsOneWidget,
+      );
+      expect(find.text('Reintentar'), findsNothing);
+      expect(find.textContaining('No encontrada'), findsNothing);
+    });
+
+    testWidgets('si la cita falla por otra cosa, deja reintentar', (
+      tester,
+    ) async {
+      final citas = CitasDelAvisoFalsas()..error = errorDeApi(500, 'SQL: falla');
+      e.extra.add(repositorioDeCitaDelAvisoProvider.overrideWithValue(citas));
+      e.notificaciones.lista = [aviso(4, 'Nueva cita', referenciaTipo: 'cita')];
+
+      await abrirBandeja(tester);
+      await tester.tap(find.text('Nueva cita'));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('SQL'), findsNothing);
+      expect(find.text('Reintentar'), findsOneWidget);
+
+      citas
+        ..error = null
+        ..personal = citaDelPersonal();
+      await tester.tap(find.text('Reintentar'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Luna'), findsOneWidget);
+    });
+
+    testWidgets('un aviso de cita antiguo sin id sigue abriendo la agenda', (
+      tester,
+    ) async {
+      e.notificaciones.lista = [
+        Notificacion(
+          id: 4,
+          titulo: 'Nueva cita',
+          texto: 'Revisa la app para ver el detalle.',
+          leida: false,
+          creadaEn: DateTime(2026, 12, 8, 9, 5),
+          referenciaTipo: 'cita',
+        ),
+      ];
+
+      await abrirBandeja(tester);
+      await tester.tap(find.text('Nueva cita'));
+      await tester.pumpAndSettle();
+
+      expect(e.notificaciones.leidas, [4]);
+      expect(ubicacion(tester), Rutas.agenda);
     });
 
     testWidgets('un aviso sin destino solo se marca leído', (tester) async {
@@ -336,7 +408,7 @@ void main() {
     });
   });
 
-  testWidgets('el cliente abre su bandeja y un aviso de cita va a sus citas', (
+  testWidgets('el cliente abre su bandeja y un aviso de cita abre su cita', (
     tester,
   ) async {
     e.repositorio
@@ -345,6 +417,8 @@ void main() {
       ]
       ..alAbrir[1] = sesionDe(1, roles: const ['cliente']);
     e.extra.add(repositorioDelPortalProvider.overrideWithValue(PortalFalso()));
+    final citas = CitasDelAvisoFalsas()..cliente = citaDelCliente();
+    e.extra.add(repositorioDeCitaDelAvisoProvider.overrideWithValue(citas));
     e.notificaciones.lista = [
       aviso(8, 'Cita confirmada', referenciaTipo: 'cita'),
     ];
@@ -356,7 +430,13 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(e.notificaciones.leidas, [8]);
-    expect(ubicacion(tester), Rutas.clienteCitas);
+    expect(citas.pedidas, [(7, true)]);
+    expect(find.text('Detalle de la cita'), findsOneWidget);
+    expect(find.text('Luna'), findsOneWidget);
+    expect(find.text('Revisión'), findsOneWidget);
+    // El portal no trae consultorio ni veterinario, y la app no los inventa.
+    expect(find.textContaining('Consultorio'), findsNothing);
+    expect(find.textContaining('Dra. Ruiz'), findsNothing);
   });
 
   test('solicitud y solicitud_cancelacion llevan al mismo destino', () {
@@ -373,6 +453,16 @@ void main() {
       expect(destinoDe(conTipo(tipo), deCliente: false), Rutas.solicitudes);
       expect(destinoDe(conTipo(tipo), deCliente: true), Rutas.clienteCitas);
     }
+  });
+
+  test('la cita del aviso se pide al endpoint de cada rol', () async {
+    final api = _ApiDeCitasFalsa();
+    final repositorio = RepositorioDeCitaDelAviso(api);
+
+    await repositorio.delPersonal(7);
+    await repositorio.delCliente(8);
+
+    expect(api.rutas, ['/citas/7', '/portal/citas/8']);
   });
 
   test('la bandeja pide el máximo de avisos que acepta la API', () async {
@@ -414,6 +504,74 @@ void main() {
     expect(recibeNotificaciones(['recepcionista', 'clinica_admin']), isFalse);
     expect(recibeNotificaciones(['recepcionista', 'cliente']), isTrue);
   });
+}
+
+CitaResponse citaDelPersonal() => CitaResponse(
+  id: 7,
+  mascotaId: 3,
+  veterinarioId: 5,
+  tipo: TipoDeCita.consultorio,
+  inicio: DateTime(2026, 12, 9, 9, 30),
+  fin: DateTime(2026, 12, 9, 10),
+  estado: EstadoDeCita.confirmada,
+  motivo: 'Vacunación',
+  mascotaNombre: 'Luna',
+  propietarioNombre: 'Ana Pérez',
+  consultorioNombre: 'Consultorio 2',
+  veterinarioNombre: 'Dra. Ruiz',
+);
+
+CitaPortalResponse citaDelCliente() => CitaPortalResponse(
+  id: 8,
+  mascotaId: 9,
+  mascotaNombre: 'Luna',
+  inicio: DateTime.utc(2026, 12, 9, 9, 30),
+  fin: DateTime.utc(2026, 12, 9, 10),
+  estado: EstadoDeCita.confirmada,
+  tipo: 'CONSULTORIO',
+  motivo: 'Revisión',
+);
+
+/// Cita del aviso en memoria: anota qué id pidió cada vista y responde lo
+/// preparado o su error.
+class CitasDelAvisoFalsas implements RepositorioDeCitaDelAviso {
+  final pedidas = <(int, bool)>[];
+  CitaResponse? personal;
+  CitaPortalResponse? cliente;
+  Object? error;
+
+  @override
+  Future<CitaResponse> delPersonal(int id) async {
+    pedidas.add((id, false));
+    if (error != null) throw error!;
+    return personal!;
+  }
+
+  @override
+  Future<CitaPortalResponse> delCliente(int id) async {
+    pedidas.add((id, true));
+    if (error != null) throw error!;
+    return cliente!;
+  }
+}
+
+/// API falsa que anota la ruta y responde una cita válida del tipo pedido.
+class _ApiDeCitasFalsa extends Fake implements ApiCliente {
+  final rutas = <String>[];
+
+  @override
+  Future<T> obtener<T>(
+    String ruta, {
+    Map<String, Object?>? parametros,
+    required T Function(Object? datos) convertir,
+  }) async {
+    rutas.add(ruta);
+    return convertir(
+      ruta.startsWith('/portal')
+          ? citaDelCliente().toJson()
+          : citaDelPersonal().toJson(),
+    );
+  }
 }
 
 /// API falsa que anota lo que pide el repositorio y devuelve una bandeja vacía.
