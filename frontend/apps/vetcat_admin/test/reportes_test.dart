@@ -160,7 +160,10 @@ void main() {
     expect(find.text('250.50'), findsOneWidget);
     expect(find.text('01/12/2026'), findsOneWidget);
 
-    await tester.tap(find.text('Vacunas'));
+    // «Vacunas» también es una sección del menú: se toca la pestaña.
+    await tester.tap(
+      find.descendant(of: find.byType(TabBar), matching: find.text('Vacunas')),
+    );
     await tester.pumpAndSettle();
     expect(find.text('Rabia'), findsOneWidget);
     expect(find.text('4'), findsOneWidget);

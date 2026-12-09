@@ -66,6 +66,7 @@ class MarcoDeConsola extends ConsumerWidget {
           Rutas.miPlan,
         ),
         const _Destino('Personal', Icons.groups_outlined, Rutas.personal),
+        const _Destino('Vacunas', Icons.vaccines_outlined, Rutas.vacunas),
         if (ref.watch(miPlanProvider).value?.funciones.contains('reportes') ??
             false)
           const _Destino('Reportes', Icons.bar_chart_outlined, Rutas.reportes),
@@ -114,18 +115,29 @@ class MarcoDeConsola extends ConsumerWidget {
       ),
       body: Row(
         children: [
-          NavigationRail(
-            selectedIndex: indice,
-            labelType: NavigationRailLabelType.all,
-            onDestinationSelected: (seleccionado) =>
-                context.go(destinos[seleccionado].ruta),
-            destinations: [
-              for (final destino in destinos)
-                NavigationRailDestination(
-                  icon: Icon(destino.icono),
-                  label: Text(destino.etiqueta),
+          // Con muchas secciones el menú no cabe en una ventana baja: se
+          // desplaza en vez de desbordarse.
+          LayoutBuilder(
+            builder: (context, limites) => SingleChildScrollView(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minHeight: limites.maxHeight),
+                child: IntrinsicHeight(
+                  child: NavigationRail(
+                    selectedIndex: indice,
+                    labelType: NavigationRailLabelType.all,
+                    onDestinationSelected: (seleccionado) =>
+                        context.go(destinos[seleccionado].ruta),
+                    destinations: [
+                      for (final destino in destinos)
+                        NavigationRailDestination(
+                          icon: Icon(destino.icono),
+                          label: Text(destino.etiqueta),
+                        ),
+                    ],
+                  ),
                 ),
-            ],
+              ),
+            ),
           ),
           const VerticalDivider(width: 1),
           Expanded(child: hijo),

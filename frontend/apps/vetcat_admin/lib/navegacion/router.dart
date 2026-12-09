@@ -10,6 +10,7 @@ import '../features/clinica/reportes.dart';
 import '../features/inventario/inventario.dart';
 import '../features/propietarios/propietarios.dart';
 import '../features/sesion/elegir_clinica.dart';
+import '../features/vacunas/vacunas.dart';
 import '../features/sesion/espera.dart';
 import '../features/inicio/inicio.dart';
 import '../features/plataforma/clinicas.dart';
@@ -100,6 +101,10 @@ final routerProvider = Provider<GoRouter>((ref) {
                 ),
               ),
             ],
+          ),
+          GoRoute(
+            path: Rutas.vacunas,
+            builder: (_, _) => const PantallaDeVacunas(),
           ),
         ],
       ),
