@@ -280,7 +280,7 @@ void main() {
       expect(find.text('Nuevo propietario'), findsOneWidget);
     });
 
-    testWidgets('el veterinario no ve la sección', (tester) async {
+    testWidgets('el veterinario entra a Propietarios', (tester) async {
       await abrirPropietarios(tester, e, roles: const ['veterinario']);
 
       expect(
@@ -288,11 +288,13 @@ void main() {
           of: find.byType(NavigationRail),
           matching: find.text('Propietarios'),
         ),
-        findsNothing,
+        findsOneWidget,
       );
+      expect(find.text('Nuevo propietario'), findsOneWidget);
+      expect(find.text('Incluir dados de baja'), findsNothing);
     });
 
-    test('la guarda manda a sin permiso a quien no es admin ni recepción', () {
+    test('la guarda manda a sin permiso a quien no atiende propietarios', () {
       ConSesion con(List<String> roles) => ConSesion(
         identidad: SesionFalsa(rolesDePrueba: const {}),
         clinicas: [clinica(1, roles: roles)],
@@ -300,7 +302,8 @@ void main() {
       );
       final ficha = Uri.parse(Rutas.propietario(5));
 
-      expect(redirigir(con(['veterinario']), ficha), Rutas.sinPermiso);
+      expect(redirigir(con(['veterinario']), ficha), isNull);
+      expect(redirigir(con(['cliente']), ficha), Rutas.sinPermiso);
       expect(redirigir(con(['recepcionista']), ficha), isNull);
       expect(redirigir(con(['clinica_admin']), ficha), isNull);
     });

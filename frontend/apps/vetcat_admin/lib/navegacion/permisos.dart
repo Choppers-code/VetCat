@@ -33,16 +33,14 @@ String? redirigir(EstadoDeSesion estado, Uri ubicacion) {
     if (!estado.funciones.contains('inventario')) return Rutas.sinPermiso;
     return null;
   }
-  // Propietarios y mascotas: administrador y recepción (PRO-002).
+  // Propietarios y mascotas: administrador, recepción y veterinarios (PRO-002).
   if (Rutas.pertenece(ruta, Rutas.propietarios)) {
     if (estado.clinica == null) {
       return estado.clinicas.isEmpty ? Rutas.sinPermiso : Rutas.clinicas;
     }
-    if (!estado.esAdminDeClinica && !estado.esRecepcionistaDeClinica) {
-      return Rutas.sinPermiso;
-    }
+    if (!estado.atiendeAPropietarios) return Rutas.sinPermiso;
     // Datos clínicos: la recepción no los lee (EXP-007, VAC-005).
-    if (Rutas.esExpediente(ruta) && !estado.esAdminDeClinica) {
+    if (Rutas.esExpediente(ruta) && !estado.leeExpediente) {
       return Rutas.sinPermiso;
     }
     return null;

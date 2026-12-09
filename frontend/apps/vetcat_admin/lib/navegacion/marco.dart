@@ -47,8 +47,7 @@ class MarcoDeConsola extends ConsumerWidget {
       ],
       if (sesion?.clinica?.roles.any(rolesDeAgenda.contains) ?? false)
         const _Destino('Agenda', Icons.calendar_month_outlined, Rutas.agenda),
-      if (sesion != null &&
-          (sesion.esAdminDeClinica || sesion.esRecepcionistaDeClinica))
+      if (sesion != null && sesion.atiendeAPropietarios)
         const _Destino(
           'Propietarios',
           Icons.people_alt_outlined,

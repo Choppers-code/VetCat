@@ -211,7 +211,25 @@ void main() {
       expect(p.expediente.paginas, isEmpty);
     });
 
-    test('la guarda deja el expediente solo al administrador', () {
+    testWidgets('el veterinario ve la ficha y abre el expediente', (
+      tester,
+    ) async {
+      final p = await abrirFicha(tester, roles: const ['veterinario']);
+
+      expect(find.text('Firulais'), findsOneWidget);
+      // Lee, pero no da de baja ni invita al portal.
+      expect(find.text('Dar de baja'), findsNothing);
+      expect(find.text('Reactivar'), findsNothing);
+      expect(find.text('Portal del cliente'), findsNothing);
+
+      await tester.tap(find.text('Expediente'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Historial clínico'), findsOneWidget);
+      expect(p.expediente.paginas, isNotEmpty);
+    });
+
+    test('la guarda deja el expediente al administrador y al veterinario', () {
       ConSesion con(List<String> roles) => ConSesion(
         identidad: SesionFalsa(rolesDePrueba: const {}),
         clinicas: [clinica(1, roles: roles)],
@@ -221,7 +239,8 @@ void main() {
 
       expect(redirigir(con(['clinica_admin']), ruta), isNull);
       expect(redirigir(con(['recepcionista']), ruta), Rutas.sinPermiso);
-      expect(redirigir(con(['veterinario']), ruta), Rutas.sinPermiso);
+      expect(redirigir(con(['veterinario']), ruta), isNull);
+      expect(redirigir(con(['cliente']), ruta), Rutas.sinPermiso);
       // La ficha sigue abierta a la recepción.
       expect(
         redirigir(con(['recepcionista']), Uri.parse(Rutas.propietario(1))),

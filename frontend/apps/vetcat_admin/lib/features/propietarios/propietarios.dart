@@ -75,6 +75,10 @@ final fichaDePropietarioProvider = FutureProvider.autoDispose
 bool _conDireccion(EstadoDeSesion estado) =>
     estado is ConSesion && estado.funciones.contains('visitas_domicilio');
 
+/// Historial y carnet son datos clínicos: administrador y veterinario.
+bool _leeExpediente(EstadoDeSesion estado) =>
+    estado is ConSesion && estado.leeExpediente;
+
 /// La baja y la reactivación son solo del `clinica_admin` (PRO-004, PRO-007).
 bool _esAdmin(EstadoDeSesion estado) =>
     estado is ConSesion && estado.esAdminDeClinica;
@@ -470,6 +474,7 @@ class _Ficha extends ConsumerWidget {
     final textos = Theme.of(context).textTheme;
     final conDireccion = _conDireccion(ref.watch(sesionProvider));
     final admin = _esAdmin(ref.watch(sesionProvider));
+    final clinico = _leeExpediente(ref.watch(sesionProvider));
     final direccion = propietario.direccion;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -580,8 +585,8 @@ class _Ficha extends ConsumerWidget {
                   ? Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        // Historial y carnet: datos clínicos, solo admin.
-                        if (admin)
+                        // Historial y carnet: datos clínicos, no de recepción.
+                        if (clinico)
                           SizedBox(
                             width: 140,
                             child: TextButton.icon(
