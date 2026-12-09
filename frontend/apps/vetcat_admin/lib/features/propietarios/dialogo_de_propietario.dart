@@ -90,7 +90,11 @@ class _DialogoDePropietarioState extends ConsumerState<DialogoDePropietario> {
       nombre: _nombre.text.trim(),
       telefono: _telefono.text.trim(),
       correo: _opcional(_correoControl),
-      direccion: widget.conDireccion ? _opcional(_direccion) : null,
+      direccion: !widget.conDireccion
+          ? null
+          : widget.propietario == null
+          ? _opcional(_direccion)
+          : _direccion.text.trim(),
       confirmarDuplicado: confirmarDuplicado,
     );
     final repositorio = ref.read(repositorioDePropietariosProvider);

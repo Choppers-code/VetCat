@@ -241,6 +241,34 @@ void main() {
       expect(p.guardados.single.$2.direccion, 'Calle 1');
       expect(find.text('Dirección: Calle 1'), findsOneWidget);
     });
+
+    testWidgets('editar puede borrar la dirección', (tester) async {
+      final p = await abrirPropietarios(
+        tester,
+        e,
+        funciones: const ['visitas_domicilio'],
+      );
+      p.porClinica[1]![1] = propietario(
+        1,
+        'Ana Torres',
+        correo: 'ana@correo.mx',
+        direccion: 'Calle 1',
+        mascotas: [mascota(10, 1, 'Firulais', raza: 'Criollo')],
+      );
+      await buscar(tester, 'Ana');
+      await tester.tap(find.text('Ana Torres'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Editar datos'));
+      await tester.pumpAndSettle();
+      expect(find.text('Calle 1'), findsOneWidget);
+
+      await tester.enterText(campo('Dirección (opcional)'), '');
+      await guardar(tester);
+
+      expect(p.guardados.last.$2.direccion, '');
+      expect(find.text('Datos de Ana Torres guardados.'), findsOneWidget);
+    });
   });
 
   group('roles', () {
