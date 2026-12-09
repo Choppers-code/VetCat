@@ -21,6 +21,7 @@ abstract final class Rutas {
   static const propietarios = '$clinica/propietarios';
   static String propietario(int id) => '$propietarios/$id';
   static const agenda = '$clinica/agenda';
+  static const vacunas = '$clinica/vacunas';
 
   /// `true` si [ubicacion] es [arbol] o cuelga de él.
   static bool pertenece(String ubicacion, String arbol) =>

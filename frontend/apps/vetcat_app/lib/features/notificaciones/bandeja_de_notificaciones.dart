@@ -5,11 +5,15 @@ import 'package:vetcat_ui/vetcat_ui.dart';
 
 import '../../navegacion/destinos.dart';
 import '../propietarios/pantallas_de_propietarios.dart' show textoDeError;
+import 'detalle_de_cita.dart';
 import 'repositorio_de_notificaciones.dart';
 
 /// Pantalla del elemento que menciona [aviso] en la vista actual, o `null` si
 /// no lleva a ninguna. Solo navega: al abrirlo, el backend vuelve a decidir si
 /// la persona puede verlo.
+///
+/// Las citas con id abren su detalle ([abrirDetalleDeCita]); esto es el respaldo
+/// de los avisos antiguos que no lo traen.
 String? destinoDe(Notificacion aviso, {required bool deCliente}) =>
     switch (aviso.referenciaTipo) {
       'cita' => deCliente ? Rutas.clienteCitas : Rutas.agenda,
@@ -134,13 +138,21 @@ class PantallaDeNotificaciones extends ConsumerWidget {
     WidgetRef ref,
     Notificacion aviso,
   ) async {
-    final destino = destinoDe(aviso, deCliente: deCliente);
+    final citaId = aviso.referenciaTipo == 'cita' ? aviso.referenciaId : null;
+    final destino = citaId == null
+        ? destinoDe(aviso, deCliente: deCliente)
+        : null;
     final router = GoRouter.of(context);
     if (!aviso.leida) {
       final bien = await _actuar(context, ref, (r) => r.marcarLeida(aviso.id));
       if (!bien) return;
     }
-    if (destino != null) router.go(destino);
+    if (citaId != null) {
+      if (!context.mounted) return;
+      await abrirDetalleDeCita(context, id: citaId, deCliente: deCliente);
+    } else if (destino != null) {
+      router.go(destino);
+    }
   }
 
   /// Corre [accion] y refresca la bandeja y el contador. Devuelve si salió
