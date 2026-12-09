@@ -26,6 +26,9 @@ public class FiltroDeTenant extends OncePerRequestFilter {
   /** Rutas que se autentican con el token de identidad y no tienen clínica. */
   private static final String[] RUTAS_SIN_TENANT = {"/api/v1/sesion", "/api/v1/plataforma"};
 
+  /** Pública y exacta: la app pide su versión mínima antes de tener token. */
+  private static final String VERSION_DE_LA_APP = "/api/v1/app/version";
+
   private static final String CUERPO_401 =
       "{\"success\":false,\"message\":\"No autenticado o sesión caducada\",\"data\":null}";
 
@@ -56,6 +59,9 @@ public class FiltroDeTenant extends OncePerRequestFilter {
   }
 
   private static boolean esRutaSinTenant(String ruta) {
+    if (VERSION_DE_LA_APP.equals(ruta)) {
+      return true;
+    }
     for (String prefijo : RUTAS_SIN_TENANT) {
       if (ruta.startsWith(prefijo)) {
         return true;

@@ -1483,7 +1483,7 @@ paths:
       description: >-
         Roles: clinica_admin, recepcionista, veterinario. incluirInactivos solo
         lo admite clinica_admin (403 para los demás). 422 si q tiene menos de 3
-        caracteres.
+        caracteres. 429 si el usuario supera el límite de búsquedas de la ventana.
       operationId: buscar
       parameters:
         - name: q
@@ -1510,6 +1510,8 @@ paths:
           $ref: '#/components/responses/Prohibido'
         '422':
           $ref: '#/components/responses/EntradaInvalida'
+        '429':
+          $ref: '#/components/responses/DemasiadasPeticiones'
 
 
   /clinica/personal:
@@ -3157,6 +3159,27 @@ paths:
           $ref: '#/components/responses/Prohibido'
         '422':
           $ref: '#/components/responses/EntradaInvalida'
+
+  /app/version:
+    get:
+      summary: Versión mínima de la app móvil que el backend acepta.
+      description: >-
+        Pública: la app la consulta antes de iniciar sesión para decidir si debe
+        actualizarse. No lleva token ni datos de clínica.
+      operationId: versionMinimaDeLaApp
+      security: []
+      responses:
+        '200':
+          description: Versión mínima aceptada.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Respuesta'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/VersionAppResponse'
 
 components:
   securitySchemes:
@@ -4818,6 +4841,15 @@ components:
           type: string
           format: date-time
 
+    VersionAppResponse:
+      type: object
+      required: [versionMinima]
+      properties:
+        versionMinima:
+          type: string
+          description: Versión mínima aceptada (semver, la compara la app).
+          example: 0.0.1
+
   responses:
     TurnoFicha:
       description: Turno de caja; null si no hay ninguno abierto.
@@ -5412,3 +5444,14 @@ components:
                     type: array
                     items:
                       $ref: '#/components/schemas/CargoPendienteResponse'
+    DemasiadasPeticiones:
+      description: Se superó el límite de peticiones por usuario y clínica.
+      headers:
+        Retry-After:
+          description: Segundos que faltan para la siguiente ventana.
+          schema:
+            type: integer
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'

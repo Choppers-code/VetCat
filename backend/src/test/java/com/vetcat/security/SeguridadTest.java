@@ -125,6 +125,16 @@ class SeguridadTest {
         .andExpect(status().isUnauthorized());
   }
 
+  /** La app consulta su versión mínima antes de iniciar sesión: no lleva token ni clínica. */
+  @Test
+  void la_version_minima_de_la_app_es_publica() throws Exception {
+    mockMvc
+        .perform(get("/api/v1/app/version"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.success").value(true))
+        .andExpect(jsonPath("$.data.versionMinima").value("0.0.1"));
+  }
+
   /** ADR-0004: solo el origen de la consola, y sin credenciales. */
   @Test
   void el_origen_de_la_consola_recibe_cors() throws Exception {

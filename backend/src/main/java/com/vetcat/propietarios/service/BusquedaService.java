@@ -9,6 +9,7 @@ import com.vetcat.propietarios.dto.ResultadoBusquedaResponse;
 import com.vetcat.propietarios.entity.Propietario;
 import com.vetcat.propietarios.repository.BusquedaRepository;
 import com.vetcat.propietarios.repository.PropietarioRepository;
+import com.vetcat.security.LimiteDeTasa;
 import com.vetcat.shared.PaginaResponse;
 import com.vetcat.tenancy.TenantAusenteException;
 import com.vetcat.tenancy.TenantContext;
@@ -37,19 +38,24 @@ public class BusquedaService {
   private final BusquedaRepository busquedas;
   private final MascotaFachada mascotas;
   private final VerificadorDePlan planes;
+  private final LimiteDeTasa limites;
 
   public BusquedaService(
       PropietarioRepository propietarios,
       BusquedaRepository busquedas,
       MascotaFachada mascotas,
-      VerificadorDePlan planes) {
+      VerificadorDePlan planes,
+      LimiteDeTasa limites) {
     this.propietarios = propietarios;
     this.busquedas = busquedas;
     this.mascotas = mascotas;
     this.planes = planes;
+    this.limites = limites;
   }
 
-  public PaginaResponse<ResultadoBusquedaResponse> buscar(BusquedaRequest peticion) {
+  public PaginaResponse<ResultadoBusquedaResponse> buscar(
+      BusquedaRequest peticion, String usuario) {
+    limites.exigir(clinicaId(), usuario);
     String texto = peticion.q();
     String digitos = digitosDe(texto);
     boolean inactivos = peticion.incluirInactivos();

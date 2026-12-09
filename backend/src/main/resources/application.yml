@@ -28,6 +28,19 @@ vetcat:
     dias-de-gracia: ${VETCAT_PLANES_DIAS_DE_GRACIA:3}
     suspension-cron: "${VETCAT_PLANES_SUSPENSION_CRON:0 30 3 * * *}"
 
+  # Versión mínima de la app Android que este backend acepta. La app la consulta
+  # en /api/v1/app/version y decide si debe actualizarse; el backend solo
+  # publica el valor. Se sube al publicar una versión que ya no puede quedarse.
+  app:
+    version-minima: ${VETCAT_APP_VERSION_MINIMA:0.0.1}
+
+  # Límite de peticiones por usuario y clínica en /api/v1/busqueda (ventana
+  # fija, en memoria y por instancia: no sustituye a un límite compartido).
+  limite:
+    busqueda:
+      maximo: ${VETCAT_LIMITE_BUSQUEDA_MAXIMO:120}
+      ventana: ${VETCAT_LIMITE_BUSQUEDA_VENTANA:PT1M}
+
   # Vacunas: días hacia delante que entran en la lista de alertas (VAC-007).
   vacunas:
     dias-alerta: ${VETCAT_VACUNAS_DIAS_ALERTA:30}

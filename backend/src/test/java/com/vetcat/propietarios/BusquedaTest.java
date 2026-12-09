@@ -2,6 +2,7 @@ package com.vetcat.propietarios;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -10,6 +11,8 @@ import com.vetcat.plataforma.dto.AltaClinicaRequest;
 import com.vetcat.plataforma.dto.ClinicaResponse;
 import com.vetcat.plataforma.service.AprovisionamientoClinicaService;
 import com.vetcat.plataforma.service.RegistroAdministrador;
+import com.vetcat.security.LimiteDeTasa;
+import com.vetcat.security.LimiteDeTasaProperties;
 import com.vetcat.security.TokenTenantService;
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -93,6 +96,8 @@ class BusquedaTest {
   @Autowired MockMvc mockMvc;
   @Autowired TokenTenantService tokens;
   @Autowired AprovisionamientoClinicaService aprovisionamiento;
+  @Autowired LimiteDeTasa limite;
+  @Autowired LimiteDeTasaProperties limitePropiedades;
 
   /**
    * En la clínica A: 1 María Pérez (con Ñandú y la inactiva Pelusa), 2 José Núñez y 3 Mariana,
@@ -346,6 +351,26 @@ class BusquedaTest {
     como("recepcionista", clinicaA, get(RUTA + "?q=roc"))
         .andExpect(jsonPath("$.data.tamano").value(20))
         .andExpect(jsonPath("$.data.pagina").value(0));
+  }
+
+  /**
+   * El límite es por usuario y clínica: se agota la ventana de un usuario propio y la siguiente
+   * búsqueda responde 429 con el sobre, sin tocar las de los demás.
+   */
+  @Test
+  void al_agotar_la_ventana_responde_429_con_el_sobre() throws Exception {
+    String usuario = "usuario-limite";
+    for (int i = 0; i < limitePropiedades.maximo(); i++) {
+      limite.exigir(clinicaA.id(), usuario);
+    }
+    String token = tokens.emitir(usuario, clinicaA.id(), List.of("recepcionista"));
+
+    mockMvc
+        .perform(get(RUTA).param("q", "maria").header("Authorization", "Bearer " + token))
+        .andExpect(status().isTooManyRequests())
+        .andExpect(header().exists("Retry-After"))
+        .andExpect(jsonPath("$.success").value(false))
+        .andExpect(jsonPath("$.data").doesNotExist());
   }
 
   @Test
