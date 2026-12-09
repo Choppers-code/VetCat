@@ -10,6 +10,7 @@ import '../../datos/repositorio_de_agenda.dart';
 import '../../sesion/controlador_de_sesion.dart';
 import '../../sesion/credencial.dart';
 import 'agenda.dart';
+import 'campos_de_agenda.dart';
 
 /// Duraciones que ofrece el diálogo, en minutos (el contrato admite 1 a 1440).
 const duracionesDeCita = [15, 30, 45, 60];
@@ -49,6 +50,10 @@ class PermisoDeAgendar {
   bool reprogramar(CitaResponse cita) =>
       estadosReprogramables.contains(cita.estado) &&
       (!soloLaSuya || cita.veterinarioKeycloakId == sujeto);
+
+  /// El backend cancela desde los mismos estados desde los que reprograma
+  /// (AGE-007), con la misma regla de agenda propia.
+  bool cancelar(CitaResponse cita) => reprogramar(cita);
 }
 
 final permisoDeAgendarProvider = Provider<PermisoDeAgendar>(
@@ -71,9 +76,6 @@ DateTime? leerDia(String texto) {
   return _fechaIso(fecha) == texto.trim() ? fecha : null;
 }
 
-String _hora(DateTime h) =>
-    '${h.hour.toString().padLeft(2, '0')}:${h.minute.toString().padLeft(2, '0')}';
-
 /// Nueva cita (AGE-001, AGE-013): mascota, día, duración, tipo, consultorio,
 /// veterinario y una de las franjas que el backend dice libres. El backend
 /// vuelve a validar al guardar: si otra persona tomó la franja responde 409 y
@@ -82,11 +84,27 @@ String _hora(DateTime h) =>
 /// Con [original] reprograma esa cita (AGE-006): la mascota queda fija y el
 /// resto parte de lo que tenía. Devuelve `true` si el backend la aceptó.
 class DialogoDeCita extends ConsumerStatefulWidget {
-  const DialogoDeCita({required this.diaInicial, this.original, super.key});
+  const DialogoDeCita({
+    required this.diaInicial,
+    this.original,
+    this.duracionInicial,
+    this.consultorioInicial,
+    this.veterinarioInicial,
+    this.franjaInicial,
+    super.key,
+  });
 
   /// Día de la agenda abierta; si ya pasó se usa hoy.
   final DateTime diaInicial;
   final CitaResponse? original;
+
+  /// Lo elegido en la consulta de disponibilidad, para agendar ahí.
+  final int? duracionInicial;
+  final int? consultorioInicial;
+  final int? veterinarioInicial;
+
+  /// `inicioTexto` de la franja que se marca si sigue libre.
+  final String? franjaInicial;
 
   @override
   ConsumerState<DialogoDeCita> createState() => _Estado();
@@ -105,14 +123,17 @@ class _Estado extends ConsumerState<DialogoDeCita> {
   late int _duracion = _duracionInicial();
   late int? _consultorioId =
       widget.original?.consultorioId ??
+      widget.consultorioInicial ??
       ref.read(filtroDeAgendaProvider).consultorioId;
   late int? _veterinarioId =
       widget.original?.veterinarioId ??
+      widget.veterinarioInicial ??
       ref.read(filtroDeAgendaProvider).veterinarioId;
   late TipoDeCitaRequest _tipo = widget.original?.tipo == TipoDeCita.domicilio
       ? TipoDeCitaRequest.domicilio
       : TipoDeCitaRequest.consultorio;
 
+  late String? _franjaPendiente = widget.franjaInicial;
   List<FranjaDisponible>? _franjas;
   FranjaDisponible? _franja;
   bool _cargandoFranjas = false;
@@ -142,7 +163,7 @@ class _Estado extends ConsumerState<DialogoDeCita> {
 
   int _duracionInicial() {
     final original = widget.original;
-    if (original == null) return 30;
+    if (original == null) return widget.duracionInicial ?? 30;
     return original.fin.difference(original.inicio).inMinutes;
   }
 
@@ -234,6 +255,12 @@ class _Estado extends ConsumerState<DialogoDeCita> {
       setState(() {
         _franjas = franjas;
         _cargandoFranjas = false;
+        // La franja de la consulta de disponibilidad se marca solo la
+        // primera vez, y solo si sigue libre.
+        _franja = franjas
+            .where((f) => f.inicioTexto == _franjaPendiente)
+            .firstOrNull;
+        _franjaPendiente = null;
       });
     } on Object catch (e) {
       if (!mounted || numero != _consulta) return;
@@ -379,7 +406,7 @@ class _Estado extends ConsumerState<DialogoDeCita> {
                 ],
               ),
               const SizedBox(height: VetcatEspaciado.m),
-              _selector<Consultorio>(
+              SelectorDeAgenda<Consultorio>(
                 etiqueta: esDomicilio
                     ? 'Consultorio base para la agenda'
                     : 'Consultorio',
@@ -394,7 +421,7 @@ class _Estado extends ConsumerState<DialogoDeCita> {
                 },
               ),
               const SizedBox(height: VetcatEspaciado.m),
-              _selector<Veterinario>(
+              SelectorDeAgenda<Veterinario>(
                 etiqueta: 'Veterinario',
                 datos: ref.watch(veterinariosProvider),
                 visible: permiso.veterinario,
@@ -418,7 +445,12 @@ class _Estado extends ConsumerState<DialogoDeCita> {
                 ),
               ],
               const SizedBox(height: VetcatEspaciado.m),
-              _seccionFranjas(titulo),
+              SeccionDeFranjas(
+                franjas: _franjas,
+                cargando: _cargandoFranjas,
+                elegida: _franja,
+                alElegir: (f) => setState(() => _franja = f),
+              ),
               const SizedBox(height: VetcatEspaciado.m),
               TextField(
                 controller: _motivo,
@@ -513,92 +545,6 @@ class _Estado extends ConsumerState<DialogoDeCita> {
             title: Text(r.mascota.nombre),
             subtitle: Text('${r.mascota.especie.etiqueta} · ${r.propietario}'),
             onTap: () => setState(() => _mascota = r),
-          ),
-      ],
-    );
-  }
-
-  Widget _selector<T>({
-    required String etiqueta,
-    required AsyncValue<List<T>> datos,
-    required bool Function(T) visible,
-    required int? valor,
-    required int Function(T) id,
-    required String Function(T) nombre,
-    required void Function(int?) alElegir,
-  }) => datos.when(
-    loading: () => const LinearProgressIndicator(),
-    error: (e, _) => Text('$etiqueta: ${mensajeDeError(e)}'),
-    data: (todos) {
-      final lista = todos.where(visible).toList();
-      final existe = lista.any((e) => id(e) == valor);
-      // Lo que traía la cita o el filtro ya no se ofrece (baja, otra agenda):
-      // se pide elegir otro. Si solo hay una opción, se elige sola.
-      final corregido = existe
-          ? valor
-          : lista.length == 1
-          ? id(lista.single)
-          : null;
-      if (corregido != valor) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) alElegir(corregido);
-        });
-      }
-      return DropdownButtonFormField<int>(
-        key: ValueKey('$etiqueta-$corregido'),
-        initialValue: corregido,
-        isExpanded: true,
-        decoration: InputDecoration(labelText: etiqueta),
-        items: [
-          for (final e in lista)
-            DropdownMenuItem(
-              value: id(e),
-              child: Text(nombre(e), overflow: TextOverflow.ellipsis),
-            ),
-        ],
-        onChanged: alElegir,
-      );
-    },
-  );
-
-  Widget _seccionFranjas(TextStyle? estilo) {
-    final franjas = _franjas;
-    final titulo = Text('Horarios libres', style: estilo);
-    if (_cargandoFranjas) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [titulo, const LinearProgressIndicator()],
-      );
-    }
-    if (franjas == null) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          titulo,
-          const Text(
-            'Elige día, consultorio y veterinario para ver los horarios.',
-          ),
-        ],
-      );
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        titulo,
-        if (franjas.isEmpty)
-          const Text('No hay horarios libres ese día.')
-        else
-          Wrap(
-            spacing: VetcatEspaciado.s,
-            runSpacing: VetcatEspaciado.xs,
-            children: [
-              for (final f in franjas)
-                ChoiceChip(
-                  label: Text(_hora(f.inicio)),
-                  selected: _franja?.inicioTexto == f.inicioTexto,
-                  onSelected: (_) => setState(() => _franja = f),
-                ),
-            ],
           ),
       ],
     );

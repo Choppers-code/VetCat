@@ -7,7 +7,9 @@ import '../../datos/errores.dart';
 import '../../datos/modelos_de_configuracion.dart';
 import '../../datos/proveedores.dart';
 import '../../datos/repositorio_de_agenda.dart';
+import 'dialogo_de_cancelar.dart';
 import 'dialogo_de_cita.dart';
+import 'dialogo_de_disponibilidad.dart';
 import 'estilo_de_cita.dart';
 
 enum VistaDeAgenda { dia, semana }
@@ -73,6 +75,8 @@ class ControladorDeAgenda extends Notifier<FiltroDeAgenda> {
   void verVista(VistaDeAgenda vista) => state = state.copia(vista: vista);
 
   void irAHoy() => state = state.copia(dia: _hoy(ref));
+
+  void irA(DateTime dia) => state = state.copia(dia: dia);
 
   /// Un día o una semana hacia [sentido] (-1 o 1), según la vista.
   void mover(int sentido) => state = state.copia(
@@ -176,6 +180,15 @@ class PantallaDeAgenda extends ConsumerWidget {
                   style: Theme.of(context).textTheme.headlineMedium,
                 ),
               ),
+              SizedBox(
+                width: 190,
+                child: OutlinedButton.icon(
+                  onPressed: () => abrirDisponibilidad(context, ref),
+                  icon: const Icon(Icons.event_available_outlined),
+                  label: const Text('Disponibilidad'),
+                ),
+              ),
+              const SizedBox(width: VetcatEspaciado.s),
               SizedBox(
                 width: 180,
                 child: FilledButton.icon(
@@ -443,17 +456,24 @@ Future<void> abrirDialogoDeCita(
   BuildContext context,
   WidgetRef ref, {
   CitaResponse? original,
+  FranjaParaAgendar? en,
 }) async {
   final mensajes = ScaffoldMessenger.of(context);
   final guardada = await showDialog<bool>(
     context: context,
     barrierDismissible: false,
     builder: (_) => DialogoDeCita(
-      diaInicial: ref.read(filtroDeAgendaProvider).dia,
+      diaInicial: en?.dia ?? ref.read(filtroDeAgendaProvider).dia,
       original: original,
+      duracionInicial: en?.duracion,
+      consultorioInicial: en?.consultorioId,
+      veterinarioInicial: en?.veterinarioId,
+      franjaInicial: en?.franja.inicioTexto,
     ),
   );
   if (guardada != true) return;
+  // Agendada desde la disponibilidad: la agenda va al día de la cita.
+  if (en != null) ref.read(filtroDeAgendaProvider.notifier).irA(en.dia);
   ref.invalidate(citasDeAgendaProvider);
   mensajes.showSnackBar(
     SnackBar(
@@ -466,6 +486,39 @@ Future<void> abrirDialogoDeCita(
   );
 }
 
+/// Consulta de disponibilidad; si se elige una franja, abre la nueva cita
+/// en ella.
+Future<void> abrirDisponibilidad(BuildContext context, WidgetRef ref) async {
+  final elegida = await showDialog<FranjaParaAgendar>(
+    context: context,
+    builder: (_) => DialogoDeDisponibilidad(
+      diaInicial: ref.read(filtroDeAgendaProvider).dia,
+    ),
+  );
+  if (elegida == null || !context.mounted) return;
+  await abrirDialogoDeCita(context, ref, en: elegida);
+}
+
+/// Confirma y cancela [cita]. Con o sin éxito se vuelve a leer la agenda:
+/// un 409 significa que la cita ya cambió.
+Future<void> abrirDialogoDeCancelar(
+  BuildContext context,
+  WidgetRef ref,
+  CitaResponse cita,
+) async {
+  final mensajes = ScaffoldMessenger.of(context);
+  final cancelada = await showDialog<bool>(
+    context: context,
+    barrierDismissible: false,
+    builder: (_) => DialogoDeCancelar(cita),
+  );
+  if (cancelada == null) return;
+  ref.invalidate(citasDeAgendaProvider);
+  if (cancelada) {
+    mensajes.showSnackBar(const SnackBar(content: Text('Cita cancelada.')));
+  }
+}
+
 class TarjetaDeCita extends ConsumerWidget {
   const TarjetaDeCita(this.cita, {this.compacta = false, super.key});
 
@@ -474,7 +527,9 @@ class TarjetaDeCita extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final reprogramable = ref.watch(permisoDeAgendarProvider).reprogramar(cita);
+    final permiso = ref.watch(permisoDeAgendarProvider);
+    final reprogramable = permiso.reprogramar(cita);
+    final cancelable = permiso.cancelar(cita);
     final cancelada = cita.estado == EstadoDeCita.cancelada;
     final secundario = const TextStyle(
       color: VetcatColores.textoSecundario,
@@ -520,6 +575,13 @@ class TarjetaDeCita extends ConsumerWidget {
               visualDensity: VisualDensity.compact,
               onPressed: () => abrirDialogoDeCita(context, ref, original: cita),
               icon: const Icon(Icons.edit_calendar_outlined),
+            ),
+          if (cancelable)
+            IconButton(
+              tooltip: 'Cancelar cita',
+              visualDensity: VisualDensity.compact,
+              onPressed: () => abrirDialogoDeCancelar(context, ref, cita),
+              icon: const Icon(Icons.event_busy_outlined),
             ),
         ],
       ),

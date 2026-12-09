@@ -84,6 +84,14 @@ class RepositorioDeAgenda {
     convertir: _cita,
   );
 
+  /// Cancela la cita (AGE-007) con un motivo obligatorio. 409 si su estado
+  /// ya no lo permite.
+  Future<CitaResponse> cancelar(int id, String motivo) => _api.enviar(
+    '/citas/$id/cancelar',
+    cuerpo: {'motivo': motivo},
+    convertir: _cita,
+  );
+
   static CitaResponse _cita(Object? datos) =>
       CitaResponse.fromJson(datos! as Map<String, Object?>);
 }

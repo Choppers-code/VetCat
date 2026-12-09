@@ -106,6 +106,14 @@ class AgendaFalsa implements RepositorioDeAgenda {
     return _guardada(datos.toJson());
   }
 
+  final canceladas = <(int, String)>[];
+
+  @override
+  Future<CitaResponse> cancelar(int id, String motivo) async {
+    canceladas.add((id, motivo));
+    return _guardada({});
+  }
+
   @override
   Future<CitaResponse> reprogramar(int id, CitaRequest datos) async {
     reprogramadas.add((id, datos.toJson()));
