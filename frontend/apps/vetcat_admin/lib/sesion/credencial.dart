@@ -4,6 +4,7 @@ import 'dart:convert';
 const rolSuperAdmin = 'super_admin';
 const rolClinicaAdmin = 'clinica_admin';
 const rolRecepcionista = 'recepcionista';
+const rolVeterinario = 'veterinario';
 
 /// Sesión de identidad de Keycloak. Vive solo en memoria (ADR-0003/0004).
 abstract class SesionOidc {

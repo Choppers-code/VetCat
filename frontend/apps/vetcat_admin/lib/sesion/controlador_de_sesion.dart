@@ -46,6 +46,17 @@ class ConSesion extends EstadoDeSesion {
       clinica?.roles.contains(rolClinicaAdmin) ?? false;
   bool get esRecepcionistaDeClinica =>
       clinica?.roles.contains(rolRecepcionista) ?? false;
+  bool get esVeterinarioDeClinica =>
+      clinica?.roles.contains(rolVeterinario) ?? false;
+
+  /// Quién abre propietarios y mascotas: administrador, recepción y
+  /// veterinarios (PRO-002).
+  bool get atiendeAPropietarios =>
+      esAdminDeClinica || esRecepcionistaDeClinica || esVeterinarioDeClinica;
+
+  /// Historial clínico y carnet: administrador y veterinario (EXP-007,
+  /// VAC-005).
+  bool get leeExpediente => esAdminDeClinica || esVeterinarioDeClinica;
   List<String> get funciones => clinica?.funciones ?? const [];
 }
 

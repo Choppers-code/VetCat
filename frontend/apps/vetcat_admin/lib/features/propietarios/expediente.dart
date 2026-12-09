@@ -61,7 +61,7 @@ String _momento(DateTime instante) {
 }
 
 /// Historial clínico y carnet de vacunas de una mascota (EXP-007, EXP-008,
-/// VAC-005). Solo el `clinica_admin`: la recepción no ve datos clínicos.
+/// VAC-005). Administrador y veterinario: la recepción no ve datos clínicos.
 class PantallaDeExpediente extends ConsumerWidget {
   const PantallaDeExpediente({
     required this.propietarioId,
