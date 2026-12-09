@@ -65,11 +65,41 @@ DateTime _hoy(Ref ref) =>
 
 /// Vista y filtros de la agenda. Otra clínica empieza de nuevo en hoy y sin
 /// filtros: los ids de una no valen en la otra (IDA-003).
+/// El `id` de veterinario de quien solo agenda en su propia agenda (sin
+/// administración ni recepción), según el `sub` del token; `null` para los
+/// demás o si no aparece en la lista de la clínica.
+final veterinarioPropioProvider = FutureProvider.autoDispose<int?>((ref) async {
+  final permiso = ref.watch(permisoDeAgendarProvider);
+  final sujeto = permiso.sujeto;
+  if (!permiso.soloLaSuya || sujeto == null) return null;
+  final veterinarios = await ref.watch(veterinariosProvider.future);
+  return veterinarios.where((v) => v.keycloakId == sujeto).firstOrNull?.id;
+});
+
 class ControladorDeAgenda extends Notifier<FiltroDeAgenda> {
+  /// El filtro propio se pone una sola vez por clínica: si la persona lo
+  /// quita, no vuelve.
+  bool _propioPuesto = false;
+
   @override
   FiltroDeAgenda build() {
     ref.watch(clinicaActivaProvider);
-    return FiltroDeAgenda(vista: VistaDeAgenda.dia, dia: _hoy(ref));
+    _propioPuesto = false;
+    // El veterinario abre su propia agenda (AGE-012); puede quitar el
+    // filtro para ver la de toda la clínica.
+    ref.listen(veterinarioPropioProvider, (_, siguiente) {
+      if (siguiente.value case final id? when !_propioPuesto) {
+        _propioPuesto = true;
+        state = state.copia(veterinarioId: () => id);
+      }
+    });
+    final propio = ref.read(veterinarioPropioProvider).value;
+    _propioPuesto = propio != null;
+    return FiltroDeAgenda(
+      vista: VistaDeAgenda.dia,
+      dia: _hoy(ref),
+      veterinarioId: propio,
+    );
   }
 
   void verVista(VistaDeAgenda vista) => state = state.copia(vista: vista);
