@@ -18,11 +18,19 @@
 # backend.Dockerfile.
 FROM nginx:1.29-alpine@sha256:5616878291a2eed594aee8db4dade5878cf7edcb475e59193904b198d9b830de
 
+# Corre sin root, como el backend (Despliegue_y_operacion.md §10). Sin root,
+# Nginx no puede abrir puertos menores a 1024, así que escucha en el 8080 del
+# contenedor; quien la publique elige el puerto de fuera (-p 8081:8080).
+# Se quita la directiva `user` (solo sirve si arranca como root), el pid pasa
+# a /tmp y /var/cache/nginx queda del usuario nginx (uid 101) de la imagen base.
+RUN sed -i -e '/^user /d' -e 's#^pid .*#pid /tmp/nginx.pid;#' /etc/nginx/nginx.conf \
+ && chown -R nginx:nginx /var/cache/nginx
+
 # La consola usa URLs con ruta (/admin/callback): sin el respaldo a
 # index.html, recargar en una de esas rutas devuelve 404.
 RUN cat > /etc/nginx/conf.d/default.conf <<'EOF'
 server {
-    listen 80;
+    listen 8080;
     server_name _;
     root /usr/share/nginx/html;
     index index.html;
@@ -34,6 +42,7 @@ server {
 EOF
 
 COPY build/web /usr/share/nginx/html
-EXPOSE 80
+USER nginx
+EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s \
-  CMD wget -q -O /dev/null http://127.0.0.1/ || exit 1
+  CMD wget -q -O /dev/null http://127.0.0.1:8080/ || exit 1
