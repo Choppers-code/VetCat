@@ -39,4 +39,11 @@ USER vetcat
 # Puerto por defecto de Spring Boot. Se cambia con SERVER_PORT: en local los
 # scripts usan 8090 porque Keycloak ocupa el 8080.
 EXPOSE 8080
+# Salud real (Despliegue_y_operacion.md §10): /actuator/health/liveness dice si
+# el proceso responde. La imagen JRE no garantiza curl ni wget, así que la
+# petición va con bash y /dev/tcp; se exige HTTP 200 (no solo que el puerto
+# abra) y el cuerpo UP. start-period cubre el arranque de Spring y Flyway;
+# respeta SERVER_PORT si se cambia.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
+  CMD ["bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/${SERVER_PORT:-8080} || exit 1; printf 'GET /actuator/health/liveness HTTP/1.0\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3; read -r linea <&3; case \"$linea\" in HTTP/*\" 200\"*) ;; *) exit 1;; esac; case \"$(cat <&3)\" in *'\"status\":\"UP\"'*) exit 0;; *) exit 1;; esac"]
 ENTRYPOINT ["java", "-jar", "/app/app.jar"]

@@ -25,6 +25,8 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-validation")
     implementation("org.springframework.boot:spring-boot-starter-data-jpa")
     implementation("org.springframework.boot:spring-boot-starter-security")
+    // Solo /actuator/health, para el HEALTHCHECK de la imagen y el balanceador (#12).
+    implementation("org.springframework.boot:spring-boot-starter-actuator")
     // Correo saliente de las invitaciones al portal (#529).
     implementation("org.springframework.boot:spring-boot-starter-mail")
     implementation("org.springframework.boot:spring-boot-starter-oauth2-resource-server")

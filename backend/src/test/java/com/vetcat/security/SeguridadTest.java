@@ -149,6 +149,30 @@ class SeguridadTest {
   }
 
   @Test
+  void la_salud_es_publica_y_no_da_detalles() throws Exception {
+    mockMvc
+        .perform(get("/actuator/health"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.status").value("UP"))
+        .andExpect(jsonPath("$.components").doesNotExist())
+        .andExpect(jsonPath("$.details").doesNotExist());
+    mockMvc
+        .perform(get("/actuator/health/liveness"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.status").value("UP"));
+    mockMvc
+        .perform(get("/actuator/health/readiness"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.status").value("UP"));
+  }
+
+  @Test
+  void el_resto_de_actuator_no_queda_abierto() throws Exception {
+    mockMvc.perform(get("/actuator/env")).andExpect(status().isUnauthorized());
+    mockMvc.perform(get("/actuator")).andExpect(status().isUnauthorized());
+  }
+
+  @Test
   void un_origen_ajeno_no_recibe_cors() throws Exception {
     mockMvc
         .perform(
