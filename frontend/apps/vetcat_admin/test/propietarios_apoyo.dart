@@ -318,6 +318,10 @@ class RepositorioDeExpedienteFalso implements RepositorioDeExpediente {
   /// `(consultaId, numero)` de cada versión pedida.
   final List<(int, int)> versionesLeidas = [];
 
+  /// Vacunas dadas de baja: solo salen si se piden (administrador).
+  Map<int, String> nombresDeInactivas = {};
+  final List<bool> inactivasPedidas = [];
+
   @override
   Future<Pagina<ConsultaResumenResponse>> historial(
     int mascotaId,
@@ -356,9 +360,12 @@ class RepositorioDeExpedienteFalso implements RepositorioDeExpediente {
   Future<List<VacunaAplicada>> carnet(int mascotaId) async => aplicaciones;
 
   @override
-  Future<Map<int, String>> nombresDeVacunas() async {
+  Future<Map<int, String>> nombresDeVacunas({
+    bool incluirInactivas = false,
+  }) async {
+    inactivasPedidas.add(incluirInactivas);
     if (errorEnCatalogo != null) throw errorEnCatalogo!;
-    return nombres;
+    return {...nombres, if (incluirInactivas) ...nombresDeInactivas};
   }
 }
 

@@ -96,16 +96,19 @@ class RepositorioDeExpediente {
     ],
   );
 
-  /// Nombres del catálogo por `id`. Solo trae las activas: una vacuna
-  /// desactivada se muestra por su número (#614).
-  Future<Map<int, String>> nombresDeVacunas() => _api.obtener(
-    '/vacunas/catalogo',
-    convertir: (datos) => {
-      for (final e in datos! as List<Object?>)
-        if (e case {'id': final num id, 'nombre': final String nombre})
-          id.toInt(): nombre,
-    },
-  );
+  /// Nombres del catálogo por `id`. Sin [incluirInactivas] solo trae las
+  /// activas y una desactivada se muestra por su número. Pedir las inactivas es
+  /// solo del administrador: a los demás roles el backend les responde 403.
+  Future<Map<int, String>> nombresDeVacunas({bool incluirInactivas = false}) =>
+      _api.obtener(
+        '/vacunas/catalogo',
+        parametros: incluirInactivas ? const {'incluirInactivos': true} : null,
+        convertir: (datos) => {
+          for (final e in datos! as List<Object?>)
+            if (e case {'id': final num id, 'nombre': final String nombre})
+              id.toInt(): nombre,
+        },
+      );
 }
 
 final repositorioDeExpedienteProvider = Provider<RepositorioDeExpediente>(

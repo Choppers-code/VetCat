@@ -362,6 +362,45 @@ void main() {
       expect(find.text('Triple'), findsOneWidget);
     });
 
+    testWidgets('el administrador ve el nombre de una vacuna dada de baja', (
+      tester,
+    ) async {
+      final p = await abrirExpediente(
+        tester,
+        datos: (x) {
+          x.aplicaciones = [aplicada(1), aplicada(9)];
+          x.nombres = {1: 'Antirrábica'};
+          x.nombresDeInactivas = {9: 'Parvovirus (antigua)'};
+        },
+      );
+
+      await tocar(tester, find.text('Carnet de vacunas'));
+
+      expect(p.expediente.inactivasPedidas, [true]);
+      expect(find.text('Parvovirus (antigua)'), findsOneWidget);
+      expect(find.text('Vacuna 9'), findsNothing);
+    });
+
+    testWidgets('el veterinario no pide inactivas y ve el número', (
+      tester,
+    ) async {
+      final p = await abrirFicha(
+        tester,
+        roles: const ['veterinario'],
+        datos: (x) {
+          x.aplicaciones = [aplicada(1), aplicada(9)];
+          x.nombres = {1: 'Antirrábica'};
+          x.nombresDeInactivas = {9: 'Parvovirus (antigua)'};
+        },
+      );
+      await tocar(tester, find.text('Expediente'));
+      await tocar(tester, find.text('Carnet de vacunas'));
+
+      expect(p.expediente.inactivasPedidas, [false]);
+      expect(find.text('Antirrábica'), findsOneWidget);
+      expect(find.text('Vacuna 9'), findsOneWidget);
+    });
+
     testWidgets('si el catálogo falla, el carnet se ve igual', (tester) async {
       await abrirExpediente(
         tester,
