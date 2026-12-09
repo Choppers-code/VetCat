@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -125,22 +127,6 @@ void main() {
       expect(ubicacion(tester), Rutas.solicitudes);
     });
 
-    testWidgets(
-      'con la bandeja llena avisa de que solo muestra las recientes',
-      (tester) async {
-        e.notificaciones.lista = [
-          for (var i = 1; i <= limiteDeBandeja; i++) aviso(i, 'Aviso $i'),
-        ];
-
-        await abrirBandeja(tester);
-
-        expect(
-          find.text('Solo se muestran los 100 avisos más recientes.'),
-          findsOneWidget,
-        );
-      },
-    );
-
     testWidgets('un aviso ya leído no se vuelve a marcar', (tester) async {
       e.notificaciones.lista = [
         aviso(6, 'Nueva cita', leida: true, referenciaTipo: 'solicitud'),
@@ -235,6 +221,121 @@ void main() {
     });
   });
 
+  group('bandeja por páginas', () {
+    void tresAvisosDosPorPagina() {
+      e.notificaciones
+        ..lista = [aviso(3, 'Tres'), aviso(2, 'Dos'), aviso(1, 'Uno')]
+        ..porPagina = 2;
+    }
+
+    testWidgets('muestra la primera página y ofrece cargar más', (
+      tester,
+    ) async {
+      tresAvisosDosPorPagina();
+
+      await abrirBandeja(tester);
+
+      expect(find.text('Tres'), findsOneWidget);
+      expect(find.text('Dos'), findsOneWidget);
+      expect(find.text('Uno'), findsNothing);
+      expect(find.text('Cargar más'), findsOneWidget);
+      expect(e.notificaciones.pedidos, [null]);
+    });
+
+    testWidgets('cargar más añade la página con antesDe el último id', (
+      tester,
+    ) async {
+      tresAvisosDosPorPagina();
+
+      await abrirBandeja(tester);
+      await tester.tap(find.text('Cargar más'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Uno'), findsOneWidget);
+      expect(e.notificaciones.pedidos, [null, 2]);
+      expect(find.text('Cargar más'), findsNothing);
+    });
+
+    testWidgets('no duplica avisos que ya estaban', (tester) async {
+      e.notificaciones.responder = (antesDe) => antesDe == null
+          ? PaginaDeNotificaciones(
+              notificaciones: [aviso(3, 'Tres'), aviso(2, 'Dos')],
+              hayMas: true,
+            )
+          : PaginaDeNotificaciones(
+              notificaciones: [aviso(2, 'Dos'), aviso(1, 'Uno')],
+              hayMas: false,
+            );
+
+      await abrirBandeja(tester);
+      await tester.tap(find.text('Cargar más'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Dos'), findsOneWidget);
+      expect(find.text('Uno'), findsOneWidget);
+    });
+
+    testWidgets('sin más avisos no ofrece cargar más', (tester) async {
+      e.notificaciones.lista = [aviso(1, 'Uno')];
+
+      await abrirBandeja(tester);
+
+      expect(find.text('Uno'), findsOneWidget);
+      expect(find.text('Cargar más'), findsNothing);
+    });
+
+    testWidgets('si falla la página lo dice y deja reintentar', (
+      tester,
+    ) async {
+      tresAvisosDosPorPagina();
+
+      await abrirBandeja(tester);
+      e.notificaciones.error = errorDeApi(500, 'SQL: falla');
+      await tester.tap(find.text('Cargar más'));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('SQL'), findsNothing);
+      expect(find.text('Tres'), findsOneWidget);
+      expect(find.text('Cargar más'), findsNothing);
+      expect(find.text('Reintentar'), findsOneWidget);
+
+      e.notificaciones.error = null;
+      await tester.tap(find.text('Reintentar'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Uno'), findsOneWidget);
+      expect(e.notificaciones.pedidos, [null, 2, 2]);
+    });
+
+    testWidgets('un doble toque pide la página una sola vez', (tester) async {
+      tresAvisosDosPorPagina();
+
+      await abrirBandeja(tester);
+      final espera = Completer<void>();
+      e.notificaciones.espera = espera;
+
+      await tester.tap(find.text('Cargar más'));
+      await tester.tap(find.text('Cargar más'));
+      await tester.pump();
+
+      expect(e.notificaciones.pedidos, [null, 2]);
+      expect(
+        tester
+            .widget<TextButton>(
+              find.widgetWithText(TextButton, 'Cargar más'),
+            )
+            .onPressed,
+        isNull,
+      );
+
+      espera.complete();
+      await tester.pumpAndSettle();
+
+      expect(find.text('Uno'), findsOneWidget);
+      expect(e.notificaciones.pedidos, [null, 2]);
+    });
+  });
+
   testWidgets('el cliente abre su bandeja y un aviso de cita va a sus citas', (
     tester,
   ) async {
@@ -283,6 +384,16 @@ void main() {
     expect(api.parametros, {'limite': 100});
   });
 
+  test('con antesDe pide los antiguos y lee hayMas', () async {
+    final api = _ApiFalsa(hayMas: true);
+
+    final pagina = await RepositorioDeNotificaciones(api).bandeja(antesDe: 7);
+
+    expect(api.parametros, {'limite': 100, 'antesDe': 7});
+    expect(pagina.notificaciones, isEmpty);
+    expect(pagina.hayMas, isTrue);
+  });
+
   test('el modelo lee el contrato', () {
     final a = Notificacion.fromJson({
       'id': 3,
@@ -307,6 +418,9 @@ void main() {
 
 /// API falsa que anota lo que pide el repositorio y devuelve una bandeja vacía.
 class _ApiFalsa extends Fake implements ApiCliente {
+  _ApiFalsa({this.hayMas = false});
+
+  final bool hayMas;
   String? ruta;
   Map<String, Object?>? parametros;
 
@@ -318,6 +432,10 @@ class _ApiFalsa extends Fake implements ApiCliente {
   }) async {
     this.ruta = ruta;
     this.parametros = parametros;
-    return convertir({'notificaciones': <Object?>[], 'noLeidas': 0});
+    return convertir({
+      'notificaciones': <Object?>[],
+      'noLeidas': 0,
+      'hayMas': hayMas,
+    });
   }
 }

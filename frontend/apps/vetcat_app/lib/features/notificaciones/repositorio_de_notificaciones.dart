@@ -46,6 +46,17 @@ class Notificacion {
 /// Tope de avisos por consulta: el máximo que acepta la API (1 a 100).
 const limiteDeBandeja = 100;
 
+/// Una página de la bandeja y si quedan avisos más antiguos.
+class PaginaDeNotificaciones {
+  const PaginaDeNotificaciones({
+    required this.notificaciones,
+    required this.hayMas,
+  });
+
+  final List<Notificacion> notificaciones;
+  final bool hayMas;
+}
+
 /// Llamadas de la bandeja (contrato `docs/api/v1/openapi.yaml`). Son los
 /// avisos del usuario en la clínica del token.
 class RepositorioDeNotificaciones {
@@ -53,15 +64,21 @@ class RepositorioDeNotificaciones {
 
   final ApiCliente _api;
 
-  /// Los más recientes primero, hasta [limiteDeBandeja].
-  Future<List<Notificacion>> bandeja() => _api.obtener(
+  /// Una página de los más recientes primero, hasta [limiteDeBandeja]. Con
+  /// [antesDe] (id del último aviso recibido) pide los más antiguos que él.
+  Future<PaginaDeNotificaciones> bandeja({int? antesDe}) => _api.obtener(
     '/notificaciones',
-    parametros: {'limite': limiteDeBandeja},
-    convertir: (d) => [
-      for (final e
-          in (d! as Map<String, Object?>)['notificaciones']! as List<Object?>)
-        Notificacion.fromJson(e! as Map<String, Object?>),
-    ],
+    parametros: {'limite': limiteDeBandeja, 'antesDe': ?antesDe},
+    convertir: (d) {
+      final datos = d! as Map<String, Object?>;
+      return PaginaDeNotificaciones(
+        notificaciones: [
+          for (final e in datos['notificaciones']! as List<Object?>)
+            Notificacion.fromJson(e! as Map<String, Object?>),
+        ],
+        hayMas: datos['hayMas']! as bool,
+      );
+    },
   );
 
   Future<int> noLeidas() => _api.obtener(
@@ -81,11 +98,99 @@ final repositorioDeNotificacionesProvider =
       (ref) => RepositorioDeNotificaciones(ref.watch(apiProvider)),
     );
 
-/// Bandeja de la clínica activa. Otra clínica no la hereda (IDA-003).
-final bandejaProvider = FutureProvider.autoDispose<List<Notificacion>>((ref) {
-  ref.watch(clinicaIdProvider);
-  return ref.watch(repositorioDeNotificacionesProvider).bandeja();
-});
+/// Lo cargado en la bandeja: las páginas pedidas y cómo va la siguiente.
+class EstadoDeBandeja {
+  const EstadoDeBandeja({
+    required this.avisos,
+    required this.hayMas,
+    this.cargandoMas = false,
+    this.errorAlCargarMas,
+  });
+
+  final List<Notificacion> avisos;
+
+  /// Quedan avisos más antiguos que los cargados.
+  final bool hayMas;
+
+  /// Hay una página en camino: no se pide otra.
+  final bool cargandoMas;
+
+  /// Falló la última página; se puede reintentar sin perder lo cargado.
+  final Object? errorAlCargarMas;
+}
+
+/// Bandeja de la clínica activa, por páginas. Otra clínica no la hereda
+/// (IDA-003).
+class BandejaDeNotificaciones extends AsyncNotifier<EstadoDeBandeja> {
+  /// Sube con cada carga inicial: una página pedida antes de un refresco no
+  /// escribe encima de la bandeja nueva.
+  int _generacion = 0;
+
+  @override
+  Future<EstadoDeBandeja> build() async {
+    _generacion++;
+    ref.watch(clinicaIdProvider);
+    final pagina = await ref
+        .watch(repositorioDeNotificacionesProvider)
+        .bandeja();
+    return EstadoDeBandeja(
+      avisos: pagina.notificaciones,
+      hayMas: pagina.hayMas,
+    );
+  }
+
+  /// Pide la página siguiente con `antesDe` el id del último aviso y la añade
+  /// sin duplicar. Si falla, conserva lo cargado y deja el error para reintentar.
+  Future<void> cargarMas() async {
+    final actual = state.value;
+    if (actual == null ||
+        actual.cargandoMas ||
+        !actual.hayMas ||
+        actual.avisos.isEmpty) {
+      return;
+    }
+    final generacion = _generacion;
+    state = AsyncData(
+      EstadoDeBandeja(
+        avisos: actual.avisos,
+        hayMas: actual.hayMas,
+        cargandoMas: true,
+      ),
+    );
+    try {
+      final pagina = await ref
+          .read(repositorioDeNotificacionesProvider)
+          .bandeja(antesDe: actual.avisos.last.id);
+      if (!ref.mounted || generacion != _generacion) return;
+      final vistas = {for (final a in actual.avisos) a.id};
+      state = AsyncData(
+        EstadoDeBandeja(
+          avisos: [
+            ...actual.avisos,
+            for (final a in pagina.notificaciones)
+              if (vistas.add(a.id)) a,
+          ],
+          hayMas: pagina.hayMas,
+        ),
+      );
+    } on Object catch (e) {
+      if (!ref.mounted || generacion != _generacion) return;
+      state = AsyncData(
+        EstadoDeBandeja(
+          avisos: actual.avisos,
+          hayMas: actual.hayMas,
+          errorAlCargarMas: e,
+        ),
+      );
+    }
+  }
+}
+
+final bandejaProvider =
+    AsyncNotifierProvider<BandejaDeNotificaciones, EstadoDeBandeja>(
+      BandejaDeNotificaciones.new,
+      isAutoDispose: true,
+    );
 
 /// Avisos sin leer de la clínica activa. Mientras no haya push (NOT-008) se
 /// vuelve a pedir cada minuto, como la hora del tablero.
