@@ -61,6 +61,14 @@ class RepositorioDeMascotas {
   Future<MascotaResponse> editar(int id, MascotaRequest datos) => _api
       .actualizar('/mascotas/$id', cuerpo: datos.aJson(), convertir: _mascota);
 
+  /// Baja lógica (PRO-007). 409 si tiene citas futuras.
+  Future<MascotaResponse> darDeBaja(int id) =>
+      _api.enviar('/mascotas/$id/baja', convertir: _mascota);
+
+  /// 409 si su propietario está de baja; cuenta para el límite del plan.
+  Future<MascotaResponse> reactivar(int id) =>
+      _api.enviar('/mascotas/$id/reactivar', convertir: _mascota);
+
   static MascotaResponse _mascota(Object? datos) =>
       MascotaResponse.fromJson(datos! as Map<String, Object?>);
 }

@@ -101,6 +101,8 @@ void main() {
     testWidgets('uno dado de baja no se edita', (tester) async {
       final p = await abrirPropietarios(tester, e);
       p.porClinica[1]![1] = propietario(1, 'Ana Torres', activo: false);
+      // Solo se encuentra incluyendo lo dado de baja.
+      await tester.tap(find.text('Incluir dados de baja'));
       await buscar(tester, 'Ana');
 
       await tester.tap(find.text('Ana Torres'));
