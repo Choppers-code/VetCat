@@ -5,6 +5,8 @@ import com.vetcat.expediente.service.AuditoriaClinicaFachada;
 import com.vetcat.mascotas.dto.MascotaResponse;
 import com.vetcat.mascotas.service.MascotaFachada;
 import com.vetcat.mascotas.service.MascotaNoEncontradaException;
+import com.vetcat.notificaciones.service.AvisosFachada;
+import com.vetcat.planes.service.VerificadorDePlan;
 import com.vetcat.propietarios.service.PropietarioFachada;
 import com.vetcat.tenancy.TenantAusenteException;
 import com.vetcat.tenancy.TenantContext;
@@ -36,11 +38,18 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional("tenantTransactionManager")
 public class VacunasConsultasService {
 
+  private static final String FUNCION_RECORDATORIOS = "recordatorios";
+
+  /** NOT-007: la dosis se recuerda a siete días o menos, también si ya venció. */
+  private static final int DIAS_RECORDATORIO = 7;
+
   private final VacunaAplicadaRepository aplicaciones;
   private final MascotaFachada mascotas;
   private final PropietarioFachada propietarios;
   private final CatalogoFachada catalogo;
   private final AuditoriaClinicaFachada auditoria;
+  private final VerificadorDePlan planes;
+  private final AvisosFachada avisos;
   private final VacunasProperties propiedades;
   private final Clock reloj;
 
@@ -50,6 +59,8 @@ public class VacunasConsultasService {
       PropietarioFachada propietarios,
       CatalogoFachada catalogo,
       AuditoriaClinicaFachada auditoria,
+      VerificadorDePlan planes,
+      AvisosFachada avisos,
       VacunasProperties propiedades,
       Clock reloj) {
     this.aplicaciones = aplicaciones;
@@ -57,6 +68,8 @@ public class VacunasConsultasService {
     this.propietarios = propietarios;
     this.catalogo = catalogo;
     this.auditoria = auditoria;
+    this.planes = planes;
+    this.avisos = avisos;
     this.propiedades = propiedades;
     this.reloj = reloj;
   }
@@ -81,6 +94,11 @@ public class VacunasConsultasService {
   /**
    * Dosis vigente de cada mascota activa y vacuna, con propietario activo, cuando su próxima dosis
    * ya venció o cae dentro de los días configurados; la fecha más antigua primero (VAC-007).
+   *
+   * <p>Si la clínica tiene la función {@code recordatorios}, además deja en la bandeja del cliente
+   * vinculado el aviso de las dosis a siete días o menos (NOT-007). Es idempotente por aplicación:
+   * abrir la lista dos veces no duplica el aviso. Mientras no exista el job programado (#504), esta
+   * consulta es el punto que evalúa los recordatorios.
    */
   @PreAuthorize("hasAnyRole('veterinario', 'clinica_admin')")
   public List<VacunaAlertaResponse> alertas(UUID actor) {
@@ -105,6 +123,13 @@ public class VacunasConsultasService {
             mascotasActivas.values().stream()
                 .map(MascotaResponse::propietarioId)
                 .collect(Collectors.toSet()));
+    Map<Long, UUID> cuentas =
+        planes.incluyeFuncion(clinicaId, FUNCION_RECORDATORIOS)
+            ? propietarios.cuentasVinculadas(
+                mascotasActivas.values().stream()
+                    .map(MascotaResponse::propietarioId)
+                    .collect(Collectors.toSet()))
+            : Map.of();
 
     List<VacunaAlertaResponse> alertas = new ArrayList<>();
     for (VacunaAplicadaRepository.FilaAlerta fila : dosis) {
@@ -117,6 +142,10 @@ public class VacunasConsultasService {
         continue;
       }
       int diasRestantes = (int) ChronoUnit.DAYS.between(hoy, fila.getProximaDosis());
+      UUID cuenta = cuentas.get(mascota.propietarioId());
+      if (cuenta != null && diasRestantes <= DIAS_RECORDATORIO) {
+        avisos.deRecordatorioDeVacuna(cuenta, mascota.id(), fila.getAplicacionId());
+      }
       alertas.add(
           new VacunaAlertaResponse(
               mascota.id(),

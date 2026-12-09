@@ -104,7 +104,9 @@ public class AvisosDeAgenda {
           new DetalleAviso(
               mascotas.nombreDe(cita.getMascotaId()), null, cita.getEstado(), null, null, null);
       case CITA_SOLICITADA, SOLICITUD_PENDIENTE -> deCita(cita);
-      case SOLICITUD_RESUELTA -> null;
+      // Los recordatorios de vacuna no pasan por la agenda; su aviso lo crea
+      // VacunasConsultasService.
+      case SOLICITUD_RESUELTA, VACUNA_PROXIMA_DOSIS -> null;
     };
   }
 
