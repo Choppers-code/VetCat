@@ -158,3 +158,26 @@ jobs:
             --dart-define=API_BASE_URL=http://localhost:8090/api/v1
           docker build -f ../../../infrastructure/docker/consola.Dockerfile -t vetcat-consola:ci .
 
+      # Construir no basta: Nginx sin root puede compilar bien y no arrancar
+      # (pid, caché o puerto bajo). Se levanta la imagen, se comprueba que
+      # ningún proceso corre como root y que responde en / y en una ruta.
+      - name: Arrancar la consola sin root y probarla
+        if: steps.toca.outputs.hay == 'true'
+        run: |
+          docker run -d --name consola-ci -p 8088:8080 vetcat-consola:ci
+          trap 'docker logs consola-ci; docker rm -f consola-ci >/dev/null' EXIT
+          for i in $(seq 1 30); do
+            curl -fsS -o /dev/null http://127.0.0.1:8088/ && break
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:8088/ | grep -q '<html'
+          curl -fsS http://127.0.0.1:8088/admin/callback | grep -q '<html'
+          test "$(docker exec consola-ci id -u)" != "0"
+          docker exec consola-ci ps -o user,comm
+          if docker exec consola-ci ps -o user,comm | grep -E '^ *(root|0) +nginx'; then
+            echo "::error::Nginx corre como root en la imagen de la consola."
+            exit 1
+          fi
+          # El mismo comando del HEALTHCHECK, sin esperar su intervalo.
+          docker exec consola-ci wget -q -O /dev/null http://127.0.0.1:8080/
+
