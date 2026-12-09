@@ -8,6 +8,7 @@ import '../../datos/errores.dart';
 import '../../datos/proveedores.dart';
 import '../../datos/repositorio_de_expediente.dart';
 import '../../navegacion/destinos.dart';
+import '../../sesion/controlador_de_sesion.dart';
 import 'propietarios.dart';
 
 /// Página del historial de una mascota: `(mascotaId, pagina)`.
@@ -43,7 +44,10 @@ final carnetProvider = FutureProvider.autoDispose.family<Carnet, int>((
   var nombres = const <int, String>{};
   if (aplicaciones.isNotEmpty) {
     try {
-      nombres = await repositorio.nombresDeVacunas();
+      final estado = ref.read(sesionProvider);
+      nombres = await repositorio.nombresDeVacunas(
+        incluirInactivas: estado is ConSesion && estado.esAdminDeClinica,
+      );
     } on Object {
       // Solo se pierden los nombres.
     }
