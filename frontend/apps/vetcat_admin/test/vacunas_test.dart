@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vetcat_admin/app.dart';
 import 'package:vetcat_admin/datos/modelos_de_inventario.dart';
+import 'package:vetcat_admin/datos/repositorio_de_expediente.dart';
 import 'package:vetcat_admin/datos/repositorio_de_vacunas.dart';
 import 'package:vetcat_admin/navegacion/destinos.dart';
 import 'package:vetcat_admin/navegacion/permisos.dart';
@@ -280,6 +281,35 @@ void main() {
       expect(v.guardadas, isEmpty);
     });
 
+    testWidgets('un 409 por nombre repetido se muestra y deja corregir', (
+      tester,
+    ) async {
+      v.errores.add(
+        errorDeApi(409, 'Ya existe una vacuna con ese nombre para esa especie'),
+      );
+      await abrir(tester);
+      await tester.tap(find.text('Nueva vacuna'));
+      await tester.pumpAndSettle();
+      await tester.enterText(campo('Nombre'), 'Antirrábica');
+      await elegir<Especie>(tester, 'Especie', 'Perro');
+      await tester.enterText(campo('Intervalo en días'), '365');
+
+      await guardar(tester);
+
+      expect(
+        find.text('Ya existe una vacuna con ese nombre para esa especie'),
+        findsOneWidget,
+      );
+      expect(find.byType(AlertDialog), findsOneWidget);
+
+      // Con otro nombre ya se guarda.
+      await tester.enterText(campo('Nombre'), 'Antirrábica anual');
+      await guardar(tester);
+
+      expect(v.guardadas.last.$2['nombre'], 'Antirrábica anual');
+      expect(find.byType(AlertDialog), findsNothing);
+    });
+
     testWidgets('un 422 del backend se muestra en el diálogo', (tester) async {
       v.errores.add(errorDeApi(422, 'El concepto no existe en la clínica'));
       await abrir(tester);
@@ -470,6 +500,15 @@ void main() {
       expect(v.catalogosPedidos.first, 1);
       expect(v.catalogosPedidos.last, 2);
     });
+  });
+
+  test('los nombres del carnet piden inactivas solo si se indica', () async {
+    final api = _ApiDeCatalogoFalsa();
+    final repositorio = RepositorioDeExpediente(api);
+    await repositorio.nombresDeVacunas();
+    expect(api.parametros, isNull);
+    await repositorio.nombresDeVacunas(incluirInactivas: true);
+    expect(api.parametros, {'incluirInactivos': true});
   });
 
   test('el catálogo pide también las inactivas', () async {

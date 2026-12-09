@@ -177,6 +177,25 @@ void main() {
       expect(find.text('Vacuna 9'), findsOneWidget);
     });
 
+    testWidgets('el administrador ve el nombre de una vacuna dada de baja', (
+      tester,
+    ) async {
+      final p = await abrirExpediente(
+        tester,
+        datos: (x) {
+          x.aplicaciones = [aplicada(1), aplicada(9)];
+          x.nombres = {1: 'Antirrábica'};
+          x.nombresDeInactivas = {9: 'Parvovirus (antigua)'};
+        },
+      );
+
+      await tocar(tester, find.text('Carnet de vacunas'));
+
+      expect(p.expediente.inactivasPedidas, [true]);
+      expect(find.text('Parvovirus (antigua)'), findsOneWidget);
+      expect(find.text('Vacuna 9'), findsNothing);
+    });
+
     testWidgets('si el catálogo falla, el carnet se ve igual', (tester) async {
       await abrirExpediente(
         tester,
