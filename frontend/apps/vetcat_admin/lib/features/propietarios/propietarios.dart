@@ -14,6 +14,7 @@ import '../comunes.dart';
 import 'dialogo_de_baja.dart';
 import 'dialogo_de_mascota.dart';
 import 'dialogo_de_propietario.dart';
+import 'portal_del_cliente.dart';
 
 const minimoDeLetras = 3;
 
@@ -540,6 +541,12 @@ class _Ficha extends ConsumerWidget {
                 label: const Text('Reactivar'),
               ),
             ),
+        ],
+        // El backend no vincula una ficha dada de baja.
+        if (propietario.activo &&
+            puedeInvitarAlPortal(ref.watch(sesionProvider))) ...[
+          const SizedBox(height: VetcatEspaciado.m),
+          PortalDelCliente(propietario: propietario),
         ],
         const SizedBox(height: VetcatEspaciado.m),
         Row(
