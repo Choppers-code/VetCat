@@ -425,7 +425,10 @@ jobs:
         run: |
           set -euo pipefail
           c="docker compose -f infrastructure/docker/compose.yaml --env-file infrastructure/docker/.env"
-          $c up -d api
+          # Sin lista de servicios: lo mismo que corre el equipo con `up -d`. Si un
+          # servicio sin perfil construye desde una ruta que no está en el repo,
+          # falla aquí y no en la laptop de alguien (#678).
+          $c up -d
           for i in $(seq 1 60); do
             estado=$($c ps api --format '{{.Health}}')
             [ "$estado" = "healthy" ] && break
