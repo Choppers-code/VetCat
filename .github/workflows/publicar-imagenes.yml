@@ -34,7 +34,7 @@ jobs:
     name: backend y consola
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Validar el alias
         if: inputs.alias != ''

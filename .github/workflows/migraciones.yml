@@ -41,7 +41,7 @@ jobs:
     steps:
       # El checkout es de la ref despachada: lanza el workflow desde develop,
       # main o el tag que corresponda a la versión desplegada.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Confirmar el entorno
         env:
