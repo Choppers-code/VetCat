@@ -289,7 +289,8 @@ Cada respaldo es un archivo `.vetcatbk`: AES-256-CBC con HMAC-SHA256 (encrypt-th
 - [ ] Servidor SMTP real configurado en Keycloak (recuperación de contraseña e invitaciones).
 - [ ] Proyecto de Firebase creado y credenciales como secreto.
 - [x] Suspensión automática por vencimiento de plan activa y probada: `SuspensionProgramada` corre a diario (03:30, `VETCAT_PLANES_SUSPENSION_CRON`) y `SuspensionDeClinicasTest` cubre gracia, suspensión, baja y vigencia futura (PLA-007).
-- [ ] Secretos fuera del repositorio y con rotación.
+- [x] Secretos fuera del repositorio: `.env` en `.gitignore`, *secret scanning* con *push protection* (§12) y cada secreto con su forma de rotarlo en [`Secretos.md`](Secretos.md).
+- [ ] Secretos de la nube en el gestor del proveedor y una rotación ensayada siguiendo [`Secretos.md`](Secretos.md).
 - [x] Script de la cuenta de servicio de la Admin API: `scripts\cliente-admin-keycloak.ps1` (#496).
 - [ ] En la nube: cuenta de servicio creada con ese script, su secreto en el gestor y `VETCAT_KEYCLOAK_ADMIN_USUARIO`/`VETCAT_KEYCLOAK_ADMIN_CLAVE` vacíos.
 - [x] Registro de imágenes con tags inmutables por SHA (#520): `publicar-imagenes.yml` publica backend y consola en GHCR con el SHA completo; el alias de versión es opcional, nunca `latest`, y un guard falla si la etiqueta ya existe.
