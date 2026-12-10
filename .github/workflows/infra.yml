@@ -368,7 +368,9 @@ jobs:
           set -euo pipefail
           cp infrastructure/docker/.env.example infrastructure/docker/.env
           c="docker compose -f infrastructure/docker/compose.yaml --env-file infrastructure/docker/.env"
-          $c up -d
+          # Solo la infraestructura que necesita la semilla: no construye la API
+          # ni la consola, que no intervienen en este job.
+          $c up -d postgres postgres-init keycloak mailpit
           for i in $(seq 1 60); do
             estado=$($c ps keycloak --format '{{.Health}}')
             [ "$estado" = "healthy" ] && break
