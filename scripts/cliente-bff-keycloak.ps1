@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Crea o corrige en Keycloak el cliente confidencial con el que la API hace
     de BFF de login (ADR-0013), y comprueba que puede canjear credenciales.
