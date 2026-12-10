@@ -136,6 +136,12 @@ services:
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD}
       KC_HEALTH_ENABLED: "true"
       KC_HTTP_ENABLED: "true"
+      # Hostname publico fijo: el iss del token no puede cambiar segun quien
+      # llame. La API alcanza a Keycloak por la red interna (keycloak:8080)
+      # para canjear credenciales, pero el token debe venir firmado por la URL
+      # publica que valida VETCAT_KEYCLOAK_EMISOR (ADR-0013). En nube, la URL
+      # publica real.
+      KC_HOSTNAME: ${VETCAT_KEYCLOAK_PUBLICO:-http://localhost:8080}
       # Correo de pruebas: Keycloak envía por el SMTP de Mailpit, que resuelve
       # por nombre de servicio dentro del compose. Sin credenciales reales.
       # No son opciones de Keycloak: las lee `realm-vetcat.json` como
@@ -228,8 +234,12 @@ services:
       VETCAT_KEYCLOAK_URL: http://keycloak:8080
       # El emisor es la URL pública que el navegador ve en el token; el JWKS
       # se pide por la red interna del compose, no por localhost (B1, #679).
-      VETCAT_KEYCLOAK_EMISOR: http://localhost:${KEYCLOAK_PORT:-8080}/realms/vetcat
+      VETCAT_KEYCLOAK_EMISOR: ${VETCAT_KEYCLOAK_PUBLICO:-http://localhost:8080}/realms/vetcat
       VETCAT_KEYCLOAK_JWKS: http://keycloak:8080/realms/vetcat/protocol/openid-connect/certs
+      # BFF de login (ADR-0013): la API canjea las credenciales con este
+      # cliente confidencial. El secreto lo crea scripts/cliente-bff-keycloak.ps1.
+      VETCAT_BFF_CLIENTE: ${VETCAT_BFF_CLIENTE:-vetcat-bff}
+      VETCAT_BFF_CLIENTE_SECRETO: ${VETCAT_BFF_CLIENTE_SECRETO:-}
       VETCAT_SMTP_HOST: mailpit
       VETCAT_SMTP_PUERTO: "1025"
       VETCAT_SMTP_SEGURIDAD: NINGUNA

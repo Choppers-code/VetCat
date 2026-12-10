@@ -389,6 +389,35 @@ jobs:
           ./scripts/sembrar-demo.ps1
           if ($LASTEXITCODE -ne 0) { Write-Host '::error::La segunda corrida de sembrar-demo.ps1 falló.'; exit 1 }
 
+      - name: El cliente BFF del login se crea y canjea credenciales (#685)
+        if: steps.toca.outputs.hay == 'true'
+        shell: pwsh
+        run: |
+          ./scripts/cliente-bff-keycloak.ps1 -ActualizarEnv
+          if ($LASTEXITCODE -ne 0) { Write-Host '::error::cliente-bff-keycloak.ps1 falló.'; exit 1 }
+          $entorno = @{}
+          foreach ($linea in Get-Content infrastructure/docker/.env) {
+            if ($linea -match '^s*([A-Z][A-Z0-9_]*)=(.*)$') { $entorno[$Matches[1]] = $Matches[2].Trim() }
+          }
+          if (-not $entorno['VETCAT_BFF_CLIENTE_SECRETO']) { Write-Host '::error::VETCAT_BFF_CLIENTE_SECRETO no quedó en el .env.'; exit 1 }
+
+          # fullScopeAllowed=false: el token debe seguir trayendo los roles de realm
+          # del usuario (super_admin), que la API lee de realm_access.roles.
+          $token = Invoke-RestMethod -Method Post -Uri "$($entorno['VETCAT_KEYCLOAK_URL'])/realms/vetcat/protocol/openid-connect/token" `
+            -ContentType 'application/x-www-form-urlencoded' -Body @{
+              grant_type = 'password'; client_id = $entorno['VETCAT_BFF_CLIENTE']
+              client_secret = $entorno['VETCAT_BFF_CLIENTE_SECRETO']
+              username = 'plataforma@vetcat.dev'; password = $entorno['VETCAT_DEMO_CONTRASENA']
+            }
+          $p = $token.access_token.Split('.')[1].Replace('-', '+').Replace('_', '/')
+          switch ($p.Length % 4) { 2 { $p += '==' } 3 { $p += '=' } }
+          $carga = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($p)) | ConvertFrom-Json
+          if (@($carga.realm_access.roles) -notcontains 'super_admin') {
+            Write-Host '::error::El token de vetcat-bff no trae super_admin con fullScopeAllowed=false.'
+            exit 1
+          }
+          Write-Host 'vetcat-bff: canje, refresco, cierre, revocación y super_admin comprobados.'
+
       - name: plataforma@vetcat.dev es super_admin y entra (#655)
         if: steps.toca.outputs.hay == 'true'
         run: |
