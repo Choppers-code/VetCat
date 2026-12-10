@@ -24,7 +24,9 @@
       5. Si el .env trae VETCAT_KEYCLOAK_ADMIN_SECRETO, pide un token
          client_credentials con él. Después de `down -v` ese secreto ya no
          sirve y el alta de clínica respondería 503 (#656): si Keycloak lo
-         rechaza, dice qué comando correr y se detiene.
+         rechaza, dice qué comando correr y se detiene. También avisa si falta
+         VETCAT_BFF_CLIENTE_SECRETO: la API arranca, pero el login de la
+         consola respondería 503 (ADR-0013).
       6. Corre .\gradlew.bat bootRun dentro de backend\.
 
     Las variables quedan en la terminal desde la que se corre (igual que al
@@ -235,6 +237,14 @@ switch ($cuenta.Estado) {
         }
         Write-Aviso 'Sigo por -IgnorarCuentaServicio.'
     }
+}
+
+# --- 5b. Secreto del BFF de login -------------------------------------------------
+if (-not $entorno['VETCAT_BFF_CLIENTE_SECRETO']) {
+    Write-Aviso 'Falta VETCAT_BFF_CLIENTE_SECRETO: el login de la consola responderá 503.'
+    Write-Aviso 'Créalo con: .scriptscliente-bff-keycloak.ps1 -ActualizarEnv'
+} else {
+    Write-Host '   Secreto del BFF de login presente.'
 }
 
 # --- 6. bootRun -------------------------------------------------------------------

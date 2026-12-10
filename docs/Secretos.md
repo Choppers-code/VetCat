@@ -85,7 +85,7 @@ $c = "infrastructure\docker\compose.yaml"; $e = "infrastructure\docker\.env"
 La API canjea las credenciales de la persona en Keycloak con el cliente confidencial `vetcat-bff` (ADR-0013). Su secreto lo genera Keycloak y lo administra `scripts\cliente-bff-keycloak.ps1`, que se puede repetir sin duplicar nada.
 
 1. `.\scripts\cliente-bff-keycloak.ps1 -RegenerarSecreto -ActualizarEnv` en local. En la nube, `-KeycloakUrl <url> -AdminUsuario <usuario> -RegenerarSecreto`, que lo imprime una vez para guardarlo en el gestor.
-2. Reinicia la API. Entre el paso 1 y el reinicio, el login falla: hazlo cuando nadie esté entrando.
+2. Reinicia la API con `docker compose -f infrastructure\docker\compose.yaml --env-file infrastructure\docker\.env up -d api` (o `scripts\arrancar-api.ps1` en modo host): `restart api` no relee el `.env`. Entre el paso 1 y el reinicio, el login falla: hazlo cuando nadie esté entrando.
 3. **Comprobar:** inicia sesión en la consola o llama a `POST /api/v1/sesion`; el script también prueba canje, refresco, cierre y revocación.
 
 El script deja además el scope `roles` y el mapper de audiencia `vetcat-api` en el cliente.

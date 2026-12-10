@@ -39,7 +39,7 @@ param(
     [string]$EnvFile = '',
     [string]$KeycloakUrl = '',
     [string]$Realm = '',
-    [string]$Cliente = 'vetcat-bff',
+    [string]$Cliente = '',
     [string]$AdminUsuario = '',
     [string]$Usuario = '',
     [string]$Clave = '',
@@ -76,6 +76,7 @@ if (Test-Path $EnvFile) {
         if ($linea -match '^\s*([A-Z][A-Z0-9_]*)=(.*)$') { $entorno[$Matches[1]] = $Matches[2].Trim() }
     }
 }
+if (-not $Cliente) { $Cliente = if ($entorno['VETCAT_BFF_CLIENTE']) { $entorno['VETCAT_BFF_CLIENTE'] } else { 'vetcat-bff' } }
 if (-not $KeycloakUrl) { $KeycloakUrl = $entorno['VETCAT_KEYCLOAK_URL'] }
 if (-not $KeycloakUrl) {
     $puerto = if ($entorno['KEYCLOAK_PORT']) { $entorno['KEYCLOAK_PORT'] } else { '8080' }
@@ -135,8 +136,9 @@ try {
         publicClient = $false; clientAuthenticatorType = 'client-secret'
         serviceAccountsEnabled = $false; standardFlowEnabled = $false; implicitFlowEnabled = $false
         directAccessGrantsEnabled = $true; frontchannelLogout = $false
-        # Los roles de realm del usuario viajan en el token; la API los lee de realm_access.roles.
-        fullScopeAllowed = $true
+        # Los roles de realm del usuario viajan en el token por el scope roles;
+        # sin full scope, el token solo lleva lo que ese scope mapea (ADR-0013).
+        fullScopeAllowed = $false
         rootUrl = ''
         redirectUris = @()
         webOrigins = @()
@@ -246,8 +248,9 @@ if (-not $Clave) {
         $carga = ConvertFrom-Base64Url ($token.access_token.Split('.')[1]) | ConvertFrom-Json
         $audiencias = @($carga.aud)
         if ($audiencias -notcontains 'vetcat-api') { throw "el token no trae la audiencia vetcat-api (trae: $($audiencias -join ', '))" }
-        if (-not $carga.realm_access.roles) { throw 'el token no trae realm_access.roles: falta el scope roles' }
-        Add-Resultado '6. Canje' 'OK' "$Usuario entra con vetcat-bff (aud vetcat-api, roles de realm)"
+        $roles = @($carga.realm_access.roles)
+        if (-not $roles) { throw 'el token no trae realm_access.roles: falta el scope roles' }
+        Add-Resultado '6. Canje' 'OK' "$Usuario entra con vetcat-bff (aud vetcat-api, roles: $($roles -join ', '))"
 
         $renovado = Invoke-Token @{
             grant_type = 'refresh_token'; client_id = $Cliente; client_secret = $secreto; refresh_token = $token.refresh_token
@@ -297,7 +300,7 @@ if ($ActualizarEnv) {
         for ($n = 0; $n -lt $lineas.Count; $n++) { if ($lineas[$n] -match "^\s*$nombreVariable=") { $i = $n; break } }
         if ($i -ge 0) { $lineas[$i] = "$nombreVariable=$secreto" } else { $lineas.Add("$nombreVariable=$secreto") }
         [IO.File]::WriteAllLines($EnvFile, $lineas, (New-Object System.Text.UTF8Encoding($false)))
-        Add-Resultado '7. .env' 'OK' "VETCAT_BFF_CLIENTE_SECRETO escrito; reinicia la API"
+        Add-Resultado '7. .env' 'OK' "VETCAT_BFF_CLIENTE_SECRETO escrito; reinicia la API con 'docker compose ... up -d api' (restart no recarga el .env)"
     } catch {
         Add-Resultado '7. .env' 'FALLA' $_.Exception.Message
     }

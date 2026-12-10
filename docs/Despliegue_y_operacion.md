@@ -45,6 +45,7 @@ Un cambio no se considera terminado si solo se probó en local. La Definition of
 | `KEYCLOAK_DB_USER` | `keycloak` | Rol dueño de `keycloak_db` |
 | `KEYCLOAK_DB_PASSWORD` | valor local | Contraseña de ese rol |
 | `KEYCLOAK_PORT` | `8080` | Puerto HTTP de Keycloak |
+| `VETCAT_KEYCLOAK_PUBLICO` | `http://localhost:8080` | URL pública de Keycloak: la del `KC_HOSTNAME` y la base del `iss`. En nube, la URL HTTPS real; si cambia el puerto, cámbiala |
 | `KEYCLOAK_MANAGEMENT_PORT` | `9002` | Salud y métricas de Keycloak |
 | `KEYCLOAK_ADMIN` | `admin` | Administrador del realm, para la consola de Keycloak |
 | `KEYCLOAK_ADMIN_PASSWORD` | valor local | Contraseña de ese administrador |
@@ -86,7 +87,9 @@ Un cambio no se considera terminado si solo se probó en local. La Definition of
 
 **BFF de login (#685, ADR-0013).** La consola y la app muestran el formulario de VetCat y la API canjea las credenciales en Keycloak (`POST /api/v1/sesion`, `/renovar` y `/cerrar`). El cliente confidencial `vetcat-bff` no va en el export del realm: lo crea o corrige `scripts\cliente-bff-keycloak.ps1`, con direct access grant, sin flujo de navegador, sin cuenta de servicio, con el scope `roles` y el mapper de audiencia `vetcat-api`. Con `-ActualizarEnv` escribe `VETCAT_BFF_CLIENTE_SECRETO` en el `.env`; en nube el secreto va al gestor y el script se corre contra la URL pública. Sin secreto la API arranca, pero el login responde 503.
 
-Keycloak se configura con `KC_HOSTNAME` igual a su URL pública (`http://localhost:8080` en local): la API lo alcanza por la red interna (`keycloak:8080`) para canjear, pero el `iss` del token tiene que ser el público que valida `VETCAT_KEYCLOAK_EMISOR`. En nube, `KC_HOSTNAME` es la URL pública real. Si cambia el puerto, cambian los dos.
+Keycloak se configura con `KC_HOSTNAME` = `VETCAT_KEYCLOAK_PUBLICO`: la API lo alcanza por la red interna (`keycloak:8080`) para canjear, pero el `iss` del token tiene que ser el público que valida `VETCAT_KEYCLOAK_EMISOR` (que el compose arma como `VETCAT_KEYCLOAK_PUBLICO/realms/vetcat`). En nube, `VETCAT_KEYCLOAK_PUBLICO` es la URL HTTPS real.
+
+Tras cambiar el secreto en el `.env`, `docker compose restart api` **no** relee el entorno: usa `docker compose -f infrastructure\docker\compose.yaml --env-file infrastructure\docker\.env up -d api` (o `scripts\arrancar-api.ps1` en modo host).
 
 **Correo de la API para invitaciones al portal (#529).** La API envía la invitación al portal con su propio SMTP (`VETCAT_SMTP_*`), no con el de Keycloak: el correo de recuperación de contraseña y el de las acciones de administrador siguen saliendo del SMTP del realm. En local apunta a Mailpit (`localhost:1025`, sin TLS ni credenciales; el compose publica su UI y su SMTP en localhost). En nube se configura el servidor real con `STARTTLS` o `SSL` y las credenciales en el gestor de secretos. Si falta configuración o el SMTP falla, la invitación responde `503` y el código manual de vinculación (IDA-008) sigue funcionando: no se registran direcciones, cuerpos ni secretos.
 
@@ -178,7 +181,7 @@ Cuidados:
   flutter run --dart-define=KEYCLOAK_EMISOR=http://localhost:8080/realms/vetcat --dart-define=API_BASE_URL=http://localhost:8090/api/v1
   ```
 
-  `API_BASE_URL` lleva `/api/v1`: sin él la app llama fuera de la API, recibe 401 y cierra la sesión sin avisar. Con `10.0.2.2` el token sale firmado por `http://10.0.2.2:8080/...` y la API tendría que arrancar con ese `VETCAT_KEYCLOAK_EMISOR`, que rompe los scripts que entran por `localhost`. Si PowerShell no reconoce `adb`: `Set-Alias adb "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe"`.
+  `API_BASE_URL` lleva `/api/v1`: sin él la app llama fuera de la API, recibe 401 y cierra la sesión sin avisar. Con `KC_HOSTNAME` fijo, el `iss` del token ya no depende de la dirección por la que se llame a Keycloak: es siempre `VETCAT_KEYCLOAK_PUBLICO`. La app debe usar `KEYCLOAK_EMISOR` igual a esa URL pública (`http://localhost:8080/realms/vetcat` en local) aunque el teléfono llegue por `10.0.2.2` o por la IP de la LAN; `adb reverse` sigue siendo lo más simple porque deja `localhost` en la app y en los scripts. Si PowerShell no reconoce `adb`: `Set-Alias adb "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe"`.
 - El tráfico sin cifrar se permite **solo** en la configuración de debug; en release, HTTPS obligatorio.
 - La app consulta un endpoint de versión mínima y bloquea el uso si quedó obsoleta.
 
