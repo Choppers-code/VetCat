@@ -25,13 +25,13 @@ Un cambio no se considera terminado si solo se probó en local. La Definition of
 | Protocolo | HTTP | HTTPS con dominio real y renovación automática |
 | `redirect_uri` de Keycloak | `vetcat://callback` (app) y `http://localhost:8081/admin/callback` (consola) | `https://dominio/admin/callback` (consola); la app mantiene `vetcat://callback` |
 | Correo (recuperación de contraseña e invitaciones) | Mailpit en el compose (UI en `:8025`) | Servidor SMTP real, configurado en Keycloak |
-| Migraciones | `docker compose run --rm migraciones` para el catálogo y `scripts/migrar-esquemas.ps1` para los esquemas de clínica, antes de arrancar la API | Catálogo: el mismo contenedor, como job previo al despliegue. Esquemas de clínica: `migraciones.yml` con `esquema = todas` (§5) |
+| Migraciones | `docker compose up -d` aplica el catálogo como dependencia de la API; `docker compose run --rm migraciones` sigue disponible. `scripts/migrar-esquemas.ps1` para los esquemas de clínica | Catálogo: contenedor one-shot previo al despliegue. Esquemas de clínica: `migraciones.yml` con `esquema = todas` (§5) |
 | Logs | Consola | Recolectados y con retención |
 | Secretos | `.env` local, nunca en el repo | Gestor de secretos del proveedor |
 | App Android | APK de debug, URL `10.0.2.2` en emulador o IP de la LAN | APK firmado, URL pública |
 | Respaldos | `pg_dump` manual a carpeta local | Base backup + WAL + dump por esquema |
 
-**Variables de entorno.** El contrato completo está en `infrastructure/docker/.env.example`, que es la fuente de la tabla: si una variable no está en los dos sitios, uno de los dos está mal. Incluye las variables de la API, que hoy se ejecuta en el host: el compose todavía no tiene servicio de API.
+**Variables de entorno.** El contrato completo está en `infrastructure/docker/.env.example`, que es la fuente de la tabla: si una variable no está en los dos sitios, uno de los dos está mal. El compose arranca la API y la consola como servicios (`api` y `consola`); `scripts/arrancar-api.ps1` y un servidor estático para `entrega/consola-web` quedan como modo desarrollo en el host. El servicio `consola` sirve el build de `entrega/consola-web`; si esa carpeta no existe, compila la consola con Flutter (`flutter build web`) o usa el modo host.
 
 | Variable | Desarrollo | Para qué |
 |---|---|---|
@@ -56,6 +56,8 @@ Un cambio no se considera terminado si solo se probó en local. La Definition of
 | `VETCAT_KEYCLOAK_ADMIN_CLAVE` | valor local | Contraseña de ese administrador; en local, la misma de `KEYCLOAK_ADMIN_PASSWORD`. En nube, vacía |
 | `MAILPIT_UI_PORT` | `8025` | UI web del buzón de correo de pruebas |
 | `MAILPIT_SMTP_PORT` | `1025` | SMTP del buzón de pruebas, publicado en localhost para la API del host |
+| `API_PORT` | `8090` | Puerto publicado por el servicio `api`; dentro del contenedor la API escucha en 8080 |
+| `CONSOLA_PORT` | `8081` | Puerto publicado por el servicio `consola`; si cambia, actualiza `VETCAT_ADMIN_ORIGIN` |
 | `KEYCLOAK_SMTP_FROM` | `no-reply@vetcat.dev` | Remitente de recuperaciones e invitaciones |
 | `VETCAT_APP_REDIRECT_URI` | `vetcat://callback` | `redirect_uri` del cliente `vetcat-app` |
 | `VETCAT_ADMIN_ORIGIN` | `http://localhost:8081` | Origen del cliente `vetcat-admin`: Web Origin y base de su `redirect_uri` |
@@ -127,7 +129,8 @@ Cuidados:
 | Mailpit, UI | `MAILPIT_UI_PORT` (8025) | 8025 | Buzón de correo de pruebas, solo desarrollo |
 | Mailpit, SMTP | `MAILPIT_SMTP_PORT` (1025) | 1025 | Envío de invitaciones de la API en local, solo desarrollo |
 | pgAdmin | `PGADMIN_PORT` (5050) | 80 | Solo con `--profile admin` |
-| Consola Flutter Web | 8081 | — | Cuando exista; es el `redirect_uri` local de Keycloak |
+| API | `API_PORT` (8090) | 8080 | Servicio `api`; dentro del compose usa `postgres:5432`, `keycloak:8080` y `mailpit:1025` |
+| Consola Flutter Web | `CONSOLA_PORT` (8081) | 8080 | Servicio `consola`; es el `redirect_uri` local de Keycloak |
 
 ## 4. Reglas de portabilidad
 
@@ -147,7 +150,7 @@ Cuidados:
 - El esquema de catálogo se migra una vez; los esquemas de clínica se migran en bucle, con una tabla de estado por tenant para saber cuáles van y reintentar los que fallen.
 - Política de **roll-forward**: si una migración falla a mitad, se corrige y se vuelve a aplicar. El rollback de la imagen anterior solo es seguro si la migración fue expand-only.
 - Prohibido cambiar el tipo del enum de estado con `ALTER TYPE` por esquema; se usa `varchar` con `CHECK`.
-- **En local**, el servicio `migraciones-tenant` migra un esquema de clínica por ejecución y `scripts/migrar-esquemas.ps1` lo corre para todas las clínicas activas del catálogo y deja su estado en `catalogo.migracion_tenant`. Se puede repetir: Flyway no aplica dos veces la misma versión. `scripts/sembrar-demo.ps1` lo llama y además siembra los datos de la demo; migrar no requiere sembrar.
+- **En local**, `docker compose up -d` aplica el catálogo con el servicio `migraciones` antes de arrancar la API; `docker compose run --rm migraciones` sigue disponible para lanzarlo a mano. El servicio `migraciones-tenant` migra un esquema de clínica por ejecución y `scripts/migrar-esquemas.ps1` lo corre para todas las clínicas activas del catálogo y deja su estado en `catalogo.migracion_tenant`. Se puede repetir: Flyway no aplica dos veces la misma versión. `scripts/sembrar-demo.ps1` lo llama y además siembra los datos de la demo; migrar no requiere sembrar.
 - **Horario de los veterinarios (CON-006).** Desde `tenant/V30` la disponibilidad exige `horario_veterinario`: una clínica sin franjas sembradas deja de ofrecer citas nuevas hasta que el `clinica_admin` las configure. Antes de desplegar hay que sembrar el horario del personal veterinario activo (o asumir que no habrá disponibilidad nueva hasta que lo hagan). En local, `scripts/sembrar-demo.ps1` deja al veterinario de la demo con 08:00-20:00 los 7 días (el mismo horario del «Consultorio 1») y al final comprueba que la agenda tenga franjas.
 
 - **En GitHub Actions**, `.github/workflows/migraciones.yml` es el job one-off de un entorno: se lanza a mano (`workflow_dispatch`), nunca en un merge, y toma `VETCAT_DB_URL`, `VETCAT_DB_USER` y `VETCAT_DB_PASSWORD` de los secretos del entorno de GitHub elegido (`staging` o `produccion`). El input `esquema` acepta `catalogo`, `todas` (cada clínica `ACTIVA` del catálogo, como `migrar-esquemas.ps1`) o **un** esquema de clínica (`clinica_NNN`, con la misma validación que el compose, que además tiene que existir en `catalogo.clinica`), y exige escribir el nombre del entorno para confirmar. Orden de un despliegue con migraciones: primero `catalogo` y después `todas`. Igual que `migrar-esquemas.ps1`, registra cada esquema en `catalogo.migracion_tenant` y lo deja `aplicada` con la última versión de su `flyway_schema_history` o `fallida`, también si Flyway terminó sin ninguna versión (#572). Así la reconciliación de la API reintenta lo que quedó `fallida`. Una clínica que falla no detiene a las demás: el resumen del job lista cada esquema y el job termina en rojo si alguna falló. Para leer y escribir el catálogo usa `psql` (imagen `postgres:17.11-alpine`) con host, puerto, base y `sslmode` sacados de `VETCAT_DB_URL`, que por eso tiene que tener la forma `jdbc:postgresql://host[:puerto]/base[?sslmode=...]` (#598). Los entornos y sus reglas de protección (revisores obligatorios) se configuran en GitHub, no en el repositorio; si faltan secretos, el workflow falla diciendo cuál. Se lanza desde la ref que corresponde a la versión desplegada (`develop`, `main` o el tag), porque el checkout es el de esa ref.

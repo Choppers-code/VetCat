@@ -11,6 +11,10 @@
 #     --dart-define=API_BASE_URL=https://api.ejemplo/api/v1
 #   docker build -f infrastructure/docker/consola.Dockerfile -t vetcat-consola .
 #
+# El compose local reutiliza este mismo Dockerfile con
+# `--build-arg WEB_DIR=entrega/consola-web` para servir el build de la entrega
+# sin exigir Flutter en el host.
+#
 # .github/workflows/publicar-imagenes.yml hace esos dos pasos y publica el
 # resultado en GHCR con el SHA como etiqueta.
 #
@@ -41,7 +45,10 @@ server {
 }
 EOF
 
-COPY build/web /usr/share/nginx/html
+# Por defecto, el build que produce `flutter build web` en el CI. El compose
+# local pasa `WEB_DIR=entrega/consola-web`.
+ARG WEB_DIR=build/web
+COPY ${WEB_DIR} /usr/share/nginx/html
 USER nginx
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s \

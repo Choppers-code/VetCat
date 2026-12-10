@@ -6,6 +6,10 @@
 # Ningún valor de conexión, dominio ni credencial vive aquí: todo sale de `.env`,
 # que está ignorado por git. pgAdmin no arranca con `up -d`; se pide con
 # `--profile admin`. Ver docs/Despliegue_y_operacion.md §3 y §4.
+#
+# `up -d` levanta la infraestructura, migra el catálogo y arranca la API y la
+# consola. `scripts/arrancar-api.ps1` y un servidor estático para
+# `entrega/consola-web` siguen siendo el modo desarrollo en el host.
 name: vetcat
 
 services:
@@ -61,17 +65,13 @@ services:
         -v keycloak_user="$$KEYCLOAK_DB_USER" -v keycloak_password="$$KEYCLOAK_DB_PASSWORD" -v keycloak_db="$$KEYCLOAK_DB"
         -f /sql/init.sql
 
-  # Aplica las migraciones del catálogo. No arranca con `up -d`: se ejecuta con
-  # `docker compose run --rm migraciones`, y la API nunca migra
-  # (docs/Despliegue_y_operacion.md §5).
+  # Aplica las migraciones del catálogo antes de la API. Corre como dependencia
+  # de `up -d` y sigue disponible con `docker compose run --rm migraciones`.
+  # La API nunca migra el catálogo (docs/Despliegue_y_operacion.md §5).
   migraciones:
     image: flyway/flyway:11.14.1-alpine
     restart: "no"
     command: ["migrate"]
-    # Con perfil, `up -d` no lo arranca: solo corre cuando se pide con
-    # `docker compose run --rm migraciones`. Si fallara dentro de `up -d`, el
-    # stack quedaría arriba con la base sin migrar y el error escondido.
-    profiles: ["migraciones"]
     depends_on:
       postgres-init:
         condition: service_completed_successfully
@@ -208,6 +208,56 @@ services:
       - "127.0.0.1:${PGADMIN_PORT:-5050}:80"
     volumes:
       - pgadmindata:/var/lib/pgadmin
+
+  # API Spring Boot. Se construye desde la raíz del repo porque la imagen
+  # lleva las migraciones de tenant; las URLs internas apuntan a los servicios
+  # del compose, no a localhost.
+  api:
+    image: vetcat-backend:local
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/backend.Dockerfile
+    restart: unless-stopped
+    env_file:
+      # En CI, `docker compose config` valida con .env.example y sin .env.
+      - path: .env
+        required: false
+    environment:
+      SERVER_PORT: "8080"
+      VETCAT_DB_URL: jdbc:postgresql://postgres:5432/${VETCAT_DB}
+      VETCAT_KEYCLOAK_URL: http://keycloak:8080
+      VETCAT_SMTP_HOST: mailpit
+      VETCAT_SMTP_PUERTO: "1025"
+      VETCAT_SMTP_SEGURIDAD: NINGUNA
+      VETCAT_MIGRACIONES_TENANT: filesystem:/app/database/migrations/tenant
+    ports:
+      - "127.0.0.1:${API_PORT:-8090}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migraciones:
+        condition: service_completed_successfully
+      keycloak:
+        condition: service_healthy
+      mailpit:
+        condition: service_healthy
+
+  # Consola Flutter Web. Sirve el build de la entrega con el mismo
+  # consola.Dockerfile del CI; no necesita Flutter en el host. Espera a que la
+  # API esté sana para que el stack quede listo de una vez.
+  consola:
+    image: vetcat-consola:local
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/consola.Dockerfile
+      args:
+        WEB_DIR: entrega/consola-web
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${CONSOLA_PORT:-8081}:8080"
+    depends_on:
+      api:
+        condition: service_healthy
 
 volumes:
   pgdata:

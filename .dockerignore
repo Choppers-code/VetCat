@@ -7,9 +7,11 @@
 # por git, como backend/build o backend/.gradle.
 #
 # Por eso es una lista blanca: se excluye todo y solo se deja pasar lo que
-# copia backend.Dockerfile. Si un Dockerfile nuevo usa la raíz como contexto,
+# copia cada Dockerfile. Si un Dockerfile nuevo usa la raíz como contexto,
 # agrega aquí sus rutas con `!`; si no, su COPY fallará con "not found".
-# La consola usa frontend/apps/vetcat_admin como contexto y no lee este archivo.
+# La consola del CI usa frontend/apps/vetcat_admin como contexto y no lee este
+# archivo; el compose local la construye desde la raíz para servir el build de
+# entrega/consola-web.
 
 *
 
@@ -22,3 +24,8 @@
 
 # backend.Dockerfile, imagen final (MigradorTenant)
 !database/migrations/tenant/
+
+# consola.Dockerfile con contexto de la raíz (compose local)
+!infrastructure/docker/consola.Dockerfile
+!entrega/consola-web/
+!entrega/consola-web/**
