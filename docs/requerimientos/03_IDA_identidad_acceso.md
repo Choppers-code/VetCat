@@ -7,7 +7,7 @@ Todas las superficies. Identidad en Keycloak; el cliente se autentica contra la 
 - **Actor:** Todos · **Superficie:** Todas · **Prioridad:** Debe
 - **Criterios de aceptación:**
   - Las contraseñas se capturan en una pantalla propia de VetCat y viajan solo a la API, que las canjea en Keycloak (ADR-0013); la API nunca las guarda ni las registra.
-  - La consola y la app no abren la página de Keycloak para iniciar sesión.
+  - La consola ya no abre la página de Keycloak para iniciar sesión; la app la abre solo mientras no tenga su formulario propio (migración pendiente).
   - Con credenciales incorrectas el mensaje no revela si el correo existe.
   - Un `super_admin` entra directo a `WEB-PLA`, sin selección de clínica.
 

@@ -34,7 +34,7 @@ Restricciones que siguen vigentes:
 
 ## Decisión
 
-1. **Formulario propio en los dos clientes.** La consola y la app capturen correo y contraseña en una pantalla de VetCat. La contraseña viaja solo a la API por HTTPS y la API nunca la guarda ni la registra.
+1. **Formulario propio en los dos clientes.** La consola y la app capturan correo y contraseña en una pantalla de VetCat. La contraseña viaja solo a la API por HTTPS y la API nunca la guarda ni la registra.
 2. **La API es el BFF de login.** Expone `POST /api/v1/sesion` (login), `POST /api/v1/sesion/renovar` (refresh) y `POST /api/v1/sesion/cerrar` (logout). Los tres son públicos en el sentido de que no exigen un JWT previo: el cuerpo lleva lo que hace falta.
 3. **Cliente confidencial `vetcat-bff` en el realm `vetcat`**, con `directAccessGrantsEnabled`, sin flujo estándar y sin cuenta de servicio. Lleva el scope `roles` y el mapper de audiencia `vetcat-api`. Su secreto se crea con `scripts/cliente-bff-keycloak.ps1` y llega a la API por `VETCAT_BFF_CLIENTE_SECRETO`; no se versiona ni se pone en el export del realm.
 4. **Keycloak sigue siendo el IdP.** Guarda el usuario y el hash de la contraseña, aplica sus políticas y emite los JWT. La API solo canjea credenciales y devuelve la respuesta de Keycloak.
@@ -43,6 +43,12 @@ Restricciones que siguen vigentes:
 7. **Límite de intentos en el login de la API**, además del que Keycloak aplica a la cuenta. La API responde 429 con `Retry-After`.
 8. **El emisor del token no depende de quién llame.** Keycloak se configura con su URL pública (`KC_HOSTNAME`): la API lo alcanza por la red interna para canjear, pero el `iss` sigue siendo el público que valida `VETCAT_KEYCLOAK_EMISOR`.
 9. **La sesión de clínica no cambia.** Con el token de identidad, `/api/v1/sesion/clinicas` sigue listando clínicas y emitiendo el token de tenant (ADR-0003).
+
+## Riesgos aceptados y casos límite
+
+- **`grant_type=password` (direct access grant).** El RFC 9700 §2.4 desaconseja este flujo: el cliente maneja la contraseña y no puede ofrecer MFA ni SSO. Se acepta porque el único cliente es la API de VetCat, de primera parte y por HTTPS, que aplica límite de intentos y responde igual exista o no el correo; no hay terceros ni clientes públicos con direct grant. MFA, WebAuthn y SSO siguen fuera de alcance y, cuando lleguen, el flujo tendrá que cambiar.
+- **Cuenta con acciones pendientes.** Si la contraseña es correcta pero Keycloak pide `VERIFY_EMAIL` o `UPDATE_PASSWORD`, responde `invalid_grant` con «Account is not fully set up». La API responde **403** con «Tu cuenta aún no está activada. Revisa tu correo o pide que te reenvíen la invitación», no 401 de contraseña mala: no revela si el correo existe porque Keycloak solo llega ahí con la contraseña correcta.
+- **Recuperación de contraseña (IDA-005).** Sigue siendo el flujo de Keycloak: la consola enlaza a su página de recuperación con el cliente público `vetcat-admin` y `KEYCLOAK_EMISOR`; no pasa por el BFF y el requisito no cambia.
 
 ## Consecuencias
 
@@ -72,7 +78,8 @@ Restricciones que siguen vigentes:
 
 | Mecanismo | Qué garantiza | Estado |
 |---|---|---|
-| Pruebas del backend (`SesionBffHttpTest`) | Que el login, la renovación, el cierre, el 401 uniforme y el 429 funcionan | #686 |
+| Pruebas del backend (`SesionBffHttpTest`) | Que el login, la renovación, el cierre, el 401 uniforme, el 403 de cuenta pendiente y el 429 funcionan | #686 |
+| Enlace de recuperación en el formulario | Que IDA-005 sigue siendo el flujo de Keycloak y no se pierde | #687 |
 | `scripts/cliente-bff-keycloak.ps1` y el job `semilla` | Que el cliente se crea bien y el token trae `vetcat-api` y los roles | #685 |
 | Búsqueda de `openid_client` en `vetcat_admin` | Que la consola no volvió a hablar con Keycloak | #687 |
 | Revisión de PR | Que no aparece un log con credenciales ni un almacén persistente de tokens | Activo |
