@@ -244,7 +244,7 @@ try {
     $huellaPertenencia = @(Invoke-Psql "SELECT md5(coalesce(string_agg(u::text, '|' ORDER BY u.id), '')) FROM catalogo.usuario_clinica u WHERE u.clinica_id <> $idClinica;" $usuarioVetcat $baseVetcat)[0]
 
     $idContenedor = ((Invoke-Docker @('compose', '-f', $ComposeFile, '--env-file', $EnvFile, 'ps', '-q', 'postgres')) -join '').Trim()
-    if (-not $idContenedor) { throw 'El contenedor postgres no está levantado. Corre: docker compose -f infrastructure\docker\compose.yaml up -d' }
+    if (-not $idContenedor) { throw 'El contenedor postgres no está levantado. Corre: docker compose -f infrastructure\docker\compose.yaml up -d postgres' }
 
     Invoke-Docker @('compose', '-f', $ComposeFile, '--env-file', $EnvFile, 'exec', '-T', 'postgres', 'mkdir', '-p', $dirContenedor) | Out-Null
     $dockerTocado = $true

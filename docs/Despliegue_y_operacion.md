@@ -31,7 +31,7 @@ Un cambio no se considera terminado si solo se probó en local. La Definition of
 | App Android | APK de debug, URL `10.0.2.2` en emulador o IP de la LAN | APK firmado, URL pública |
 | Respaldos | `pg_dump` manual a carpeta local | Base backup + WAL + dump por esquema |
 
-**Variables de entorno.** El contrato completo está en `infrastructure/docker/.env.example`, que es la fuente de la tabla: si una variable no está en los dos sitios, uno de los dos está mal. El compose arranca la API y la consola como servicios (`api` y `consola`); `scripts/arrancar-api.ps1` y un servidor estático para `entrega/consola-web` quedan como modo desarrollo en el host. El servicio `consola` sirve el build de `entrega/consola-web`; si esa carpeta no existe, compila la consola con Flutter (`flutter build web`) o usa el modo host.
+**Variables de entorno.** El contrato completo está en `infrastructure/docker/.env.example`, que es la fuente de la tabla: si una variable no está en los dos sitios, uno de los dos está mal. El compose arranca la API como servicio `api`. La consola es el servicio `consola`, en el perfil `consola` porque sirve el build de `entrega/consola-web` (no versionado): `up -d` levanta la API y `--profile consola` añade la consola. La API valida el token con `VETCAT_KEYCLOAK_EMISOR` (la URL pública del realm, la del `iss`) y trae las claves con `VETCAT_KEYCLOAK_JWKS` (`http://keycloak:8080/...`, red interna). `scripts/arrancar-api.ps1` y un servidor estático para `entrega/consola-web` quedan como modo desarrollo en el host. Si no tienes `entrega/consola-web`, compila la consola con Flutter y copia `build/web` a esa carpeta antes de usar el perfil.
 
 | Variable | Desarrollo | Para qué |
 |---|---|---|
@@ -130,7 +130,7 @@ Cuidados:
 | Mailpit, SMTP | `MAILPIT_SMTP_PORT` (1025) | 1025 | Envío de invitaciones de la API en local, solo desarrollo |
 | pgAdmin | `PGADMIN_PORT` (5050) | 80 | Solo con `--profile admin` |
 | API | `API_PORT` (8090) | 8080 | Servicio `api`; dentro del compose usa `postgres:5432`, `keycloak:8080` y `mailpit:1025` |
-| Consola Flutter Web | `CONSOLA_PORT` (8081) | 8080 | Servicio `consola`; es el `redirect_uri` local de Keycloak |
+| Consola Flutter Web | `CONSOLA_PORT` (8081) | 8080 | Servicio `consola` (perfil `consola`; requiere `entrega/consola-web`); es el `redirect_uri` local de Keycloak |
 
 ## 4. Reglas de portabilidad
 

@@ -50,7 +50,10 @@
 .NOTES
     Antes, con Docker Desktop abierto:
 
-        docker compose -f infrastructure\docker\compose.yaml --env-file infrastructure\docker\.env up -d
+        docker compose -f infrastructure\docker\compose.yaml --env-file infrastructure\docker\.env up -d postgres postgres-init keycloak mailpit
+
+    Si el servicio `api` del compose está arriba, deténlo antes:
+        docker compose -f infrastructure\docker\compose.yaml stop api
 
     Para detener la API: Ctrl+C en esta terminal.
 #>
@@ -120,8 +123,8 @@ try {
     if ($intento.AsyncWaitHandle.WaitOne(500) -and $cliente.Connected) { $ocupado = $true }
 } catch { } finally { $cliente.Close() }
 if ($ocupado) {
-    Stop-Script ("El puerto $Puerto ya está ocupado. ¿Hay otra API corriendo en otra terminal? " +
-        "Ciérrala con Ctrl+C o usa -Puerto con otro número.")
+    Stop-Script ("El puerto $Puerto ya está ocupado. ¿Hay otra API en otra terminal o el contenedor api del compose? " +
+        "Detén el contenedor con 'docker compose -f infrastructure\docker\compose.yaml stop api' o usa -Puerto con otro número.")
 }
 
 $clave = $env:VETCAT_TOKEN_CLAVE
@@ -192,8 +195,8 @@ WHERE success AND version IS NOT NULL;
     # Sin base la API tampoco arrancaría: -IgnorarMigraciones no salta este caso,
     # solo el de la base atrasada.
     Stop-Script ("No pude conectarme a la base: $($_.Exception.Message)`n" +
-        "Levanta el stack y vuelve a correr este script:`n" +
-        "   docker compose -f infrastructure\docker\compose.yaml --env-file infrastructure\docker\.env up -d")
+        "Levanta la infraestructura y vuelve a correr este script:`n" +
+        "   docker compose -f infrastructure\docker\compose.yaml --env-file infrastructure\docker\.env up -d postgres postgres-init keycloak mailpit")
 }
 
 if ($faltan.Count) {

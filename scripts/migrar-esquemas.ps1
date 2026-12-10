@@ -14,7 +14,7 @@
       3. Deja el estado `aplicada` con su versión, o `fallida` si Flyway falla.
 
     Se puede repetir. Antes hay que tener el stack arriba y el catálogo migrado:
-        docker compose -f infrastructure\docker\compose.yaml up -d
+        docker compose -f infrastructure\docker\compose.yaml up -d postgres postgres-init
         docker compose -f infrastructure\docker\compose.yaml run --rm migraciones
 
 .EXAMPLE
