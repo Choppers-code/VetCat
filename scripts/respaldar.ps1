@@ -368,7 +368,7 @@ try {
     Invoke-Docker @('compose', '-f', $ComposeFile, '--env-file', $EnvFile, 'exec', '-T', 'postgres', 'mkdir', '-p', $dirContenedor) | Out-Null
     $dockerTocado = $true
     $idContenedor = ((Invoke-Docker @('compose', '-f', $ComposeFile, '--env-file', $EnvFile, 'ps', '-q', 'postgres')) -join '').Trim()
-    if (-not $idContenedor) { throw 'El contenedor postgres no está levantado. Corre: docker compose -f infrastructure\docker\compose.yaml up -d' }
+    if (-not $idContenedor) { throw 'El contenedor postgres no está levantado. Corre: docker compose -f infrastructure\docker\compose.yaml up -d postgres' }
 
     if ($PSCmdlet.ParameterSetName -eq 'Clinica') {
         # --- Una clínica --------------------------------------------------------

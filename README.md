@@ -32,7 +32,7 @@ Antes de empezar, elige una tarjeta en *Listo* del [tablero](https://github.com/
 | Flutter | 3.x | Fase 3, app y consola web |
 | Docker Desktop | con Compose v2 | Fase 1, stack completo |
 
-Para **solo levantar el stack local** con la carpeta `entrega/` de la entrega local (trae el build de la consola), Docker Desktop es suficiente: `docker compose up -d` arranca PostgreSQL, Keycloak, Mailpit, la API y la consola. El JDK y Flutter son para **desarrollar y recompilar**; `scripts/arrancar-api.ps1` sigue siendo el modo host.
+Para **solo levantar el stack local**, Docker Desktop es suficiente: `docker compose -f infrastructure/docker/compose.yaml --env-file infrastructure/docker/.env up -d` arranca PostgreSQL, Keycloak, Mailpit y la API. La consola es opcional y necesita la carpeta `entrega/` de la entrega local: `docker compose -f infrastructure/docker/compose.yaml --env-file infrastructure/docker/.env --profile consola up -d`. El JDK y Flutter son para **desarrollar y recompilar**; `scripts/arrancar-api.ps1` sigue siendo el modo host.
 
 `verificar-entorno.ps1` los comprueba todos y marca cuáles son obligatorios hoy.
 

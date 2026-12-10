@@ -226,6 +226,10 @@ services:
       SERVER_PORT: "8080"
       VETCAT_DB_URL: jdbc:postgresql://postgres:5432/${VETCAT_DB}
       VETCAT_KEYCLOAK_URL: http://keycloak:8080
+      # El emisor es la URL pública que el navegador ve en el token; el JWKS
+      # se pide por la red interna del compose, no por localhost (B1, #679).
+      VETCAT_KEYCLOAK_EMISOR: http://localhost:${KEYCLOAK_PORT:-8080}/realms/vetcat
+      VETCAT_KEYCLOAK_JWKS: http://keycloak:8080/realms/vetcat/protocol/openid-connect/certs
       VETCAT_SMTP_HOST: mailpit
       VETCAT_SMTP_PUERTO: "1025"
       VETCAT_SMTP_SEGURIDAD: NINGUNA
@@ -242,10 +246,11 @@ services:
       mailpit:
         condition: service_healthy
 
-  # Consola Flutter Web. Sirve el build de la entrega con el mismo
-  # consola.Dockerfile del CI; no necesita Flutter en el host. Espera a que la
-  # API esté sana para que el stack quede listo de una vez.
+  # Consola Flutter Web. Opcional: sirve el build de la entrega con el mismo
+  # consola.Dockerfile del CI, sin Flutter en el host, pero necesita
+  # entrega/consola-web (no versionado). Se pide con `--profile consola`.
   consola:
+    profiles: ["consola"]
     image: vetcat-consola:local
     build:
       context: ../..

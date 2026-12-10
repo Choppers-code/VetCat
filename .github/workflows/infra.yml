@@ -420,6 +420,45 @@ jobs:
             || falla "El token de la consola para plataforma@vetcat.dev no trae super_admin."
           echo "plataforma@vetcat.dev: uno solo, super_admin y con sesión."
 
+      - name: La API en Docker valida el token de la consola (#679)
+        if: steps.toca.outputs.hay == 'true'
+        run: |
+          set -euo pipefail
+          c="docker compose -f infrastructure/docker/compose.yaml --env-file infrastructure/docker/.env"
+          $c up -d api
+          for i in $(seq 1 60); do
+            estado=$($c ps api --format '{{.Health}}')
+            [ "$estado" = "healthy" ] && break
+            sleep 5
+          done
+          [ "$($c ps api --format '{{.Health}}')" = "healthy" ] \
+            || { $c logs api | tail -80; echo "::error::La API no quedó healthy."; exit 1; }
+          source <(grep -E '^(KEYCLOAK_ADMIN|KEYCLOAK_ADMIN_PASSWORD|VETCAT_DEMO_CONTRASENA)=' infrastructure/docker/.env)
+          kc=http://127.0.0.1:8080
+          falla() { echo "::error::$1"; exit 1; }
+          token=$(curl -sf "$kc/realms/master/protocol/openid-connect/token" \
+            -d grant_type=password -d client_id=admin-cli \
+            --data-urlencode "username=$KEYCLOAK_ADMIN" --data-urlencode "password=$KEYCLOAK_ADMIN_PASSWORD" | jq -r .access_token)
+          api() { curl -sf -H "Authorization: Bearer $token" "$@"; }
+          usuarios=$(api "$kc/admin/realms/vetcat/users?exact=true&email=plataforma@vetcat.dev")
+          id=$(echo "$usuarios" | jq -r '.[0].id')
+          # Cliente temporal con scope roles: admin-cli no trae realm_access.roles
+          # y la API respondería 403.
+          api -X POST "$kc/admin/realms/vetcat/clients" -H 'Content-Type: application/json' \
+            -d '{"clientId":"api-ci","publicClient":true,"directAccessGrantsEnabled":true,"standardFlowEnabled":false,"serviceAccountsEnabled":false,"defaultClientScopes":["roles","web-origins","acr","profile","email"]}' >/dev/null
+          limpiar() {
+            cid=$(api "$kc/admin/realms/vetcat/clients?clientId=api-ci" | jq -r '.[0].id // empty')
+            [ -z "$cid" ] || curl -sf -X DELETE -H "Authorization: Bearer $token" "$kc/admin/realms/vetcat/clients/$cid" >/dev/null
+          }
+          trap limpiar EXIT
+          jwt=$(curl -sf "$kc/realms/vetcat/protocol/openid-connect/token" \
+            -d grant_type=password -d client_id=api-ci -d username=plataforma@vetcat.dev \
+            --data-urlencode "password=$VETCAT_DEMO_CONTRASENA" | jq -r .access_token)
+          codigo=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $jwt" \
+            http://127.0.0.1:8090/api/v1/plataforma/clinicas)
+          [ "$codigo" = "200" ] || falla "La API rechazó el token ($codigo)."
+          echo "La API validó el token de la consola."
+
       - name: La cuenta de servicio rota se detecta (#656)
         if: steps.toca.outputs.hay == 'true'
         shell: pwsh
