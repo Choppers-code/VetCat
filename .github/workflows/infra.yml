@@ -279,3 +279,191 @@ jobs:
           echo "Contraseña correcta tras 5 fallos: $codigo"
           [ "$codigo" != "200" ] || falla "La cuenta no se bloqueó tras 5 intentos fallidos."
           echo "Realm correcto: política, perfil y bloqueo."
+
+  # Los .ps1 se corren en Windows PowerShell 5.1 en las laptops del equipo y no
+  # tenían ninguna revisión en el CI: un error de sintaxis solo aparecía al
+  # usarlos. Este job los analiza con el mismo intérprete (#655, #656).
+  scripts-sintaxis:
+    name: scripts de PowerShell
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: ¿Toca los scripts?
+        id: toca
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" != "pull_request" ]; then
+            echo "hay=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git fetch --no-tags origin "${{ github.base_ref }}"
+          if git diff --name-only "FETCH_HEAD...HEAD" \
+              | grep -Eq '^(scripts/|\.github/workflows/infra\.yml)'; then
+            echo "hay=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "hay=false" >> "$GITHUB_OUTPUT"
+            echo "Sin cambios en scripts/: el check se cumple sin analizar."
+          fi
+
+      # Dos reglas: que Windows PowerShell 5.1 los pueda analizar y que los que
+      # llevan acentos tengan BOM. Sin BOM, 5.1 lee el archivo como ANSI y los
+      # mensajes salen con caracteres rotos (o el script no compila).
+      - name: Analizar con Windows PowerShell 5.1
+        if: steps.toca.outputs.hay == 'true'
+        shell: powershell
+        run: |
+          $PSVersionTable.PSVersion.ToString()
+          $fallas = 0
+          foreach ($f in Get-ChildItem -Path scripts -Filter *.ps1 -Recurse) {
+            $tokens = $null; $errores = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$tokens, [ref]$errores)
+            foreach ($e in $errores) {
+              Write-Host "::error file=$($f.FullName),line=$($e.Extent.StartLineNumber)::$($e.Message)"
+              $fallas++
+            }
+            $bytes = [IO.File]::ReadAllBytes($f.FullName)
+            $bom = $bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF
+            $noAscii = @($bytes | Where-Object { $_ -gt 127 }).Count -gt 0
+            if ($noAscii -and -not $bom) {
+              Write-Host "::error file=$($f.FullName)::Tiene acentos y no tiene BOM: Windows PowerShell 5.1 lo leería como ANSI. Guárdalo como UTF-8 con BOM."
+              $fallas++
+            }
+            Write-Host "$($f.FullName): $(@($errores).Count) error(es), BOM=$bom"
+          }
+          if ($fallas) { exit 1 }
+
+  # La semilla y la cuenta de servicio se prueban contra el stack de verdad: el
+  # compose, las migraciones y Keycloak con el realm del repo. Es PowerShell 7
+  # en Linux, no 5.1, pero los dos usan las mismas llamadas (#655, #656).
+  semilla:
+    name: semilla de la demo
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: ¿Toca la semilla?
+        id: toca
+        run: |
+          if [ "${{ github.event_name }}" != "pull_request" ]; then
+            echo "hay=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git fetch --no-tags origin "${{ github.base_ref }}"
+          if git diff --name-only "FETCH_HEAD...HEAD" \
+              | grep -Eq '^(scripts/|database/|infrastructure/docker/|infrastructure/keycloak/|\.github/workflows/infra\.yml)'; then
+            echo "hay=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "hay=false" >> "$GITHUB_OUTPUT"
+            echo "Sin cambios que afecten la semilla: el check se cumple sin levantar el stack."
+          fi
+
+      - name: Levantar el stack y migrar el catálogo
+        if: steps.toca.outputs.hay == 'true'
+        run: |
+          set -euo pipefail
+          cp infrastructure/docker/.env.example infrastructure/docker/.env
+          c="docker compose -f infrastructure/docker/compose.yaml --env-file infrastructure/docker/.env"
+          $c up -d
+          for i in $(seq 1 60); do
+            estado=$($c ps keycloak --format '{{.Health}}')
+            [ "$estado" = "healthy" ] && break
+            sleep 5
+          done
+          [ "$($c ps keycloak --format '{{.Health}}')" = "healthy" ] \
+            || { $c ps -a; $c logs keycloak | tail -80; echo "::error::Keycloak no quedó healthy."; exit 1; }
+          $c run --rm migraciones
+
+      - name: Sembrar dos veces (la segunda no debe duplicar)
+        if: steps.toca.outputs.hay == 'true'
+        shell: pwsh
+        run: |
+          ./scripts/sembrar-demo.ps1
+          if ($LASTEXITCODE -ne 0) { Write-Host '::error::La primera corrida de sembrar-demo.ps1 falló.'; exit 1 }
+          ./scripts/sembrar-demo.ps1
+          if ($LASTEXITCODE -ne 0) { Write-Host '::error::La segunda corrida de sembrar-demo.ps1 falló.'; exit 1 }
+
+      - name: plataforma@vetcat.dev es super_admin y entra (#655)
+        if: steps.toca.outputs.hay == 'true'
+        run: |
+          set -euo pipefail
+          source <(grep -E '^(KEYCLOAK_ADMIN|KEYCLOAK_ADMIN_PASSWORD|VETCAT_DEMO_CONTRASENA)=' infrastructure/docker/.env)
+          kc=http://127.0.0.1:8080
+          falla() { echo "::error::$1"; exit 1; }
+          token=$(curl -sf "$kc/realms/master/protocol/openid-connect/token" \
+            -d grant_type=password -d client_id=admin-cli \
+            --data-urlencode "username=$KEYCLOAK_ADMIN" --data-urlencode "password=$KEYCLOAK_ADMIN_PASSWORD" | jq -r .access_token)
+          api() { curl -sf -H "Authorization: Bearer $token" "$@"; }
+          usuarios=$(api "$kc/admin/realms/vetcat/users?exact=true&email=plataforma@vetcat.dev")
+          [ "$(echo "$usuarios" | jq length)" = "1" ] || falla "Esperaba un solo plataforma@vetcat.dev tras dos corridas."
+          id=$(echo "$usuarios" | jq -r '.[0].id')
+          api "$kc/admin/realms/vetcat/users/$id/role-mappings/realm" | jq -e 'map(.name) | index("super_admin")' >/dev/null \
+            || falla "plataforma@vetcat.dev no tiene el rol super_admin."
+          # Inicia sesión con la contraseña de la demo.
+          curl -sf -o /dev/null "$kc/realms/vetcat/protocol/openid-connect/token" \
+            -d grant_type=password -d client_id=admin-cli \
+            -d username=plataforma@vetcat.dev --data-urlencode "password=$VETCAT_DEMO_CONTRASENA" \
+            || falla "plataforma@vetcat.dev no pudo iniciar sesión."
+          # El token que verá la API es el de la consola (vetcat-admin), y ese
+          # cliente solo entra con PKCE. Keycloak genera uno de ejemplo para el
+          # usuario: la API lee el rol de realm_access.roles (ConversionDeRoles).
+          # admin-cli no sirve para esto: no copia los roles del realm al token.
+          consola=$(api "$kc/admin/realms/vetcat/clients?clientId=vetcat-admin" | jq -r '.[0].id')
+          api "$kc/admin/realms/vetcat/clients/$consola/evaluate-scopes/generate-example-access-token?userId=$id&scope=openid" \
+            | jq -e '.realm_access.roles | index("super_admin")' >/dev/null \
+            || falla "El token de la consola para plataforma@vetcat.dev no trae super_admin."
+          echo "plataforma@vetcat.dev: uno solo, super_admin y con sesión."
+
+      - name: La cuenta de servicio rota se detecta (#656)
+        if: steps.toca.outputs.hay == 'true'
+        shell: pwsh
+        run: |
+          $envFile = 'infrastructure/docker/.env'
+          function Set-Variable-Env([string]$Nombre, [string]$Valor) {
+            $lineas = Get-Content $envFile | ForEach-Object { if ($_ -match "^$Nombre=") { "$Nombre=$Valor" } else { $_ } }
+            Set-Content -Path $envFile -Value $lineas -Encoding utf8
+          }
+          function Read-Entorno {
+            $e = @{}
+            foreach ($l in Get-Content $envFile) { if ($l -match '^\s*([A-Z][A-Z0-9_]*)=(.*)$') { $e[$Matches[1]] = $Matches[2].Trim() } }
+            return $e
+          }
+          . ./scripts/comun/cuenta-servicio.ps1
+
+          # 1. Sin secreto: no hay nada que comprobar.
+          $r = Test-CuentaServicio -Entorno (Read-Entorno)
+          if ($r.Estado -ne 'SIN_SECRETO') { Write-Host "::error::Sin secreto esperaba SIN_SECRETO y salió $($r.Estado)."; exit 1 }
+
+          # 2. El caso de down -v: un secreto que Keycloak no conoce.
+          Set-Variable-Env 'VETCAT_KEYCLOAK_ADMIN_CLIENTE' 'vetcat-backend-admin'
+          Set-Variable-Env 'VETCAT_KEYCLOAK_ADMIN_SECRETO' 'secreto-viejo-de-antes-del-down'
+          $r = Test-CuentaServicio -Entorno (Read-Entorno)
+          if ($r.Estado -ne 'RECHAZADO') { Write-Host "::error::Con un secreto viejo esperaba RECHAZADO y salió $($r.Estado): $($r.Detalle)"; exit 1 }
+          Write-Host "Secreto viejo: $($r.Detalle)"
+
+          # arrancar-api.ps1 se detiene antes de compilar y dice qué correr.
+          $salida = & pwsh -NoProfile -File ./scripts/arrancar-api.ps1 *>&1 | Out-String
+          $codigo = $LASTEXITCODE
+          Write-Host $salida
+          if ($codigo -ne 1) { Write-Host "::error::arrancar-api.ps1 debía detenerse con 1 y salió con $codigo."; exit 1 }
+          if ($salida -notmatch 'cliente-admin-keycloak\.ps1 -ActualizarEnv') {
+            Write-Host '::error::arrancar-api.ps1 no dice qué comando correr.'; exit 1
+          }
+
+          # 3. Tras recrear la cuenta con el comando que se sugiere, el token sale.
+          ./scripts/cliente-admin-keycloak.ps1 -ActualizarEnv
+          if ($LASTEXITCODE -ne 0) { Write-Host '::error::cliente-admin-keycloak.ps1 -ActualizarEnv falló.'; exit 1 }
+          $r = Test-CuentaServicio -Entorno (Read-Entorno)
+          if ($r.Estado -ne 'OK') { Write-Host "::error::Tras recrear la cuenta esperaba OK y salió $($r.Estado): $($r.Detalle)"; exit 1 }
+          Write-Host "Cuenta recreada: $($r.Detalle)"
+
+      - name: Registro del stack si algo falló
+        if: failure() && steps.toca.outputs.hay == 'true'
+        run: |
+          c="docker compose -f infrastructure/docker/compose.yaml --env-file infrastructure/docker/.env"
+          $c ps -a
+          $c logs --tail 80 keycloak postgres

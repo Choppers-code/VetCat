@@ -21,7 +21,11 @@
          que con la base atrasada arranca y falla después, en la primera consulta
          que toque una columna nueva. Si falta algo, dice qué comando correr y se
          detiene.
-      5. Corre .\gradlew.bat bootRun dentro de backend\.
+      5. Si el .env trae VETCAT_KEYCLOAK_ADMIN_SECRETO, pide un token
+         client_credentials con él. Después de `down -v` ese secreto ya no
+         sirve y el alta de clínica respondería 503 (#656): si Keycloak lo
+         rechaza, dice qué comando correr y se detiene.
+      6. Corre .\gradlew.bat bootRun dentro de backend\.
 
     Las variables quedan en la terminal desde la que se corre (igual que al
     cargarlas a mano). Solo para local.
@@ -32,6 +36,10 @@
 .PARAMETER IgnorarMigraciones
     Arranca aunque falten migraciones. Útil si a propósito se prueba contra una
     base vieja. No salta el caso de la base apagada: sin ella la API no arranca.
+
+.PARAMETER IgnorarCuentaServicio
+    Arranca aunque Keycloak rechace el secreto de la cuenta de servicio. El
+    alta de clínica fallará con 503 hasta recrearla.
 
 .EXAMPLE
     .\scripts\arrancar-api.ps1
@@ -51,7 +59,8 @@ param(
     [int]$Puerto = 8090,
     [string]$EnvFile = '',
     [string]$ComposeFile = '',
-    [switch]$IgnorarMigraciones
+    [switch]$IgnorarMigraciones,
+    [switch]$IgnorarCuentaServicio
 )
 
 $ErrorActionPreference = 'Stop'
@@ -199,7 +208,33 @@ if ($faltan.Count) {
     Write-Aviso 'Sigo por -IgnorarMigraciones.'
 }
 
-# --- 5. bootRun -------------------------------------------------------------------
+# --- 5. Cuenta de servicio de la Admin API -----------------------------------------
+. ([IO.Path]::Combine($raiz, 'scripts', 'comun', 'cuenta-servicio.ps1'))
+Write-Paso 'Reviso la cuenta de servicio de Keycloak'
+$cuenta = Test-CuentaServicio -Entorno $entorno
+switch ($cuenta.Estado) {
+    'OK' { Write-Host "   Cuenta de servicio al día: $($cuenta.Detalle)." }
+    'SIN_SECRETO' { Write-Host "   Sin secreto en el .env: la API usa el usuario admin (solo local)." }
+    'SIN_KEYCLOAK' {
+        # La API arranca sin Keycloak; lo que falla después es el inicio de sesión.
+        Write-Aviso "No pude comprobarla: $($cuenta.Detalle)"
+        Write-Aviso '¿Está arriba el stack? Sin Keycloak nadie podrá iniciar sesión.'
+    }
+    'RECHAZADO' {
+        Write-Aviso "La cuenta de servicio ya no sirve: $($cuenta.Detalle)."
+        Write-Aviso 'Con ella el alta de clínica respondería 503.'
+        Write-Host ''
+        Write-Host 'Desde la raíz del repo, recrea el cliente y guarda el secreto nuevo en el .env:' -ForegroundColor Yellow
+        Write-Host "   $ComandoCuentaServicio" -ForegroundColor Yellow
+        Write-Host 'Después vuelve a correr este script.' -ForegroundColor Yellow
+        if (-not $IgnorarCuentaServicio) {
+            Stop-Script 'No arranco la API con la cuenta de servicio rota. Para hacerlo de todos modos: -IgnorarCuentaServicio'
+        }
+        Write-Aviso 'Sigo por -IgnorarCuentaServicio.'
+    }
+}
+
+# --- 6. bootRun -------------------------------------------------------------------
 Write-Paso "Arranco la API en http://localhost:$Puerto/api/v1 (Ctrl+C para detenerla)"
 Write-Host ''
 Push-Location $backend
