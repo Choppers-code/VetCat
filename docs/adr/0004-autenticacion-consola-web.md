@@ -2,11 +2,13 @@
 
 | | |
 |---|---|
-| **Estado** | Aceptada |
+| **Estado** | Ajustada por el [ADR-0013](0013-login-propio-bff.md) |
 | **Fecha** | 2026-11-12 |
 | **Área** | 4 · Frontend, con el área 1 |
 | **Issue** | #37 |
 | **Decide** | Móvil y consola web comparten la interfaz de sesión y no la implementación: `flutter_appauth` en la app, `openid_client` en el navegador, tokens en memoria |
+
+> **Ajuste (ADR-0013, 2026-12-10).** La consola ya no habla con Keycloak: muestra el formulario propio de VetCat y la API hace de BFF contra Keycloak con el cliente confidencial `vetcat-bff`. Siguen vigentes las prohibiciones de WebView y de guardar tokens fuera de memoria; el cliente público `vetcat-admin` no se retira en este bloque.
 
 ## Contexto
 

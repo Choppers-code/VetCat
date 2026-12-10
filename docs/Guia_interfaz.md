@@ -6,7 +6,7 @@ Cómo se ve y cómo se comporta la app de VetCat, y dónde vive cada pieza. Sirv
 
 Minimalista y cálido: turquesa como color de marca, coral como acento, tarjetas redondeadas, botones y campos en forma de píldora e ilustraciones propias de un perro y un gato. Poco texto por pantalla y un solo botón principal por vista.
 
-- Las contraseñas se capturan solo en la página de Keycloak (IDA-001). La app no tiene un formulario propio de contraseña.
+- La consola captura correo y contraseña en el formulario propio de VetCat y la API los canjea en Keycloak (IDA-001, ADR-0013). La app móvil sigue pasando por la página de Keycloak hasta su bloque.
 - El nombre del producto es **VetCat**.
 - Todo el texto visible va en español, con el vocabulario del dominio: propietario, mascota, cita, consulta, cliente.
 
