@@ -217,6 +217,26 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 # --- 3. Usuarios y pertenencias -------------------------------------------------------
+# Justo después de `up -d`, Keycloak sale como «Started» pero tarda de 30 a 60 s en
+# importar el realm y aceptar conexiones: sin esta espera, la semilla falla aquí con
+# «La conexión ha terminado de forma inesperada». Se espera a que responda el realm vetcat.
+$limite = (Get-Date).AddSeconds(180)
+$avisado = $false
+while ($true) {
+    try {
+        Invoke-WebRequest -UseBasicParsing -TimeoutSec 5 `
+            -Uri "$KeycloakUrl/realms/vetcat/.well-known/openid-configuration" | Out-Null
+        break
+    } catch {
+        if ((Get-Date) -gt $limite) { break }  # el paso 3 reporta el error real
+        if (-not $avisado) {
+            Write-Host 'Espero a que Keycloak termine de arrancar (hasta 3 min)...' -ForegroundColor Yellow
+            $avisado = $true
+        }
+        Start-Sleep -Seconds 5
+    }
+}
+
 try {
     $admin = Invoke-RestMethod -Method Post -Uri "$KeycloakUrl/realms/master/protocol/openid-connect/token" `
         -ContentType 'application/x-www-form-urlencoded' -Body @{
