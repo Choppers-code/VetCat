@@ -161,7 +161,7 @@ void main() {
     tester.view.physicalSize = const Size(1400, 1000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    e.auth.alProcesar = SesionFalsa(rolesDePrueba: const {});
+    e.auth.alIniciar = SesionFalsa(rolesDePrueba: const {});
     e.sesiones.lista = [for (final id in clinicas) clinica(id, roles: roles)];
     for (final id in clinicas) {
       e.sesiones.alAbrir[id] = sesionDe(id, roles: roles, funciones: funciones);

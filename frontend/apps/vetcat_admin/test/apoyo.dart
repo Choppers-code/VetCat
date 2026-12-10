@@ -18,6 +18,8 @@ import 'package:vetcat_admin/datos/repositorio_de_plan_de_clinica.dart';
 import 'package:vetcat_admin/datos/repositorio_de_plataforma.dart';
 import 'package:vetcat_admin/datos/repositorio_de_sesion.dart';
 import 'package:vetcat_admin/datos/selector_de_imagen.dart';
+import 'package:vetcat_admin/features/sesion/acceso.dart';
+import 'package:vetcat_admin/sesion/enlace_externo_memoria.dart';
 import 'package:vetcat_admin/sesion/autenticador.dart';
 import 'package:vetcat_admin/sesion/controlador_de_sesion.dart';
 import 'package:vetcat_admin/sesion/credencial.dart';
@@ -63,20 +65,26 @@ class SesionFalsa extends SesionOidc {
 }
 
 class AutenticadorFalso implements Autenticador {
-  SesionOidc? alProcesar;
-  Object? errorAlProcesar;
+  SesionOidc? alIniciar;
+  Object? errorAlIniciar;
   int inicios = 0;
+  final List<(String, String)> intentos = [];
 
   @override
-  Future<SesionOidc?> iniciar() async {
+  Future<SesionOidc> iniciar({
+    required String correo,
+    required String contrasena,
+  }) async {
     inicios++;
-    return null;
+    intentos.add((correo, contrasena));
+    if (errorAlIniciar != null) throw errorAlIniciar!;
+    return alIniciar ?? SesionFalsa();
   }
 
   @override
-  Future<SesionOidc?> procesarCallback() async {
-    if (errorAlProcesar != null) throw errorAlProcesar!;
-    return alProcesar;
+  Future<SesionOidc?> restaurar() async {
+    if (errorAlIniciar != null) throw errorAlIniciar!;
+    return alIniciar;
   }
 }
 
@@ -584,7 +592,7 @@ Future<void> abrirConfiguracion(
   tester.view.physicalSize = const Size(1600, 1600);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  e.auth.alProcesar = SesionFalsa(rolesDePrueba: roles);
+  e.auth.alIniciar = SesionFalsa(rolesDePrueba: roles);
   e.sesiones.lista = [clinica(1, roles: roles.toList())];
   e.sesiones.alAbrir[1] = sesionDe(1, roles: roles.toList());
   await e.abrir(tester);
@@ -674,8 +682,7 @@ class RepositorioDeConfiguracionFalso implements RepositorioDeConfiguracion {
   final List<HorarioRequest> horariosCreados = [];
   final List<(int, HorarioRequest)> horariosEditados = [];
   final List<HorarioVeterinarioRequest> horariosVeterinarioCreados = [];
-  final List<(int, HorarioVeterinarioRequest)> horariosVeterinarioEditados =
-      [];
+  final List<(int, HorarioVeterinarioRequest)> horariosVeterinarioEditados = [];
 
   @override
   Future<List<Consultorio>> consultorios() async {
@@ -860,6 +867,8 @@ class RepositorioDeConfiguracionFalso implements RepositorioDeConfiguracion {
 /// Todo lo que una prueba necesita, ya conectado y sin red.
 class Entorno {
   final auth = AutenticadorFalso();
+  String emisorKeycloak = '';
+  final enlace = EnlaceExternoEnMemoria();
   final sesiones = RepositorioDeSesionFalso();
   final plataforma = RepositorioDePlataformaFalso();
   final plan = RepositorioDePlanDeClinicaFalso();
@@ -870,6 +879,8 @@ class Entorno {
 
   List<Override> get overrides => [
     autenticadorProvider.overrideWithValue(auth),
+    emisorKeycloakProvider.overrideWithValue(emisorKeycloak),
+    enlaceExternoProvider.overrideWithValue(enlace),
     repositorioDeSesionProvider.overrideWithValue(sesiones),
     repositorioDePlataformaProvider.overrideWithValue(plataforma),
     repositorioDePlanDeClinicaProvider.overrideWithValue(plan),
@@ -883,6 +894,18 @@ class Entorno {
     await tester.pumpWidget(
       ProviderScope(overrides: overrides, child: const VetcatAdmin()),
     );
+    await tester.pumpAndSettle();
+  }
+
+  /// Escribe las credenciales en el formulario de acceso y pulsa Entrar.
+  Future<void> entrar(
+    WidgetTester tester, {
+    String correo = 'dos.clinicas@vetcat.dev',
+    String clave = 'Demo-solo-local-2026',
+  }) async {
+    await tester.enterText(find.byKey(claveCorreo), correo);
+    await tester.enterText(find.byKey(claveContrasena), clave);
+    await tester.tap(find.byKey(claveEntrar));
     await tester.pumpAndSettle();
   }
 }

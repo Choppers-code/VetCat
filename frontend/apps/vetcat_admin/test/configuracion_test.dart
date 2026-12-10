@@ -14,7 +14,7 @@ void main() {
     tester.view.physicalSize = const Size(1400, 1400);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    e.auth.alProcesar = SesionFalsa(rolesDePrueba: roles);
+    e.auth.alIniciar = SesionFalsa(rolesDePrueba: roles);
     e.sesiones.lista = [clinica(1)];
     await e.abrir(tester);
     await tester.tap(
@@ -121,7 +121,7 @@ void main() {
 
   testWidgets('otro rol no ve la configuración en el menú', (tester) async {
     e.sesiones.alAbrir[1] = sesionDe(1, roles: ['recepcionista']);
-    e.auth.alProcesar = SesionFalsa(rolesDePrueba: {'recepcionista'});
+    e.auth.alIniciar = SesionFalsa(rolesDePrueba: {'recepcionista'});
     e.sesiones.lista = [
       clinica(1, roles: ['recepcionista']),
     ];

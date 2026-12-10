@@ -7,15 +7,14 @@ import '../datos/proveedores.dart';
 import '../datos/repositorio_de_sesion.dart';
 import 'autenticador.dart';
 import 'credencial.dart';
-import 'navegador.dart';
+import 'enlace_externo.dart';
 
 sealed class EstadoDeSesion {
   const EstadoDeSesion();
 }
 
-/// Restaurando la sesión o esperando el redirect de Keycloak. Con
-/// [identidad], Keycloak ya respondió y falta la lista de clínicas, que se
-/// pide con ese token.
+/// Entrando o esperando la lista de clínicas. Con [identidad], la API ya
+/// devolvió los tokens y falta la lista, que se pide con ese token.
 class SesionCargando extends EstadoDeSesion {
   const SesionCargando({this.identidad});
   final SesionOidc? identidad;
@@ -27,7 +26,7 @@ class SinSesion extends EstadoDeSesion {
   final bool fallo;
 }
 
-/// Con identidad de Keycloak y, si se eligió, una clínica abierta.
+/// Con identidad y, si se eligió, una clínica abierta.
 class ConSesion extends EstadoDeSesion {
   const ConSesion({
     required this.identidad,
@@ -65,10 +64,20 @@ class NotificadorDeSesion extends ChangeNotifier {
   void avisar() => notifyListeners();
 }
 
-final navegadorProvider = Provider<Navegador>((ref) => crearNavegador());
-
 final autenticadorProvider = Provider<Autenticador>(
-  (ref) => AutenticadorOpenId(ref.watch(navegadorProvider)),
+  (ref) => AutenticadorDeApi(ref.watch(repositorioDeAccesoProvider)),
+);
+
+/// URL pública de Keycloak (--dart-define=KEYCLOAK_EMISOR). Solo la usa el
+/// enlace de recuperación de contraseña: el login va contra la API (ADR-0013).
+const emisorKeycloakPorDefecto = String.fromEnvironment('KEYCLOAK_EMISOR');
+
+final emisorKeycloakProvider = Provider<String>(
+  (ref) => emisorKeycloakPorDefecto,
+);
+
+final enlaceExternoProvider = Provider<EnlaceExterno>(
+  (ref) => crearEnlaceExterno(),
 );
 
 final notificadorDeSesionProvider = Provider<NotificadorDeSesion>((ref) {
@@ -88,6 +97,29 @@ class ControladorDeSesion extends Notifier<EstadoDeSesion> {
     return const SesionCargando();
   }
 
+  /// En producción no hay nada que restaurar (los tokens viven en memoria y
+  /// se pierden al recargar); la implementación de pruebas puede inyectar una
+  /// sesión. Si hay una, se cargan sus clínicas como tras el login.
+  Future<void> _restaurar() async {
+    final SesionOidc? identidad;
+    try {
+      identidad = await _autenticador.restaurar();
+    } on Object {
+      _publicar(const SinSesion(fallo: true));
+      return;
+    }
+    if (identidad == null) {
+      _publicar(const SinSesion());
+      return;
+    }
+    _publicar(SesionCargando(identidad: identidad));
+    try {
+      await _cargarClinicas(identidad);
+    } on Object {
+      _publicar(const SinSesion(fallo: true));
+    }
+  }
+
   Autenticador get _autenticador => ref.read(autenticadorProvider);
   RepositorioDeSesion get _repositorio => ref.read(repositorioDeSesionProvider);
 
@@ -96,28 +128,36 @@ class ControladorDeSesion extends Notifier<EstadoDeSesion> {
     ref.read(notificadorDeSesionProvider).avisar();
   }
 
-  Future<void> _restaurar() async {
+  /// Entra con correo y contraseña contra la API (ADR-0013). Devuelve el aviso
+  /// de error, o `null` si entró y se cargaron sus clínicas.
+  Future<String?> iniciar(String correo, String contrasena) async {
+    _publicar(const SesionCargando());
+    final SesionOidc identidad;
     try {
-      final identidad = await _autenticador.procesarCallback();
-      if (identidad == null) {
-        _publicar(const SinSesion());
-        return;
-      }
-      _publicar(SesionCargando(identidad: identidad));
+      identidad = await _autenticador.iniciar(
+        correo: correo.trim(),
+        contrasena: contrasena,
+      );
+    } on ErrorDeApi catch (error) {
+      _publicar(const SinSesion(fallo: true));
+      // El 429 se distingue del resto; nunca se revela si el correo existe.
+      return error.codigoHttp == 429
+          ? mensajeDeDemasiadosIntentos
+          : mensajeDeAccesoFallido;
+    } on Object {
+      // El mismo aviso para correo inexistente, contraseña mala o API caída:
+      // el formulario nunca revela cuál fue.
+      _publicar(const SinSesion(fallo: true));
+      return mensajeDeAccesoFallido;
+    }
+    _publicar(SesionCargando(identidad: identidad));
+    try {
       await _cargarClinicas(identidad);
     } on Object {
       _publicar(const SinSesion(fallo: true));
+      return mensajeDeAccesoFallido;
     }
-  }
-
-  /// Manda al inicio de sesión de Keycloak. En web la página se va.
-  Future<void> iniciar() async {
-    _publicar(const SesionCargando());
-    try {
-      await _autenticador.iniciar();
-    } on Object {
-      _publicar(const SinSesion(fallo: true));
-    }
+    return null;
   }
 
   Future<void> _cargarClinicas(SesionOidc identidad) async {
@@ -198,8 +238,9 @@ class ControladorDeSesion extends Notifier<EstadoDeSesion> {
   /// La sesión de identidad ya no se puede recuperar.
   void expirar() => _publicar(const SinSesion());
 
-  /// Borra los tokens primero y después cierra en Keycloak, para que un fallo
-  /// del navegador no deje credenciales en memoria (IDA-004).
+  /// Borra los tokens primero y después revoca la sesión en Keycloak a través
+  /// de la API, para que un fallo de red no deje credenciales en memoria
+  /// (IDA-004).
   Future<void> cerrar() async {
     final actual = state;
     _publicar(const SinSesion());
@@ -207,7 +248,7 @@ class ControladorDeSesion extends Notifier<EstadoDeSesion> {
       try {
         await actual.identidad.cerrar();
       } on Object {
-        // La sesión local ya no existe; la de Keycloak vence sola.
+        // La sesión local ya no existe; el refresco vence solo en Keycloak.
       }
     }
   }

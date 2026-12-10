@@ -9,7 +9,7 @@ void main() {
   setUp(() => e = Entorno());
 
   Future<void> abrirMiPlan(WidgetTester tester) async {
-    e.auth.alProcesar = SesionFalsa(rolesDePrueba: {'clinica_admin'});
+    e.auth.alIniciar = SesionFalsa(rolesDePrueba: {'clinica_admin'});
     e.sesiones.lista = [clinica(1)];
     await e.abrir(tester);
     await tester.tap(

@@ -110,7 +110,7 @@ void main() {
   });
 
   Future<ProviderContainer> abrir(WidgetTester tester) async {
-    e.auth.alProcesar = SesionFalsa(rolesDePrueba: {'clinica_admin'});
+    e.auth.alIniciar = SesionFalsa(rolesDePrueba: {'clinica_admin'});
     e.sesiones.lista = [clinica(1)];
     await tester.pumpWidget(
       ProviderScope(

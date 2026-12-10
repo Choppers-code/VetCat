@@ -167,7 +167,7 @@ Future<void> abrirAgenda(
   tester.view.physicalSize = const Size(1400, 1000);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  e.auth.alProcesar = SesionFalsa(
+  e.auth.alIniciar = SesionFalsa(
     rolesDePrueba: roles.toSet(),
     acceso: tokenCon(sujeto),
   );

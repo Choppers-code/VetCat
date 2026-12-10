@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:vetcat_admin/navegacion/destinos.dart';
 import 'package:vetcat_admin/features/sesion/acceso.dart';
 import 'package:vetcat_admin/sesion/controlador_de_sesion.dart';
+import 'package:vetcat_admin/sesion/credencial.dart';
 import 'package:vetcat_admin/sesion/token_en_memoria.dart';
 import 'package:vetcat_core/vetcat_core.dart';
 
@@ -14,25 +15,97 @@ void main() {
   late Entorno e;
   setUp(() => e = Entorno());
 
-  testWidgets('sin callback, muestra el acceso', (tester) async {
+  testWidgets('sin sesión, muestra el formulario de acceso', (tester) async {
     await e.abrir(tester);
 
-    expect(find.text('Entrar con Keycloak'), findsOneWidget);
+    expect(find.byKey(claveCorreo), findsOneWidget);
+    expect(find.byKey(claveContrasena), findsOneWidget);
+    expect(find.byKey(claveEntrar), findsOneWidget);
   });
 
-  testWidgets('si el callback falla, avisa sin revelar el motivo', (
-    tester,
-  ) async {
-    e.auth.errorAlProcesar = StateError('detalle interno');
+  testWidgets('si el login falla, avisa sin revelar el motivo', (tester) async {
+    e.auth.errorAlIniciar = StateError('detalle interno');
 
     await e.abrir(tester);
 
+    expect(find.byKey(claveError), findsOneWidget);
     expect(find.text(mensajeDeAccesoFallido), findsOneWidget);
     expect(find.textContaining('detalle interno'), findsNothing);
   });
 
+  testWidgets('las credenciales escritas llegan al autenticador', (
+    tester,
+  ) async {
+    await e.abrir(tester);
+
+    await e.entrar(tester, correo: 'recepcion@vetcat.dev', clave: 'otra-clave');
+
+    expect(e.auth.intentos, [('recepcion@vetcat.dev', 'otra-clave')]);
+  });
+
+  testWidgets('el enlace de recuperación abre el flujo de Keycloak', (
+    tester,
+  ) async {
+    e.emisorKeycloak = 'http://keycloak/realms/vetcat';
+    await e.abrir(tester);
+
+    await tester.tap(find.byKey(claveRecuperar));
+    await tester.pumpAndSettle();
+
+    expect(
+      e.enlace.abiertos.single.toString(),
+      'http://keycloak/realms/vetcat/login-actions/reset-credentials?client_id=vetcat-admin',
+    );
+  });
+
+  testWidgets('tras un fallo no conserva la contraseña', (tester) async {
+    await e.abrir(tester);
+    e.auth.errorAlIniciar = const ErrorDeApi(
+      tipo: TipoDeError.noAutenticado,
+      mensaje: 'Correo o contraseña incorrectos',
+    );
+
+    await e.entrar(tester, clave: 'secreto-que-no-debe-quedar');
+
+    final campo = tester.widget<EditableText>(
+      find.descendant(
+        of: find.byKey(claveContrasena),
+        matching: find.byType(EditableText),
+      ),
+    );
+    expect(campo.controller.text, isEmpty);
+  });
+
+  testWidgets('un 429 explica el límite sin revelar el correo', (tester) async {
+    await e.abrir(tester);
+    e.auth.errorAlIniciar = const ErrorDeApi(
+      tipo: TipoDeError.desconocido,
+      mensaje: 'Demasiadas peticiones',
+      codigoHttp: 429,
+    );
+
+    await e.entrar(tester);
+
+    expect(find.text(mensajeDeDemasiadosIntentos), findsOneWidget);
+    expect(find.textContaining('demo@vetcat.dev'), findsNothing);
+  });
+
+  testWidgets('un login rechazado muestra el aviso único', (tester) async {
+    await e.abrir(tester);
+    e.auth.errorAlIniciar = const ErrorDeApi(
+      tipo: TipoDeError.noAutenticado,
+      mensaje: 'Correo o contraseña incorrectos',
+    );
+
+    await e.entrar(tester);
+
+    expect(find.byKey(claveError), findsOneWidget);
+    expect(find.text(mensajeDeAccesoFallido), findsOneWidget);
+    expect(find.textContaining('Correo o contraseña'), findsNothing);
+  });
+
   testWidgets('super_admin ve las áreas de plataforma', (tester) async {
-    e.auth.alProcesar = SesionFalsa();
+    e.auth.alIniciar = SesionFalsa();
 
     await e.abrir(tester);
 
@@ -44,7 +117,7 @@ void main() {
   testWidgets('clinica_admin con una clínica la abre y ve «Mi plan»', (
     tester,
   ) async {
-    e.auth.alProcesar = SesionFalsa(rolesDePrueba: {'clinica_admin'});
+    e.auth.alIniciar = SesionFalsa(rolesDePrueba: {'clinica_admin'});
     e.sesiones.lista = [clinica(1)];
     e.sesiones.alAbrir[1] = sesionDe(1);
 
@@ -63,7 +136,7 @@ void main() {
   testWidgets('una ruta de plataforma sin rol muestra «No tienes permiso»', (
     tester,
   ) async {
-    e.auth.alProcesar = SesionFalsa(rolesDePrueba: {'clinica_admin'});
+    e.auth.alIniciar = SesionFalsa(rolesDePrueba: {'clinica_admin'});
     e.sesiones.lista = [clinica(1)];
     await e.abrir(tester);
 
@@ -74,18 +147,18 @@ void main() {
     expect(find.text('No tienes permiso'), findsOneWidget);
   });
 
-  testWidgets('cerrar sesión olvida los tokens y cierra en Keycloak', (
+  testWidgets('cerrar sesión olvida los tokens y cierra en la API', (
     tester,
   ) async {
     final identidad = SesionFalsa();
-    e.auth.alProcesar = identidad;
+    e.auth.alIniciar = identidad;
     await e.abrir(tester);
 
     await tester.tap(find.text('Cerrar sesión'));
     await tester.pumpAndSettle();
 
     expect(identidad.cierres, 1);
-    expect(find.text('Entrar con Keycloak'), findsOneWidget);
+    expect(find.byKey(claveCorreo), findsOneWidget);
   });
 
   group('TokenEnMemoria', () {
@@ -96,7 +169,7 @@ void main() {
     Future<void> abrirContenedor() async {
       identidad = SesionFalsa(rolesDePrueba: {'clinica_admin'});
       e = Entorno()
-        ..auth.alProcesar = identidad
+        ..auth.alIniciar = identidad
         ..sesiones.lista = [clinica(1)]
         ..sesiones.alAbrir[1] = sesionDe(1, token: 'token-clinica');
       contenedor = ProviderContainer(overrides: e.overrides);

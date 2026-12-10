@@ -35,10 +35,6 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: Rutas.acceso, builder: (_, _) => const PantallaDeAcceso()),
       GoRoute(path: Rutas.espera, builder: (_, _) => const PantallaDeEspera()),
       GoRoute(
-        path: Rutas.callback,
-        builder: (_, _) => const PantallaDeEspera(),
-      ),
-      GoRoute(
         path: Rutas.sinPermiso,
         builder: (_, _) => const PantallaSinPermiso(),
       ),

@@ -11,6 +11,8 @@ import 'modelos_de_inventario.dart';
 import 'modelos_de_personal.dart';
 import 'modelos_de_plan.dart';
 import 'modelos_de_plataforma.dart';
+import '../sesion/sin_token.dart';
+import 'repositorio_de_acceso.dart';
 import 'repositorio_de_caja.dart';
 import 'repositorio_de_configuracion.dart';
 import 'repositorio_de_inventario.dart';
@@ -28,6 +30,16 @@ final apiProvider = Provider<ApiCliente>(
 
 final repositorioDeSesionProvider = Provider<RepositorioDeSesion>(
   (ref) => RepositorioDeSesion(ref.watch(apiProvider)),
+);
+
+/// Cliente del login: sin token, porque las credenciales o el refresco van en
+/// el cuerpo (ADR-0013).
+final apiDeAccesoProvider = Provider<ApiCliente>(
+  (ref) => ApiCliente.desdeEntorno(tokens: const SinToken()),
+);
+
+final repositorioDeAccesoProvider = Provider<RepositorioDeAcceso>(
+  (ref) => RepositorioDeAcceso(ref.watch(apiDeAccesoProvider)),
 );
 
 final repositorioDePlataformaProvider = Provider<RepositorioDePlataforma>(

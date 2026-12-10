@@ -11,7 +11,7 @@ void main() {
     tester.view.physicalSize = const Size(1400, 1400);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    e.auth.alProcesar = SesionFalsa();
+    e.auth.alIniciar = SesionFalsa();
     await e.abrir(tester);
     await tester.tap(
       find.descendant(

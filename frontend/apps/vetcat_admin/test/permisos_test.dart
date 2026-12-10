@@ -6,23 +6,13 @@ import 'package:vetcat_admin/sesion/controlador_de_sesion.dart';
 import 'apoyo.dart';
 
 void main() {
-  test('sin sesión todo va al acceso, salvo el callback', () {
+  test('sin sesión todo va al acceso', () {
     expect(redirigir(const SinSesion(), Uri.parse('/')), Rutas.acceso);
     expect(redirigir(const SinSesion(), Uri.parse(Rutas.acceso)), isNull);
-    expect(redirigir(const SinSesion(), Uri.parse(Rutas.callback)), isNull);
   });
 
-  test('mientras se restaura la sesión se queda en la espera', () {
+  test('mientras se entra se queda en la espera', () {
     expect(redirigir(const SesionCargando(), Uri.parse('/')), Rutas.espera);
-    expect(
-      redirigir(const SesionCargando(), Uri.parse(Rutas.callback)),
-      isNull,
-    );
-  });
-
-  test('el callback con sesión vuelve al inicio', () {
-    final estado = ConSesion(identidad: SesionFalsa(), clinicas: const []);
-    expect(redirigir(estado, Uri.parse(Rutas.callback)), Rutas.inicio);
   });
 
   test('el área de plataforma exige super_admin', () {
@@ -61,7 +51,10 @@ void main() {
     expect(redirigir(sinClinica, Uri.parse(Rutas.personal)), Rutas.clinicas);
     expect(redirigir(conClinica, Uri.parse(Rutas.personal)), isNull);
     expect(redirigir(otroRol, Uri.parse(Rutas.personal)), Rutas.sinPermiso);
-    expect(redirigir(sinClinica, Uri.parse(Rutas.configuracion)), Rutas.clinicas);
+    expect(
+      redirigir(sinClinica, Uri.parse(Rutas.configuracion)),
+      Rutas.clinicas,
+    );
     expect(redirigir(conClinica, Uri.parse(Rutas.configuracion)), isNull);
     expect(
       redirigir(otroRol, Uri.parse(Rutas.configuracion)),
