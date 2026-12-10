@@ -212,6 +212,34 @@ try {
     Add-Resultado '4. Audiencia' 'FALLA' $_.Exception.Message
 }
 
+# --- 4b. Rol de realm que la API lee del token de identidad --------------------------
+# Con fullScopeAllowed=false el token solo lleva los roles declarados en los scope
+# mappings del cliente. La API solo usa super_admin del token de identidad
+# (plataforma); los roles de clínica vienen del token de tenant (ADR-0003).
+function ConvertTo-JsonArreglo($Elementos) {
+    # -InputObject evita que Windows PowerShell 5.1 convierta un arreglo de un
+    # solo elemento en un objeto suelto.
+    return (ConvertTo-Json -InputObject @($Elementos) -Depth 5 -Compress)
+}
+try {
+    $rol = Invoke-RestMethod -Uri "$base/roles/super_admin" -Headers $auth
+    $destino = "$base/clients/$clienteId/scope-mappings/realm"
+    $actuales = @(Invoke-RestMethod -Uri $destino -Headers $auth | ForEach-Object { $_ })
+    $sobran = @($actuales | Where-Object { $_.name -ne 'super_admin' })
+    $faltan = if (@($actuales | Where-Object { $_.name -eq 'super_admin' }).Count) { @() } else { @($rol) }
+    if ($sobran.Count) {
+        Invoke-RestMethod -Method Delete -Uri $destino -Headers $auth -ContentType 'application/json' `
+            -Body (ConvertTo-JsonArreglo $sobran) | Out-Null
+    }
+    if ($faltan.Count) {
+        Invoke-RestMethod -Method Post -Uri $destino -Headers $auth -ContentType 'application/json' `
+            -Body (ConvertTo-JsonArreglo $faltan) | Out-Null
+    }
+    Add-Resultado '4b. Rol de realm' 'OK' 'super_admin en el scope del cliente'
+} catch {
+    Add-Resultado '4b. Rol de realm' 'FALLA' $_.Exception.Message
+}
+
 # --- 5. Secreto ---------------------------------------------------------------------
 try {
     if ($RegenerarSecreto) {
@@ -248,9 +276,9 @@ if (-not $Clave) {
         $carga = ConvertFrom-Base64Url ($token.access_token.Split('.')[1]) | ConvertFrom-Json
         $audiencias = @($carga.aud)
         if ($audiencias -notcontains 'vetcat-api') { throw "el token no trae la audiencia vetcat-api (trae: $($audiencias -join ', '))" }
-        $roles = @($carga.realm_access.roles)
-        if (-not $roles) { throw 'el token no trae realm_access.roles: falta el scope roles' }
-        Add-Resultado '6. Canje' 'OK' "$Usuario entra con vetcat-bff (aud vetcat-api, roles: $($roles -join ', '))"
+        $roles = @($carga.realm_access.roles | Where-Object { $_ })
+        $detalleRoles = if ($roles.Count) { $roles -join ', ' } else { 'ninguno de realm' }
+        Add-Resultado '6. Canje' 'OK' "$Usuario entra con vetcat-bff (aud vetcat-api; roles: $detalleRoles)"
 
         $renovado = Invoke-Token @{
             grant_type = 'refresh_token'; client_id = $Cliente; client_secret = $secreto; refresh_token = $token.refresh_token
