@@ -22,6 +22,9 @@
            recepcion@vetcat.dev      recepcionista en Norte
            cliente@vetcat.dev        cliente en Norte
            sin.clinica@vetcat.dev    ninguna: es la cuenta que canjea el código
+           plataforma@vetcat.dev     super_admin (rol del realm, sin clínica):
+                                     entra al área de la plataforma de la
+                                     consola y da de alta clínicas (CLI-001)
 
       4. Propietarios y mascotas: Ana Torres (Luna y Rocky) y Beto Ruiz (Michi)
          en Norte; Carla Mendez (Nube) en Sur.
@@ -36,6 +39,9 @@
          «sin clínicas», así que el canje se puede enseñar otra vez. El código se
          imprime al final; para otro sin resembrar, corre ese script solo.
 
+    Además avisa (sin fallar) si el secreto de la cuenta de servicio del .env
+    ya no sirve, como pasa después de `down -v` (#656).
+
     Con eso la demo tiene el paso 3 (elegir entre dos clínicas), el 4 y el 5
     (búsqueda, ficha y alta), el 6 (el 404 se enseña con Beto, id 2: el id 1
     existe en las dos clínicas), el 7 (el cliente recibe 403) y el 8 (al final
@@ -45,7 +51,7 @@
     no esté en localhost. No necesita la API levantada.
 
 .PARAMETER Contrasena
-    La misma para los cuatro usuarios. Solo local. Si no se pasa, se lee de
+    La misma para los cinco usuarios. Solo local. Si no se pasa, se lee de
     VETCAT_DEMO_CONTRASENA en el .env.
 
 .EXAMPLE
@@ -81,14 +87,18 @@ $OutputEncoding = New-Object System.Text.UTF8Encoding($false)
 $resultados = New-Object System.Collections.Generic.List[object]
 function Add-Resultado([string]$Paso, [string]$Estado, [string]$Detalle) {
     $resultados.Add([pscustomobject]@{ Paso = $Paso; Estado = $Estado; Detalle = $Detalle })
-    $color = if ($Estado -eq 'OK') { 'Green' } else { 'Red' }
+    $color = switch ($Estado) { 'OK' { 'Green' } 'AVISO' { 'Yellow' } default { 'Red' } }
     Write-Host ("[{0}] {1} — {2}" -f $Estado, $Paso, $Detalle) -ForegroundColor $color
 }
 function Show-Resumen {
-    $fallas = @($resultados | Where-Object { $_.Estado -ne 'OK' }).Count
+    # Un AVISO no es falla de la semilla: los datos quedaron bien sembrados.
+    $fallas = @($resultados | Where-Object { $_.Estado -notin 'OK', 'AVISO' }).Count
     $ok = @($resultados | Where-Object { $_.Estado -eq 'OK' }).Count
+    $avisos = @($resultados | Where-Object { $_.Estado -eq 'AVISO' }).Count
     Write-Host ''
-    Write-Host ("Resumen: {0} OK, {1} fallas." -f $ok, $fallas) -ForegroundColor $(if ($fallas) { 'Red' } else { 'Green' })
+    $texto = "Resumen: {0} OK, {1} fallas." -f $ok, $fallas
+    if ($avisos) { $texto += " $avisos aviso(s): léelos arriba." }
+    Write-Host $texto -ForegroundColor $(if ($fallas) { 'Red' } elseif ($avisos) { 'Yellow' } else { 'Green' })
     if ($fallas) { exit 1 } else { exit 0 }
 }
 
@@ -138,7 +148,11 @@ $usuarios = @(
        Roles = @(@{ Clinica = 'Veterinaria Norte'; Rol = 'cliente' }) },
     # Sin pertenencias: entra con el token de identidad y canjea el código del paso 7.
     @{ Correo = 'sin.clinica@vetcat.dev'; Nombre = 'Demo'; Apellido = 'Sin Clinica'
-       Roles = @() }
+       Roles = @() },
+    # super_admin es el único rol que se toma del realm (ADR-0003): no lleva filas en
+    # catalogo.usuario_clinica. Sin él nadie entra al área de la plataforma (#655).
+    @{ Correo = 'plataforma@vetcat.dev'; Nombre = 'Demo'; Apellido = 'Plataforma'
+       Roles = @(); RolesRealm = @('super_admin') }
 )
 
 Write-Host ''
@@ -238,9 +252,24 @@ foreach ($u in $usuarios) {
         Invoke-RestMethod -Method Put -Uri "$base/users/$sub/reset-password" -Headers $auth -ContentType 'application/json' `
             -Body (@{ type = 'password'; value = $Contrasena; temporary = $false } | ConvertTo-Json) | Out-Null
 
+        if ($u.RolesRealm) {
+            # Solo se asigna lo que falta: la segunda corrida no toca nada.
+            $actuales = @(Invoke-RestMethod -Uri "$base/users/$sub/role-mappings/realm" -Headers $auth | ForEach-Object { $_ } |
+                ForEach-Object { $_.name })
+            $faltan = @($u.RolesRealm | Where-Object { $_ -notin $actuales } |
+                ForEach-Object { Invoke-RestMethod -Uri "$base/roles/$_" -Headers $auth })
+            if ($faltan.Count -gt 0) {
+                Invoke-RestMethod -Method Post -Uri "$base/users/$sub/role-mappings/realm" -Headers $auth `
+                    -ContentType 'application/json' -Body (ConvertTo-Json -InputObject $faltan -Depth 5) | Out-Null
+            }
+        }
         if ($u.Roles.Count -eq 0) {
-            # Su pertenencia la crea el canje y la quita codigo-vinculacion-demo.ps1 (paso 7).
-            Add-Resultado "3. $correo" 'OK' 'sin clínicas'
+            if ($u.RolesRealm) {
+                Add-Resultado "3. $correo" 'OK' ("{0} (rol del realm, sin clínicas)" -f ($u.RolesRealm -join ', '))
+            } else {
+                # Su pertenencia la crea el canje y la quita codigo-vinculacion-demo.ps1 (paso 7).
+                Add-Resultado "3. $correo" 'OK' 'sin clínicas'
+            }
             continue
         }
         # El nombre sale en documentos como la receta (V12, #408).
@@ -257,6 +286,20 @@ SELECT 'ok';
     } catch {
         Add-Resultado "3. $($u.Correo)" 'FALLA' $_.Exception.Message
     }
+}
+
+# --- 3b. Cuenta de servicio de la Admin API (#656) ------------------------------------
+# Después de `down -v` el secreto del .env ya no sirve y el alta de clínica de la API
+# respondería 503. No es falla de la semilla, pero conviene enterarse aquí.
+. ([IO.Path]::Combine($raiz, 'scripts', 'comun', 'cuenta-servicio.ps1'))
+$cuenta = Test-CuentaServicio -Entorno $entorno -KeycloakUrl $KeycloakUrl
+switch ($cuenta.Estado) {
+    'OK' { Add-Resultado '3b. Cuenta de servicio' 'OK' $cuenta.Detalle }
+    'SIN_SECRETO' { Add-Resultado '3b. Cuenta de servicio' 'OK' $cuenta.Detalle }
+    'RECHAZADO' {
+        Add-Resultado '3b. Cuenta de servicio' 'AVISO' "$($cuenta.Detalle). Antes de arrancar la API corre: $ComandoCuentaServicio"
+    }
+    default { Add-Resultado '3b. Cuenta de servicio' 'AVISO' $cuenta.Detalle }
 }
 
 # --- 4. Propietarios y mascotas de la demo -----------------------------------------
@@ -463,7 +506,8 @@ WHERE EXISTS (
 }
 
 Write-Host ''
-Write-Host "Contraseña de los cuatro usuarios: $Contrasena" -ForegroundColor Cyan
+Write-Host "Contraseña de los cinco usuarios: $Contrasena" -ForegroundColor Cyan
+Write-Host 'Plataforma: plataforma@vetcat.dev entra a la consola (http://localhost:8081) y ve «Clínicas de la plataforma».' -ForegroundColor Cyan
 if ($codigo) {
     Write-Host "Canje: entra con sin.clinica@vetcat.dev y escribe $codigo. Sirve una vez; otro: .\scripts\codigo-vinculacion-demo.ps1" -ForegroundColor Cyan
 }
