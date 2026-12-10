@@ -61,7 +61,7 @@ docker compose -f $c --env-file $e logs --tail 80 keycloak
 **Arreglar.**
 - **Contenedor detenido o enfermo:** `docker compose -f $c --env-file $e restart keycloak` y espera a que salga *healthy*: tarda de 20 a 60 s.
 - **No arranca por la base:** es el caso 1.
-- **Arranca pero el alta de clínicas sigue en 503:** la API no consigue token de la Admin API. El log de la API dice `La Admin API de Keycloak falló en TOKEN: status 401`. Pasa cuando se borró el realm (por ejemplo con `down -v`) y el `.env` conserva un secreto viejo. Corre `.\scripts\cliente-admin-keycloak.ps1 -ActualizarEnv` y reinicia la API (#656).
+- **Arranca pero el alta de clínicas sigue en 503:** la API no consigue token de la Admin API. El log de la API dice `La Admin API de Keycloak falló en TOKEN: status 401`. Pasa cuando se borró el realm (por ejemplo con `down -v`) y el `.env` conserva un secreto viejo. Corre `.\scripts\cliente-admin-keycloak.ps1 -ActualizarEnv` y vuelve a crear la API para que lea el `.env` nuevo: `docker compose -f $c --env-file $e up -d api` (#656, #678). `restart api` no sirve, porque no vuelve a leer el `.env`. En modo host, detén `arrancar-api.ps1` y córrelo de nuevo.
 
 **Comprobar.** `/health/ready` da `UP`, un usuario inicia sesión en la consola y el alta de una clínica de prueba responde 201.
 
