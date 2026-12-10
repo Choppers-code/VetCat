@@ -136,7 +136,7 @@ class SesionServiceTest {
 
   @Test
   void abre_sesion_con_los_roles_efectivos_de_esa_clinica() {
-    SesionResponse respuesta = sesion.abrir(conDosClinicas, clinicaActiva);
+    SesionDeClinicaResponse respuesta = sesion.abrir(conDosClinicas, clinicaActiva);
 
     TokenTenant leido = tokens.validar(respuesta.token());
     assertThat(leido.sujeto()).isEqualTo(conDosClinicas.toString());
@@ -150,7 +150,7 @@ class SesionServiceTest {
     jdbc.update(
         "UPDATE catalogo.clinica SET plan_id = ? WHERE id = ?", planConVentas, clinicaActiva);
 
-    SesionResponse respuesta = sesion.abrir(conDosClinicas, clinicaActiva);
+    SesionDeClinicaResponse respuesta = sesion.abrir(conDosClinicas, clinicaActiva);
 
     assertThat(respuesta.funciones()).containsExactly("turno_caja", "ventas");
   }
@@ -160,7 +160,7 @@ class SesionServiceTest {
     jdbc.update(
         "UPDATE catalogo.clinica SET plan_id = ? WHERE id = ?", planSoloInventario, clinicaActiva);
 
-    SesionResponse respuesta = sesion.abrir(conDosClinicas, clinicaActiva);
+    SesionDeClinicaResponse respuesta = sesion.abrir(conDosClinicas, clinicaActiva);
 
     assertThat(respuesta.funciones()).isEmpty();
   }
@@ -169,7 +169,7 @@ class SesionServiceTest {
   void sin_plan_la_sesion_no_trae_funciones() {
     jdbc.update("UPDATE catalogo.clinica SET plan_id = NULL WHERE id = ?", clinicaActiva);
 
-    SesionResponse respuesta = sesion.abrir(conDosClinicas, clinicaActiva);
+    SesionDeClinicaResponse respuesta = sesion.abrir(conDosClinicas, clinicaActiva);
 
     assertThat(respuesta.funciones()).isEmpty();
   }

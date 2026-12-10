@@ -33,6 +33,10 @@ Un cambio no se considera terminado si solo se probó en local. La Definition of
 
 **Variables de entorno.** El contrato completo está en `infrastructure/docker/.env.example`, que es la fuente de la tabla: si una variable no está en los dos sitios, uno de los dos está mal. El compose arranca la API como servicio `api`. La consola es el servicio `consola`, en el perfil `consola` porque sirve el build de `entrega/consola-web` (no versionado): `up -d` levanta la API y `--profile consola` añade la consola. La API valida el token con `VETCAT_KEYCLOAK_EMISOR` (la URL pública del realm, la del `iss`) y trae las claves con `VETCAT_KEYCLOAK_JWKS` (`http://keycloak:8080/...`, red interna). `scripts/arrancar-api.ps1` y un servidor estático para `entrega/consola-web` quedan como modo desarrollo en el host. Si no tienes `entrega/consola-web`, compila la consola con Flutter y copia `build/web` a esa carpeta antes de usar el perfil.
 
+**Cabeceras del proxy y límite de intentos (#690).** `server.forward-headers-strategy` sale de `VETCAT_FORWARD_HEADERS`, por defecto `none`: la API ignora `X-Forwarded-For`/`Proto` y el límite de login cuenta la IP de la conexión. En nube se pone `native` (Tomcat) **solo** si hay un ingress o balanceador propio que **sobrescribe** esas cabeceras; si el proxy las deja pasar tal cual, cualquiera puede falsear su IP y saltarse el límite. `framework` (ForwardedHeaderFilter) es la alternativa cuando el despliegue no usa Tomcat embebido.
+
+`POST /api/v1/sesion` cuenta 10 intentos por minuto y por IP (`VETCAT_LIMITE_LOGIN_MAXIMO`/`VETCAT_LIMITE_LOGIN_VENTANA`), en memoria y por instancia, y responde `429` con `Retry-After`. Detrás de NAT varios usuarios comparten IP y pueden agotar la ventana entre todos: Keycloak además bloquea por cuenta y en nube conviene complementarlo en la puerta de entrada. `/renovar` y `/cerrar` no usan ese cubo: llevan un token de refresco de alta entropía y cerrar es idempotente; si aparece abuso, se les pone uno propio.
+
 | Variable | Desarrollo | Para qué |
 |---|---|---|
 | `POSTGRES_SUPERUSER` | `postgres` | Superusuario de la instancia; solo administración |
@@ -78,6 +82,7 @@ Un cambio no se considera terminado si solo se probó en local. La Definition of
 | `VETCAT_TOKEN_CLAVE` | valor local de 32+ bytes | Clave HMAC del token de tenant; la API no arranca sin ella |
 | `VETCAT_TOKEN_KID` | `dev-1` | Identificador de la clave actual; para rotar por entorno, en minúsculas y sin guiones (ver abajo) |
 | `VETCAT_DB_URL` | `jdbc:postgresql://localhost:5432/vetcat_db` | URL JDBC de la API; su puerto es el de `POSTGRES_PORT` |
+| `VETCAT_FORWARD_HEADERS` | `none` | Cómo lee la API `X-Forwarded-For`/`Proto`: `none`, `native` o `framework`. En nube, `native` solo detrás de un proxy propio |
 | `VETCAT_DEMO_CONTRASENA` | `Demo-solo-local-2026` | Contraseña de los usuarios de `sembrar-demo.ps1`; solo local |
 | `PGADMIN_PORT` | `5050` | pgAdmin, solo con el perfil `admin` |
 | `PGADMIN_DEFAULT_EMAIL` | `admin@vetcat.dev` | Cuenta de pgAdmin; rechaza dominios reservados como `.local` |

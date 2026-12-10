@@ -9,5 +9,5 @@ import java.util.List;
  * @param funciones funciones del plan que la clínica tiene activas, ya con sus requisitos; la app
  *     las usa para ocultar opciones, el backend las vuelve a comprobar en cada petición
  */
-public record SesionResponse(
+public record SesionDeClinicaResponse(
     String token, Long clinicaId, String nombre, List<String> roles, List<String> funciones) {}

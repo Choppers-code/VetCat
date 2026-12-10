@@ -2603,6 +2603,106 @@ paths:
         '422':
           $ref: '#/components/responses/EntradaInvalida'
 
+  /sesion:
+    post:
+      summary: Iniciar sesión con el formulario propio.
+      description: >-
+        Público. La consola y la app mandan correo y contraseña; la API los
+        canjea en Keycloak con el cliente confidencial vetcat-bff (ADR-0013) y
+        devuelve los tokens. Un correo inexistente y una contraseña mala
+        responden el mismo 401. Si la contraseña es correcta pero la cuenta tiene
+        acciones pendientes, responde 403. Límite de intentos por IP con 429 y
+        Retry-After.
+      operationId: iniciarSesion
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InicioDeSesionRequest'
+      responses:
+        '200':
+          description: Tokens emitidos por Keycloak.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Respuesta'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/InicioDeSesionResponse'
+        '401':
+          $ref: '#/components/responses/CredencialesInvalidas'
+        '403':
+          $ref: '#/components/responses/CuentaNoActivada'
+        '422':
+          $ref: '#/components/responses/EntradaInvalida'
+        '429':
+          $ref: '#/components/responses/DemasiadasPeticiones'
+        '503':
+          $ref: '#/components/responses/LoginNoDisponible'
+
+  /sesion/renovar:
+    post:
+      summary: Renovar la sesión con el token de refresco.
+      description: >-
+        Público. Canjea el refresco en Keycloak y devuelve tokens nuevos. 401 si
+        el refresco venció o fue revocado: hay que volver a entrar.
+      operationId: renovarSesion
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RenovacionDeSesionRequest'
+      responses:
+        '200':
+          description: Tokens nuevos.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Respuesta'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/InicioDeSesionResponse'
+        '401':
+          $ref: '#/components/responses/SesionNoRenovable'
+        '422':
+          $ref: '#/components/responses/EntradaInvalida'
+        '503':
+          $ref: '#/components/responses/LoginNoDisponible'
+
+  /sesion/cerrar:
+    post:
+      summary: Cerrar la sesión.
+      description: >-
+        Público. Revoca el token de refresco en Keycloak. Es idempotente: un
+        refresco ya vencido o revocado también responde 200.
+      operationId: cerrarSesion
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CierreDeSesionRequest'
+      responses:
+        '200':
+          description: Sesión cerrada (o ya no existía).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Respuesta'
+        '422':
+          $ref: '#/components/responses/EntradaInvalida'
+        '503':
+          $ref: '#/components/responses/LoginNoDisponible'
+
   /sesion/clinicas:
     get:
       summary: Clínicas del usuario autenticado.
@@ -4536,6 +4636,51 @@ components:
             type: string
 
 
+    InicioDeSesionRequest:
+      type: object
+      required: [correo, contrasena]
+      properties:
+        correo:
+          type: string
+          format: email
+        contrasena:
+          type: string
+          format: password
+
+    RenovacionDeSesionRequest:
+      type: object
+      required: [refresco]
+      properties:
+        refresco:
+          type: string
+
+    CierreDeSesionRequest:
+      type: object
+      required: [refresco]
+      properties:
+        refresco:
+          type: string
+
+    InicioDeSesionResponse:
+      type: object
+      description: Tokens de Keycloak; el cliente los guarda en memoria o almacén seguro.
+      properties:
+        acceso:
+          type: string
+        refresco:
+          type: string
+        idToken:
+          type: string
+        segundosDeVida:
+          type: integer
+          format: int64
+        segundosDeVidaDelRefresco:
+          type: integer
+          format: int64
+        tipo:
+          type: string
+          example: Bearer
+
     ReporteVentasResponse:
       type: object
       properties:
@@ -5444,6 +5589,35 @@ components:
                     type: array
                     items:
                       $ref: '#/components/schemas/CargoPendienteResponse'
+    CredencialesInvalidas:
+      description: >-
+        Correo o contraseña incorrectos. El mismo mensaje exista o no el correo,
+        sin detalle del motivo.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    CuentaNoActivada:
+      description: >-
+        La contraseña es correcta pero la cuenta tiene acciones pendientes
+        (verificar el correo o cambiar la contraseña).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    SesionNoRenovable:
+      description: El token de refresco venció o fue revocado; hay que volver a entrar.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    LoginNoDisponible:
+      description: Keycloak no responde o el cliente BFF no está configurado.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+
     DemasiadasPeticiones:
       description: Se superó el límite de peticiones por usuario y clínica.
       headers:

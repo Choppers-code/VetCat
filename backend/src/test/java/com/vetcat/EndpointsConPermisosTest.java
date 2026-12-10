@@ -54,7 +54,14 @@ class EndpointsConPermisosTest {
           // Canjea el código de vinculación (IDA-008): quien canjea aún no pertenece a la clínica.
           "com.vetcat.portal.controller.CanjeController.canjear",
           // Versión mínima de la app: la consulta la app antes de iniciar sesión.
-          "com.vetcat.app.controller.VersionAppController.version");
+          "com.vetcat.app.controller.VersionAppController.version",
+          // Login propio (ADR-0013): quien llama aún no tiene token; Keycloak decide
+          // las credenciales y el endpoint responde 401 sin revelar el motivo.
+          "com.vetcat.sesion.controller.SesionBffController.iniciar",
+          // Renueva con el token de refresco, que viaja en el cuerpo.
+          "com.vetcat.sesion.controller.SesionBffController.renovar",
+          // Revoca la sesión; es idempotente.
+          "com.vetcat.sesion.controller.SesionBffController.cerrar");
 
   private static final DescribedPredicate<JavaMethod> ENDPOINTS =
       DescribedPredicate.describe(

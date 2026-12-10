@@ -70,7 +70,7 @@ public class SesionService {
    * @throws SinAccesoALaClinicaException si no hay membresía activa o la clínica no está activa
    */
   @Transactional("catalogoTransactionManager")
-  public SesionResponse abrir(UUID keycloakId, Long clinicaId) {
+  public SesionDeClinicaResponse abrir(UUID keycloakId, Long clinicaId) {
     List<UsuarioClinica> membresias =
         usuarios.findByKeycloakIdAndClinicaIdAndEstado(keycloakId, clinicaId, MEMBRESIA_ACTIVA);
     if (membresias.isEmpty()) {
@@ -89,7 +89,8 @@ public class SesionService {
         membresias.stream().map(UsuarioClinica::getRol).distinct().sorted().toList();
     String token = tokens.emitir(keycloakId.toString(), clinicaId, roles);
 
-    return new SesionResponse(token, clinicaId, clinica.getNombre(), roles, funciones(clinicaId));
+    return new SesionDeClinicaResponse(
+        token, clinicaId, clinica.getNombre(), roles, funciones(clinicaId));
   }
 
   /**
