@@ -33,7 +33,7 @@ public class SesionController {
   }
 
   @PostMapping("/{clinicaId}")
-  public Sobre<SesionResponse> abrir(
+  public Sobre<SesionDeClinicaResponse> abrir(
       @AuthenticationPrincipal Jwt identidad, @PathVariable Long clinicaId) {
     return Sobre.ok(sesion.abrir(usuario(identidad), clinicaId));
   }

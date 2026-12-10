@@ -8,6 +8,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -24,8 +25,10 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 /**
  * Dos emisores, dos cadenas (ADR-0003).
  *
- * <p>El token de identidad de Keycloak solo abre `/api/v1/sesion/**` y `/api/v1/plataforma/**`.
- * Todo lo demás exige el token de tenant, porque sin `tenant_id` no hay esquema que resolver.
+ * <p>El token de identidad de Keycloak solo abre `/api/v1/sesion/**` y `/api/v1/plataforma/**`,
+ * salvo el login propio (`POST /api/v1/sesion`, `/renovar` y `/cerrar`), que es público porque
+ * quien llama todavía no tiene token (ADR-0013). Todo lo demás exige el token de tenant, porque sin
+ * `tenant_id` no hay esquema que resolver.
  */
 @Configuration(proxyBeanMethods = false)
 @EnableWebSecurity
@@ -72,9 +75,21 @@ public class SeguridadConfig {
       @Qualifier("decodificadorDeIdentidad") JwtDecoder decodificador,
       ManejadorDeErroresDeSeguridad errores)
       throws Exception {
-    http.securityMatcher("/api/v1/sesion/**", "/api/v1/plataforma/**")
+    http.securityMatcher("/api/v1/sesion", "/api/v1/sesion/**", "/api/v1/plataforma/**")
         .cors(Customizer.withDefaults())
-        .authorizeHttpRequests(reglas -> reglas.anyRequest().authenticated())
+        .authorizeHttpRequests(
+            reglas ->
+                reglas
+                    // Login propio (ADR-0013): público; las credenciales o el refresco
+                    // van en el cuerpo y se validan en el controlador.
+                    .requestMatchers(
+                        HttpMethod.POST,
+                        "/api/v1/sesion",
+                        "/api/v1/sesion/renovar",
+                        "/api/v1/sesion/cerrar")
+                    .permitAll()
+                    .anyRequest()
+                    .authenticated())
         .oauth2ResourceServer(
             recurso ->
                 recurso

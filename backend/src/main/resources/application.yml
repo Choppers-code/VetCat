@@ -63,6 +63,11 @@ vetcat:
     busqueda:
       maximo: ${VETCAT_LIMITE_BUSQUEDA_MAXIMO:120}
       ventana: ${VETCAT_LIMITE_BUSQUEDA_VENTANA:PT1M}
+    # Intentos de login por IP y ventana (ADR-0013). Es una primera barrera en
+    # memoria; Keycloak además bloquea la cuenta tras varios fallos.
+    login:
+      maximo: ${VETCAT_LIMITE_LOGIN_MAXIMO:10}
+      ventana: ${VETCAT_LIMITE_LOGIN_VENTANA:PT1M}
 
   # Vacunas: días hacia delante que entran en la lista de alertas (VAC-007).
   vacunas:
@@ -81,6 +86,15 @@ vetcat:
     clave: ${VETCAT_SMTP_CLAVE:}
     desde: ${VETCAT_SMTP_DESDE:}
     seguridad: ${VETCAT_SMTP_SEGURIDAD:STARTTLS}
+
+  # BFF de login (ADR-0013): la consola y la app mandan sus credenciales a la
+  # API y la API las canjea en Keycloak con el cliente confidencial vetcat-bff.
+  # El secreto llega solo por entorno: sin él, el login responde 503.
+  bff:
+    url: ${VETCAT_KEYCLOAK_URL:http://localhost:8080}
+    realm: ${VETCAT_KEYCLOAK_REALM:vetcat}
+    cliente: ${VETCAT_BFF_CLIENTE:vetcat-bff}
+    secreto: ${VETCAT_BFF_CLIENTE_SECRETO:}
 
   # Token de identidad: lo emite Keycloak y solo abre sesión y plataforma.
   identidad:
