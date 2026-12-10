@@ -460,6 +460,8 @@ jobs:
             http://127.0.0.1:8090/api/v1/plataforma/clinicas)
           [ "$codigo" = "200" ] || falla "La API rechazó el token ($codigo)."
           echo "La API validó el token de la consola."
+          # El test de arrancar-api.ps1 (modo host) necesita el puerto 8090 libre.
+          $c stop api
 
       - name: La cuenta de servicio rota se detecta (#656)
         if: steps.toca.outputs.hay == 'true'
