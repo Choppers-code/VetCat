@@ -15,6 +15,9 @@ enum TipoDeError {
   /// 422: la entrada no supera la validación.
   entradaInvalida,
 
+  /// 429: se superó el límite de peticiones; conviene esperar y reintentar.
+  demasiadasPeticiones,
+
   /// 5xx: fallo del servidor.
   servidor,
 
@@ -32,6 +35,7 @@ class ErrorDeApi implements Exception {
     required this.tipo,
     required this.mensaje,
     this.codigoHttp,
+    this.esperaEnSegundos,
   });
 
   final TipoDeError tipo;
@@ -39,6 +43,9 @@ class ErrorDeApi implements Exception {
 
   /// Código HTTP, o `null` si no hubo respuesta.
   final int? codigoHttp;
+
+  /// Segundos que manda `Retry-After` en un 429, o `null` si no vino.
+  final int? esperaEnSegundos;
 
   /// Tipo de error que corresponde a un código HTTP.
   static TipoDeError tipoPorEstado(int? estado) {
@@ -49,6 +56,7 @@ class ErrorDeApi implements Exception {
       404 => TipoDeError.noEncontrado,
       409 => TipoDeError.conflicto,
       422 => TipoDeError.entradaInvalida,
+      429 => TipoDeError.demasiadasPeticiones,
       >= 500 && < 600 => TipoDeError.servidor,
       _ => TipoDeError.desconocido,
     };
@@ -64,6 +72,8 @@ class ErrorDeApi implements Exception {
       TipoDeError.conflicto =>
         'La operación entra en conflicto con datos existentes.',
       TipoDeError.entradaInvalida => 'Revisa los datos e inténtalo de nuevo.',
+      TipoDeError.demasiadasPeticiones =>
+        'Demasiadas peticiones. Espera un momento e inténtalo de nuevo.',
       TipoDeError.servidor =>
         'El servidor tuvo un problema. Inténtalo más tarde.',
       TipoDeError.sinConexion =>
