@@ -451,7 +451,9 @@ jobs:
             [ -z "$cid" ] || curl -sf -X DELETE -H "Authorization: Bearer $token" "$kc/admin/realms/vetcat/clients/$cid" >/dev/null
           }
           trap limpiar EXIT
-          jwt=$(curl -sf "$kc/realms/vetcat/protocol/openid-connect/token" \
+          # El token debe venir del mismo host que el emisor público de la API
+          # (localhost, no 127.0.0.1): el iss del JWT tiene que coincidir.
+          jwt=$(curl -sf "http://localhost:8080/realms/vetcat/protocol/openid-connect/token" \
             -d grant_type=password -d client_id=api-ci -d username=plataforma@vetcat.dev \
             --data-urlencode "password=$VETCAT_DEMO_CONTRASENA" | jq -r .access_token)
           codigo=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $jwt" \
