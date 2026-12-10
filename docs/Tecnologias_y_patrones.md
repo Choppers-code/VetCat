@@ -8,7 +8,7 @@ Qué se usa, por qué, y qué formas de escribir código están prohibidas. Las 
 |---|---|---|---|
 | App móvil | Flutter (Dart) | App única para `veterinario` y `cliente` en Android; iOS después | React Native: no reutiliza la consola web |
 | Consola web | Flutter Web | Dos áreas: la de la clínica (`clinica_admin` y `recepcionista`) y la de la plataforma (`super_admin`) | — |
-| Identidad | Keycloak, OIDC + PKCE | Login, JWT, roles | Autenticación propia: alto riesgo y mantenimiento |
+| Identidad | Keycloak, OIDC | Login (BFF de la API), JWT, roles | Autenticación propia: alto riesgo y mantenimiento |
 | Backend | Spring Boot 4.1 + Java 25 | API REST | Node/Nest: sin soporte equivalente de multi-tenancy en Hibernate |
 | Build | Gradle con Kotlin DSL y wrapper | Compilación reproducible sin depender de la máquina | Maven: válido, pero `build.gradle.kts` ya está en CODEOWNERS |
 | Formato | Spotless con google-java-format; `dart format` | El formato lo aplica la herramienta, no el revisor | Revisar el estilo a mano |
@@ -80,7 +80,7 @@ Decididas en el [ADR-0002](adr/0002-versiones-del-stack.md) y registradas tambi�
 | HTTP | dio | `http` |
 | Modelos y serialización | freezed + json_serializable, con `build_runner` como dependencia de desarrollo | Escritura manual |
 | Autenticación OIDC (móvil) | flutter_appauth | `openid_client`, que no abre el navegador del sistema como exige el flujo |
-| Autenticación OIDC (consola web) | openid_client | Adaptador JS de Keycloak: script externo y globales |
+| Autenticación de la consola web | Formulario propio contra la API (BFF, ADR-0013) | `openid_client` o el adaptador JS de Keycloak: la persona saldría a la página de Keycloak |
 | Almacenamiento de tokens (móvil) | flutter_secure_storage — Keychain y Keystore | `shared_preferences`, no recomendado |
 | Almacenamiento de tokens (consola web) | memoria, sin persistencia: recargar reautentica | `localStorage`: cualquier XSS lo lee |
 | Compartir PDF (app y consola) | printing | Guardar el archivo en el dispositivo |
@@ -91,8 +91,9 @@ Reglas asociadas:
 - Un interceptor único adjunta el token, refresca la sesión y traduce el sobre `{success, message, data}`.
 - Las guardas de ruta ocultan pantallas **por rol y por función del plan**, pero **no autorizan**: el backend decide.
 - Un widget usado dos veces vive en el design system, no se copia.
-- La app y la consola comparten la interfaz de sesión, no la implementación: `flutter_appauth` en móvil y `openid_client` en el navegador (ADR-0004).
+- La app y la consola comparten la interfaz de sesión, no la implementación: `flutter_appauth` en móvil (hasta que migre al formulario propio) y el formulario propio contra el BFF de la API en la consola (ADR-0013). La consola ya no habla con Keycloak para iniciar sesión.
 - En el navegador los tokens viven en memoria y CORS se abre solo al origen de la consola, nunca con `*` ni con credenciales.
+- La API nunca registra contraseñas ni tokens, y responde lo mismo exista o no el correo.
 - Los generados de freezed y json_serializable (`*.freezed.dart`, `*.g.dart`) **se commitean** y no se editan a mano. Tras cambiar un modelo en `frontend/packages/core`: `dart run build_runner build` y commitear el resultado. El check `analyze y test` los regenera con las versiones del `pubspec.lock` de core y falla si algo cambia.
 
 ## 4. Reglas de datos

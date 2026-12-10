@@ -1,12 +1,13 @@
 # IDA · Identidad y acceso
 
-Todas las superficies. Autenticación con Keycloak (OIDC, Authorization Code + PKCE); el token de clínica lo emite el backend (ADR-0003).
+Todas las superficies. Identidad en Keycloak; el cliente se autentica contra la API, que hace de BFF de login (ADR-0013), y el token de clínica lo emite el backend (ADR-0003).
 
 ### IDA-001 · Iniciar sesión
 - **EARS:** Cuando un usuario introduzca sus credenciales válidas en el flujo de inicio de sesión, el sistema deberá autenticarlo y llevarlo a la selección de clínica o, si tiene una sola, a su pantalla de inicio.
 - **Actor:** Todos · **Superficie:** Todas · **Prioridad:** Debe
 - **Criterios de aceptación:**
-  - Las contraseñas solo se capturan en la página de Keycloak, nunca en pantallas propias.
+  - Las contraseñas se capturan en una pantalla propia de VetCat y viajan solo a la API, que las canjea en Keycloak (ADR-0013); la API nunca las guarda ni las registra.
+  - La consola y la app no abren la página de Keycloak para iniciar sesión.
   - Con credenciales incorrectas el mensaje no revela si el correo existe.
   - Un `super_admin` entra directo a `WEB-PLA`, sin selección de clínica.
 
@@ -32,6 +33,7 @@ Todas las superficies. Autenticación con Keycloak (OIDC, Authorization Code + P
 - **Actor:** Todos · **Superficie:** Todas · **Prioridad:** Debe
 - **Criterios de aceptación:**
   - Tras cerrar sesión, el botón "atrás" no muestra pantallas con datos.
+  - El cierre revoca el token de refresco en Keycloak a través de la API (ADR-0013).
   - Un token ya emitido deja de aceptarse al expirar; no se promete revocación inmediata (ver RNF-SEG-005).
 
 ### IDA-005 · Recuperar la contraseña
