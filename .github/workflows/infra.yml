@@ -389,6 +389,16 @@ jobs:
           ./scripts/sembrar-demo.ps1
           if ($LASTEXITCODE -ne 0) { Write-Host '::error::La segunda corrida de sembrar-demo.ps1 falló.'; exit 1 }
 
+      - name: El cliente BFF del login se crea y canjea credenciales (#685)
+        if: steps.toca.outputs.hay == 'true'
+        shell: pwsh
+        run: |
+          ./scripts/cliente-bff-keycloak.ps1 -ActualizarEnv
+          if ($LASTEXITCODE -ne 0) { Write-Host '::error::cliente-bff-keycloak.ps1 falló.'; exit 1 }
+          $secreto = (Get-Content infrastructure/docker/.env | Where-Object { $_ -match '^VETCAT_BFF_CLIENTE_SECRETO=' }) -replace '^VETCAT_BFF_CLIENTE_SECRETO=', ''
+          if (-not $secreto) { Write-Host '::error::VETCAT_BFF_CLIENTE_SECRETO no quedó en el .env.'; exit 1 }
+          Write-Host 'vetcat-bff: canje, refresco, cierre y revocación comprobados.'
+
       - name: plataforma@vetcat.dev es super_admin y entra (#655)
         if: steps.toca.outputs.hay == 'true'
         run: |

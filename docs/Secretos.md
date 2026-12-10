@@ -23,6 +23,7 @@ Qué secretos tiene VetCat, dónde vive cada uno y cómo se cambia sin romper na
 | `KEYCLOAK_DB_PASSWORD` | PostgreSQL | Keycloak | Gestor | [Rol de Keycloak](#roles-vetcat-y-keycloak) |
 | `KEYCLOAK_ADMIN_PASSWORD` | Keycloak (realm maestro) | Scripts locales | No se usa: ver abajo | [Administrador de Keycloak](#administrador-de-keycloak) |
 | `VETCAT_KEYCLOAK_ADMIN_SECRETO` | Keycloak (cliente `vetcat-backend-admin`) | API | Gestor | [Cuenta de servicio](#cuenta-de-servicio-de-la-admin-api) |
+| `VETCAT_BFF_CLIENTE_SECRETO` | Keycloak (cliente `vetcat-bff`) | API | Gestor | [Cliente BFF del login](#cliente-bff-del-login) |
 | `VETCAT_KEYCLOAK_ADMIN_CLAVE` | Keycloak (realm maestro) | API sin cuenta de servicio | **Vacía** | Solo local; en nube no existe |
 | `VETCAT_TOKEN_CLAVE` y `VETCAT_TOKEN_CLAVES_*` | API | API | Gestor | [Clave del token de tenant](#clave-del-token-de-tenant) |
 | `VETCAT_SMTP_CLAVE` y el SMTP del realm | Proveedor de correo | API y Keycloak | Gestor y consola de Keycloak | [Correo](#correo) |
@@ -78,6 +79,16 @@ $c = "infrastructure\docker\compose.yaml"; $e = "infrastructure\docker\.env"
 2. Reinicia la API. Entre el paso 1 y el reinicio, el alta de clínica responde `503`: hazlo cuando nadie esté dando de alta clínicas.
 
 **Comprobar:** `arrancar-api.ps1` dice «Cuenta de servicio al día». Si el secreto no sirve, se detiene y dice qué correr (#656).
+
+### Cliente BFF del login
+
+La API canjea las credenciales de la persona en Keycloak con el cliente confidencial `vetcat-bff` (ADR-0013). Su secreto lo genera Keycloak y lo administra `scripts\cliente-bff-keycloak.ps1`, que se puede repetir sin duplicar nada.
+
+1. `.\scripts\cliente-bff-keycloak.ps1 -RegenerarSecreto -ActualizarEnv` en local. En la nube, `-KeycloakUrl <url> -AdminUsuario <usuario> -RegenerarSecreto`, que lo imprime una vez para guardarlo en el gestor.
+2. Reinicia la API. Entre el paso 1 y el reinicio, el login falla: hazlo cuando nadie esté entrando.
+3. **Comprobar:** inicia sesión en la consola o llama a `POST /api/v1/sesion`; el script también prueba canje, refresco, cierre y revocación.
+
+El script deja además el scope `roles` y el mapper de audiencia `vetcat-api` en el cliente.
 
 ### Clave del token de tenant
 
