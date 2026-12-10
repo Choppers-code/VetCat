@@ -294,17 +294,18 @@ Cada respaldo es un archivo `.vetcatbk`: AES-256-CBC con HMAC-SHA256 (encrypt-th
 - [ ] En la nube: cuenta de servicio creada con ese script, su secreto en el gestor y `VETCAT_KEYCLOAK_ADMIN_USUARIO`/`VETCAT_KEYCLOAK_ADMIN_CLAVE` vacíos.
 - [x] Registro de imágenes con tags inmutables por SHA (#520): `publicar-imagenes.yml` publica backend y consola en GHCR con el SHA completo; el alias de versión es opcional, nunca `latest`, y un guard falla si la etiqueta ya existe.
 - [x] Imágenes base fijadas por digest: los tres `FROM` de `backend.Dockerfile` y `consola.Dockerfile` (#642).
-- [ ] Contenedores sin root: el backend ya corre como `USER vetcat`; falta la consola (nginx escucha en el 80 como root).
-- [ ] Healthchecks reales: la consola ya tiene `HEALTHCHECK`; el backend aún no tiene endpoint de salud.
+- [x] Contenedores sin root: el backend corre como `USER vetcat` y la consola como `nginx` en el 8080; el CI arranca la imagen de la consola y falla si algún proceso corre como root (#651).
+- [x] Healthchecks reales: el backend expone `/actuator/health` con `liveness` y `readiness` separados y sin detalles, y su `HEALTHCHECK` consulta `liveness` (#662); la consola tiene el suyo.
 - [x] Migraciones como job y política de roll-forward documentada: `migraciones.yml` es manual, usa secretos de entorno, migra todas las clínicas con `todas` y deja su estado en `catalogo.migracion_tenant` (#520, #603).
 - [ ] Entornos de GitHub con sus revisores para `migraciones.yml` y `publicar-imagenes.yml` (§5; necesita admin del repositorio).
 - [x] Horarios de los veterinarios sembrados antes de desplegar (CON-006): `scripts\sembrar-demo.ps1` siembra el horario del consultorio y del veterinario de la demo (#567); en una clínica real se capturan desde la consola (#552).
 - [x] Respaldos cifrados con `scripts\respaldar.ps1` y una restauración de clínica ensayada con `scripts\probar-respaldo-clinica.ps1`, con tiempo medido: 9 dic 2026, respaldo 6,7 s y restauración 6,3 s, huella idéntica ([ensayo en #12](https://github.com/Choppers-code/VetCat/issues/12#issuecomment-7556733634)). Se repite al menos una vez por trimestre (§7).
 - [ ] Monitoreo y alertas activos.
-- [ ] Límite en el login: política de contraseñas y bloqueo por intentos fallidos en el realm de Keycloak.
-- [ ] Límite de tasa en búsquedas.
+- [x] Límite en el login: `realm-vetcat.json` exige `length(10) and notUsername and notEmail` y bloquea tras 5 fallos (60 s, creciendo hasta 15 min); el job «realm de Keycloak» del CI lo importa en Keycloak 26.8.2 y lo prueba (#663).
+- [x] Límite de tasa en búsquedas: `/api/v1/busqueda` acepta 120 peticiones por minuto por clínica y usuario (`VETCAT_LIMITE_BUSQUEDA_*`) y responde `429` con `Retry-After` (#649). Cuenta en memoria por instancia: con varias réplicas de la API hace falta además un límite en el proxy de entrada.
 - [x] Límite de tamaño y tipo del logo de la clínica (PNG o JPG, hasta 500 KB): `LogoClinicaService` (CON-010).
-- [ ] Endpoint de versión mínima de la app funcionando.
+- [x] Endpoint de versión mínima: `GET /api/v1/app/version`, público, publica `VETCAT_APP_VERSION_MINIMA` (#649).
+- [ ] La app consulta `/api/v1/app/version` al abrir y bloquea el uso si quedó obsoleta (§6); hoy no lo consume.
 - [ ] Cuenta de desarrollador de Google Play y la app creada en Play Console, con Play App Signing activo.
 - [ ] URLs públicas de release definidas para `liberar-android`: `KEYCLOAK_EMISOR` (`https://.../realms/vetcat`) y `API_BASE_URL` (`https://.../api/v1`).
 - [ ] Keystore de subida con respaldo y los cuatro secretos de Android en el repositorio (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`) (#515).
