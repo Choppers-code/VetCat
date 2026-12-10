@@ -1,74 +1,128 @@
-import 'package:flutter_test/flutter_test.dart';
-import 'package:openid_client/openid_client.dart';
-import 'package:vetcat_admin/sesion/autenticador.dart';
-import 'package:vetcat_admin/sesion/navegador_memoria.dart';
+import 'dart:convert';
 
-Issuer emisorFalso() => Issuer(
-  OpenIdProviderMetadata.fromJson({
-    'issuer': 'http://keycloak/realms/vetcat',
-    'authorization_endpoint':
-        'http://keycloak/realms/vetcat/protocol/openid-connect/auth',
-    'token_endpoint':
-        'http://keycloak/realms/vetcat/protocol/openid-connect/token',
-    'jwks_uri': 'http://keycloak/realms/vetcat/protocol/openid-connect/certs',
-    'response_types_supported': ['code'],
-    'subject_types_supported': ['public'],
-    'id_token_signing_alg_values_supported': ['RS256'],
-    'scopes_supported': ['openid', 'profile'],
-    'token_endpoint_auth_methods_supported': ['none'],
-  }),
+import 'package:flutter_test/flutter_test.dart';
+import 'package:vetcat_admin/datos/modelos_de_acceso.dart';
+import 'package:vetcat_admin/datos/repositorio_de_acceso.dart';
+import 'package:vetcat_admin/sesion/autenticador.dart';
+import 'package:vetcat_core/vetcat_core.dart';
+
+/// El repositorio real sin red: anota qué se le pidió y responde lo fijado.
+class RepositorioDeAccesoFalso implements RepositorioDeAcceso {
+  TokensDeAcceso? alIniciar;
+  TokensDeAcceso? alRenovar;
+  Object? errorAlIniciar;
+  Object? errorAlRenovar;
+  final List<(String, String)> credenciales = [];
+  final List<String> renovados = [];
+  final List<String> cerrados = [];
+
+  @override
+  Future<TokensDeAcceso> iniciar({
+    required String correo,
+    required String contrasena,
+  }) async {
+    credenciales.add((correo, contrasena));
+    if (errorAlIniciar != null) throw errorAlIniciar!;
+    return alIniciar ?? tokens();
+  }
+
+  @override
+  Future<TokensDeAcceso> renovar(String refresco) async {
+    renovados.add(refresco);
+    if (errorAlRenovar != null) throw errorAlRenovar!;
+    return alRenovar ?? tokens(acceso: 'acceso-renovado');
+  }
+
+  @override
+  Future<void> cerrar(String refresco) async => cerrados.add(refresco);
+}
+
+TokensDeAcceso tokens({
+  String acceso = 'acceso-1',
+  String refresco = 'refresco-1',
+  String? idToken = 'id-1',
+}) => TokensDeAcceso(
+  acceso: acceso,
+  refresco: refresco,
+  idToken: idToken,
+  segundosDeVida: 300,
 );
 
+/// JWT de mentira con los roles de realm; la firma no se valida en la consola.
+String tokenConRoles(Set<String> roles) {
+  String parte(Map<String, Object?> carga) =>
+      base64Url.encode(utf8.encode(jsonEncode(carga))).replaceAll('=', '');
+  return '${parte({'alg': 'none'})}.${parte({
+    'realm_access': {'roles': roles.toList()},
+  })}.firma';
+}
+
 void main() {
+  test('inicia con correo y contraseña y guarda los tokens', () async {
+    final repositorio = RepositorioDeAccesoFalso()
+      ..alIniciar = tokens(acceso: tokenConRoles({'super_admin'}));
+    final autenticador = AutenticadorDeApi(repositorio);
+
+    final sesion = await autenticador.iniciar(
+      correo: 'plataforma@vetcat.dev',
+      contrasena: 'Demo-solo-local-2026',
+    );
+
+    expect(repositorio.credenciales, [
+      ('plataforma@vetcat.dev', 'Demo-solo-local-2026'),
+    ]);
+    expect(sesion.acceso, isNotEmpty);
+    expect(sesion.idToken, 'id-1');
+    expect(sesion.roles, {'super_admin'});
+  });
+
   test(
-    'inicia con Authorization Code + PKCE S256 y el cliente vetcat-admin',
-    () async {
-      final navegador = NavegadorEnMemoria();
-      final autenticador = AutenticadorOpenId(
-        navegador,
-        emisor: 'http://keycloak/realms/vetcat',
-        origen: 'http://localhost:8081',
-        descubrir: (_) async => emisorFalso(),
-      );
+    'un error del repositorio sube tal cual (el formulario no lo detalla)',
+    () {
+      final repositorio = RepositorioDeAccesoFalso()
+        ..errorAlIniciar = const ErrorDeApi(
+          tipo: TipoDeError.noAutenticado,
+          mensaje: 'Correo o contraseña incorrectos',
+        );
+      final autenticador = AutenticadorDeApi(repositorio);
 
-      await autenticador.iniciar();
-
-      final url = navegador.redirecciones.single;
-      expect(url.queryParameters['client_id'], 'vetcat-admin');
-      expect(url.queryParameters['response_type'], 'code');
-      expect(url.queryParameters['code_challenge_method'], 'S256');
-      expect(url.queryParameters['code_challenge'], isNotEmpty);
       expect(
-        url.queryParameters['redirect_uri'],
-        'http://localhost:8081/admin/callback',
+        () => autenticador.iniciar(correo: 'x@vetcat.dev', contrasena: 'mala'),
+        throwsA(isA<ErrorDeApi>()),
       );
     },
   );
 
-  test('solo guarda estado y verificador, nunca tokens', () async {
-    final navegador = NavegadorEnMemoria();
-    final autenticador = AutenticadorOpenId(
-      navegador,
-      emisor: 'http://keycloak/realms/vetcat',
-      descubrir: (_) async => emisorFalso(),
-    );
+  test('renueva con el refresco y actualiza el acceso', () async {
+    final repositorio = RepositorioDeAccesoFalso();
+    final sesion = await AutenticadorDeApi(repositorio)
+        .iniciar(correo: 'x@vetcat.dev', contrasena: 'clave');
 
-    await autenticador.iniciar();
+    expect(await sesion.renovar(), isTrue);
 
-    expect(navegador.sesion.keys.toSet(), {
-      AutenticadorOpenId.claveEstado,
-      AutenticadorOpenId.claveVerificador,
-    });
+    expect(repositorio.renovados, ['refresco-1']);
+    expect(sesion.acceso, 'acceso-renovado');
   });
 
-  test('sin código en la URL no hay callback que procesar', () async {
-    final navegador = NavegadorEnMemoria();
-    final autenticador = AutenticadorOpenId(
-      navegador,
-      emisor: 'http://keycloak/realms/vetcat',
-      descubrir: (_) async => emisorFalso(),
-    );
+  test('si el refresco ya no vale, renovar devuelve false', () async {
+    final repositorio = RepositorioDeAccesoFalso()
+      ..errorAlRenovar = const ErrorDeApi(
+        tipo: TipoDeError.noAutenticado,
+        mensaje: 'La sesión ya no es válida',
+      );
+    final sesion = await AutenticadorDeApi(repositorio)
+        .iniciar(correo: 'x@vetcat.dev', contrasena: 'clave');
 
-    expect(await autenticador.procesarCallback(), isNull);
+    expect(await sesion.renovar(), isFalse);
+  });
+
+  test('cerrar revoca el refresco en la API', () async {
+    final repositorio = RepositorioDeAccesoFalso();
+    final sesion = await AutenticadorDeApi(repositorio)
+        .iniciar(correo: 'x@vetcat.dev', contrasena: 'clave');
+
+    await sesion.cerrar();
+
+    expect(repositorio.cerrados, ['refresco-1']);
   });
 }

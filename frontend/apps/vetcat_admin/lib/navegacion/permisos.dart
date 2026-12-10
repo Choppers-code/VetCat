@@ -9,9 +9,6 @@ const rolesDeAgenda = {'clinica_admin', 'recepcionista', 'veterinario'};
 /// Es comodidad, no autorización: el backend vuelve a decidir con el token.
 String? redirigir(EstadoDeSesion estado, Uri ubicacion) {
   final ruta = ubicacion.path;
-  if (ruta == Rutas.callback) {
-    return estado is ConSesion ? Rutas.inicio : null;
-  }
   if (estado is SesionCargando) {
     return ruta == Rutas.espera ? null : Rutas.espera;
   }

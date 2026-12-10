@@ -312,7 +312,7 @@ Future<void> abrirCaja(
   tester.view.physicalSize = const Size(1280, 900);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  entorno.auth.alProcesar = SesionFalsa(rolesDePrueba: const {});
+  entorno.auth.alIniciar = SesionFalsa(rolesDePrueba: const {});
   entorno.sesiones.lista = [clinica(1, roles: roles.toList())];
   entorno.sesiones.alAbrir[1] = sesionDe(
     1,

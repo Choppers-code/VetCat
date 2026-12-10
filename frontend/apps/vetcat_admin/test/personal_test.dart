@@ -20,7 +20,7 @@ void main() {
   );
 
   Future<void> abrirPersonal(WidgetTester tester) async {
-    e.auth.alProcesar = SesionFalsa(rolesDePrueba: {'clinica_admin'});
+    e.auth.alIniciar = SesionFalsa(rolesDePrueba: {'clinica_admin'});
     e.sesiones.lista = [clinica(1)];
     await e.abrir(tester);
     await tester.tap(enElMenu('Personal'));
@@ -91,7 +91,7 @@ void main() {
     testWidgets('el menú solo la ofrece al administrador de la clínica', (
       tester,
     ) async {
-      e.auth.alProcesar = SesionFalsa(rolesDePrueba: {'veterinario'});
+      e.auth.alIniciar = SesionFalsa(rolesDePrueba: {'veterinario'});
       e.sesiones.lista = [
         clinica(1, roles: ['veterinario']),
       ];

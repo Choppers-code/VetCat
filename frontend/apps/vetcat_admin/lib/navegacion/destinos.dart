@@ -3,7 +3,6 @@ abstract final class Rutas {
   static const acceso = '/acceso';
   static const espera = '/espera';
   static const inicio = '/';
-  static const callback = '/admin/callback';
   static const sinPermiso = '/sin-permiso';
 
   static const clinicas = '/clinicas';

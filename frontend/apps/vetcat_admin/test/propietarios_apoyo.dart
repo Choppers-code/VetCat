@@ -407,7 +407,7 @@ Future<RepositorioDePropietariosFalso> abrirPropietarios(
   );
   final mascotas = RepositorioDeMascotasFalso(repositorio);
   repositorio.mascotas = mascotas;
-  e.auth.alProcesar = SesionFalsa(rolesDePrueba: const {});
+  e.auth.alIniciar = SesionFalsa(rolesDePrueba: const {});
   e.sesiones.lista = [for (final id in clinicas) clinica(id, roles: roles)];
   for (final id in clinicas) {
     e.sesiones.alAbrir[id] = sesionDe(id, roles: roles, funciones: funciones);

@@ -9,8 +9,8 @@ import 'package:vetcat_core/vetcat_core.dart';
 import 'apoyo.dart';
 
 /// Repositorio que, como la API real, pide el token a la sesión y responde
-/// 401 si no lo hay. El falso de `apoyo.dart` no lo pide y por eso no veía
-/// el fallo al volver de Keycloak.
+/// 401 si no lo hay. El falso de `apoyo.dart` no lo pide y por eso no vería
+/// el fallo al entrar.
 class RepositorioQuePideToken implements RepositorioDeSesion {
   late ProveedorDeToken tokens;
   final List<String?> enviados = [];
@@ -37,9 +37,9 @@ class RepositorioQuePideToken implements RepositorioDeSesion {
 }
 
 void main() {
-  test('al volver de Keycloak, la lista de clínicas va con el token', () async {
+  test('al entrar, la lista de clínicas va con el token', () async {
     final auth = AutenticadorFalso()
-      ..alProcesar = SesionFalsa(rolesDePrueba: {'clinica_admin'});
+      ..alIniciar = SesionFalsa(rolesDePrueba: {'clinica_admin'});
     final repositorio = RepositorioQuePideToken();
     final contenedor = ProviderContainer(
       overrides: [
@@ -50,7 +50,7 @@ void main() {
     addTearDown(contenedor.dispose);
     repositorio.tokens = contenedor.read(tokenEnMemoriaProvider);
 
-    contenedor.read(sesionProvider);
+    await contenedor.read(sesionProvider.notifier).iniciar('demo', 'clave');
     await pumpEventQueue();
 
     expect(repositorio.enviados.first, 'token-identidad');

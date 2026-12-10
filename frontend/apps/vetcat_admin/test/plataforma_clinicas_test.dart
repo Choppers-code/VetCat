@@ -9,7 +9,7 @@ void main() {
   setUp(() => e = Entorno());
 
   Future<void> abrirClinicas(WidgetTester tester) async {
-    e.auth.alProcesar = SesionFalsa();
+    e.auth.alIniciar = SesionFalsa();
     await e.abrir(tester);
     await tester.tap(
       find.descendant(

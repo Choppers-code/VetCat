@@ -1,5 +1,9 @@
 import 'dart:convert';
 
+/// Aviso único del formulario: no distingue correo inexistente, contraseña
+/// mala ni API caída.
+const mensajeDeAccesoFallido = 'No se pudo iniciar sesión. Inténtalo de nuevo.';
+
 /// Roles del realm que la consola usa para sus guardas.
 const rolSuperAdmin = 'super_admin';
 const rolClinicaAdmin = 'clinica_admin';
