@@ -71,11 +71,19 @@ final class KeycloakFalso {
       return;
     }
     if ("password".equals(formulario.get("grant_type"))) {
-      if (USUARIO.equals(formulario.get("username")) && CLAVE.equals(formulario.get("password"))) {
+      String usuario = formulario.get("username");
+      String clave = formulario.get("password");
+      if (USUARIO.equals(usuario) && CLAVE.equals(clave)) {
         int n = contador.incrementAndGet();
         responder(intercambio, 200, tokens(n, "refresco-bueno-" + n));
-      } else if ("caido@vetcat.dev".equals(formulario.get("username"))) {
+      } else if ("caido@vetcat.dev".equals(usuario)) {
         responder(intercambio, 500, "{\"error\":\"server_error\"}");
+      } else if ("pendiente@vetcat.dev".equals(usuario) && CLAVE.equals(clave)) {
+        // Contraseña correcta con VERIFY_EMAIL/UPDATE_PASSWORD pendientes.
+        responder(
+            intercambio,
+            401,
+            "{\"error\":\"invalid_grant\",\"error_description\":\"Account is not fully set up\"}");
       } else {
         responder(intercambio, 401, "{\"error\":\"invalid_grant\"}");
       }
@@ -94,9 +102,15 @@ final class KeycloakFalso {
   }
 
   private void cerrar(HttpExchange intercambio) throws IOException {
-    leer(intercambio, "/logout");
-    intercambio.sendResponseHeaders(204, -1);
-    intercambio.close();
+    Map<String, String> formulario = leer(intercambio, "/logout");
+    String refresco = formulario.get("refresh_token");
+    if (refresco != null && refresco.startsWith("refresco-bueno")) {
+      intercambio.sendResponseHeaders(204, -1);
+      intercambio.close();
+    } else {
+      // Como Keycloak: un refresco vencido o ya revocado responde 400.
+      responder(intercambio, 400, "{\"error\":\"invalid_grant\"}");
+    }
   }
 
   private Map<String, String> leer(HttpExchange intercambio, String ruta) throws IOException {

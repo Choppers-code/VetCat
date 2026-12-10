@@ -38,7 +38,10 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
       "vetcat.tenant.paquetes=com.vetcat.tenancy.prueba,com.vetcat.citas.entity",
       "vetcat.token.clave=clave-de-prueba-con-mas-de-32-bytes-para-hmac",
       // Bajo a propósito: cada prueba usa su propia IP y la del límite hace 3 intentos.
-      "vetcat.limite.login.maximo=2"
+      "vetcat.limite.login.maximo=2",
+      // En MockMvc el filtro de reenvío hace lo mismo que el valve de Tomcat en nube:
+      // la IP real sale de X-Forwarded-For.
+      "server.forward-headers-strategy=framework"
     })
 @AutoConfigureMockMvc
 class SesionBffHttpTest {
@@ -161,6 +164,16 @@ class SesionBffHttpTest {
   }
 
   @Test
+  void una_cuenta_pendiente_responde_403_con_mensaje_de_activacion() throws Exception {
+    String cuerpo =
+        cuerpoDe(login(credenciales("pendiente@vetcat.dev", KeycloakFalso.CLAVE), ip(3)), 403);
+
+    String mensaje = JsonPath.read(cuerpo, "$.message");
+    assertThat(mensaje).contains("activada");
+    assertThat(cuerpo).doesNotContain("pendiente@vetcat.dev");
+  }
+
+  @Test
   void renovar_devuelve_tokens_nuevos() throws Exception {
     mockMvc
         .perform(
@@ -201,6 +214,17 @@ class SesionBffHttpTest {
   }
 
   @Test
+  void cerrar_con_un_refresco_ya_invalido_no_falla() throws Exception {
+    mockMvc
+        .perform(
+            post("/api/v1/sesion/cerrar")
+                .contentType(APPLICATION_JSON)
+                .content("{\"refresco\":\"refresco-que-ya-no\"}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.success").value(true));
+  }
+
+  @Test
   void una_entrada_sin_campos_responde_422() throws Exception {
     mockMvc
         .perform(login("{}", ip(6)))
@@ -227,6 +251,25 @@ class SesionBffHttpTest {
         .andExpect(status().isTooManyRequests())
         .andExpect(header().exists("Retry-After"))
         .andExpect(jsonPath("$.success").value(false));
+  }
+
+  @Test
+  void el_limite_separa_ips_forwarded_aunque_compartan_proxy() throws Exception {
+    // Misma conexión (proxy) para todas: la IP que cuenta es la de X-Forwarded-For.
+    String proxy = ip(20);
+    mockMvc
+        .perform(loginBueno(proxy).header("X-Forwarded-For", "203.0.113.1"))
+        .andExpect(status().isOk());
+    mockMvc
+        .perform(loginBueno(proxy).header("X-Forwarded-For", "203.0.113.1"))
+        .andExpect(status().isOk());
+    // Otra IP real tiene su propia ventana aunque comparta el proxy.
+    mockMvc
+        .perform(loginBueno(proxy).header("X-Forwarded-For", "203.0.113.2"))
+        .andExpect(status().isOk());
+    mockMvc
+        .perform(loginBueno(proxy).header("X-Forwarded-For", "203.0.113.1"))
+        .andExpect(status().isTooManyRequests());
   }
 
   @Test

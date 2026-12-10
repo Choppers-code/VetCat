@@ -1,6 +1,7 @@
 package com.vetcat.sesion;
 
 import com.vetcat.sesion.service.CredencialesInvalidasException;
+import com.vetcat.sesion.service.CuentaNoActivadaException;
 import com.vetcat.sesion.service.KeycloakNoDisponibleException;
 import com.vetcat.sesion.service.SesionNoRenovableException;
 import com.vetcat.shared.Sobre;
@@ -27,6 +28,17 @@ public class SesionExceptionHandler {
   @ResponseStatus(HttpStatus.UNAUTHORIZED)
   public Sobre<Void> credencialesInvalidas(CredencialesInvalidasException excepcion) {
     return Sobre.error("Correo o contraseña incorrectos");
+  }
+
+  /**
+   * La contraseña fue correcta pero la cuenta tiene acciones pendientes: no es un 401 de
+   * credenciales y no revela si el correo existe.
+   */
+  @ExceptionHandler(CuentaNoActivadaException.class)
+  @ResponseStatus(HttpStatus.FORBIDDEN)
+  public Sobre<Void> cuentaNoActivada(CuentaNoActivadaException excepcion) {
+    return Sobre.error(
+        "Tu cuenta aún no está activada. Revisa tu correo o pide que te reenvíen la invitación");
   }
 
   @ExceptionHandler(SesionNoRenovableException.class)

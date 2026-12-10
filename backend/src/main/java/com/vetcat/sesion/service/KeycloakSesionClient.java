@@ -15,6 +15,7 @@ import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 import tools.jackson.databind.ObjectMapper;
 
@@ -146,32 +147,46 @@ public class KeycloakSesionClient {
     } catch (ResourceAccessException excepcion) {
       LOG.warn("No se pudo alcanzar Keycloak para la sesión: {}", tipo(excepcion));
       throw new KeycloakNoDisponibleException(excepcion);
+    } catch (RestClientException excepcion) {
+      // Respuesta ilegible (JSON roto, tipo inesperado): no es un fallo de la persona.
+      LOG.warn("Respuesta ilegible de Keycloak al canjear la sesión: {}", tipo(excepcion));
+      throw new KeycloakNoDisponibleException(excepcion);
     }
   }
 
   /**
-   * Un {@code invalid_grant} es la persona (credenciales o refresco vencido); cualquier otro
-   * rechazo es configuración o indisponibilidad y no se disfraza de contraseña mala.
+   * Un {@code invalid_grant} es la persona (credenciales, cuenta pendiente o refresco vencido);
+   * cualquier otro rechazo es configuración o indisponibilidad y no se disfraza de contraseña mala.
    */
   private RuntimeException traducir(RestClientResponseException excepcion, boolean esLogin) {
     int estado = excepcion.getStatusCode().value();
-    String error = errorDelCuerpo(excepcion.getResponseBodyAsString());
-    if ("invalid_grant".equals(error)) {
+    RespuestaError error = errorDelCuerpo(excepcion.getResponseBodyAsString());
+    if ("invalid_grant".equals(error.codigo())) {
+      // Keycloak solo responde esto con la contraseña correcta y acciones pendientes.
+      if (esLogin && esCuentaPendiente(error.descripcion())) {
+        return new CuentaNoActivadaException();
+      }
       return esLogin ? new CredencialesInvalidasException() : new SesionNoRenovableException();
     }
-    LOG.warn("Keycloak respondió {} ({}) al canjear la sesión", estado, error);
+    LOG.warn("Keycloak respondió {} ({}) al canjear la sesión", estado, error.codigo());
     return new KeycloakNoDisponibleException(excepcion);
   }
 
-  private String errorDelCuerpo(String cuerpo) {
+  private static boolean esCuentaPendiente(String descripcion) {
+    return descripcion != null
+        && descripcion.toLowerCase(java.util.Locale.ROOT).contains("account is not fully set up");
+  }
+
+  private RespuestaError errorDelCuerpo(String cuerpo) {
     if (cuerpo == null || cuerpo.isBlank()) {
-      return "sin cuerpo";
+      return new RespuestaError("sin cuerpo", null);
     }
     try {
       RespuestaError respuesta = json.readValue(cuerpo, RespuestaError.class);
-      return respuesta.error() == null ? "sin código" : respuesta.error();
+      return new RespuestaError(
+          respuesta.codigo() == null ? "sin código" : respuesta.codigo(), respuesta.descripcion());
     } catch (RuntimeException excepcion) {
-      return "cuerpo ilegible";
+      return new RespuestaError("cuerpo ilegible", null);
     }
   }
 
@@ -205,5 +220,7 @@ public class KeycloakSesionClient {
       @JsonProperty("token_type") String tokenType) {}
 
   @JsonIgnoreProperties(ignoreUnknown = true)
-  private record RespuestaError(String error) {}
+  private record RespuestaError(
+      @JsonProperty("error") String codigo,
+      @JsonProperty("error_description") String descripcion) {}
 }

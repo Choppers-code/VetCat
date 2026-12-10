@@ -1,5 +1,12 @@
 # La configuración llega por variables de entorno; nada depende de la máquina.
 
+server:
+  # Cómo se leen X-Forwarded-For/Proto: none (ignorarlas), native (Tomcat) o
+  # framework (ForwardedHeaderFilter). Por defecto none: una cabecera enviada
+  # por cualquiera no cambia la IP del límite de login. En nube se pone native
+  # solo detrás de un proxy propio que sobrescribe las cabeceras.
+  forward-headers-strategy: ${VETCAT_FORWARD_HEADERS:none}
+
 # Salud (Despliegue_y_operacion.md §10): solo /actuator/health, sin detalles,
 # con /liveness (el proceso responde) y /readiness (además llega a la base). El
 # HEALTHCHECK de backend.Dockerfile usa liveness. El correo no cuenta: sin SMTP
