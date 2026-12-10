@@ -19,6 +19,7 @@ import 'package:vetcat_admin/datos/repositorio_de_plataforma.dart';
 import 'package:vetcat_admin/datos/repositorio_de_sesion.dart';
 import 'package:vetcat_admin/datos/selector_de_imagen.dart';
 import 'package:vetcat_admin/features/sesion/acceso.dart';
+import 'package:vetcat_admin/sesion/enlace_externo_memoria.dart';
 import 'package:vetcat_admin/sesion/autenticador.dart';
 import 'package:vetcat_admin/sesion/controlador_de_sesion.dart';
 import 'package:vetcat_admin/sesion/credencial.dart';
@@ -866,6 +867,8 @@ class RepositorioDeConfiguracionFalso implements RepositorioDeConfiguracion {
 /// Todo lo que una prueba necesita, ya conectado y sin red.
 class Entorno {
   final auth = AutenticadorFalso();
+  String emisorKeycloak = '';
+  final enlace = EnlaceExternoEnMemoria();
   final sesiones = RepositorioDeSesionFalso();
   final plataforma = RepositorioDePlataformaFalso();
   final plan = RepositorioDePlanDeClinicaFalso();
@@ -876,6 +879,8 @@ class Entorno {
 
   List<Override> get overrides => [
     autenticadorProvider.overrideWithValue(auth),
+    emisorKeycloakProvider.overrideWithValue(emisorKeycloak),
+    enlaceExternoProvider.overrideWithValue(enlace),
     repositorioDeSesionProvider.overrideWithValue(sesiones),
     repositorioDePlataformaProvider.overrideWithValue(plataforma),
     repositorioDePlanDeClinicaProvider.overrideWithValue(plan),

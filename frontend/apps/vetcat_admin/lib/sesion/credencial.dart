@@ -4,6 +4,10 @@ import 'dart:convert';
 /// mala ni API caída.
 const mensajeDeAccesoFallido = 'No se pudo iniciar sesión. Inténtalo de nuevo.';
 
+/// Aviso del límite de intentos (429). Tampoco revela si el correo existe.
+const mensajeDeDemasiadosIntentos =
+    'Demasiados intentos. Espera un momento y vuelve a intentarlo.';
+
 /// Roles del realm que la consola usa para sus guardas.
 const rolSuperAdmin = 'super_admin';
 const rolClinicaAdmin = 'clinica_admin';

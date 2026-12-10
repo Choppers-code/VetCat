@@ -43,6 +43,53 @@ void main() {
     expect(e.auth.intentos, [('recepcion@vetcat.dev', 'otra-clave')]);
   });
 
+  testWidgets('el enlace de recuperación abre el flujo de Keycloak', (
+    tester,
+  ) async {
+    e.emisorKeycloak = 'http://keycloak/realms/vetcat';
+    await e.abrir(tester);
+
+    await tester.tap(find.byKey(claveRecuperar));
+    await tester.pumpAndSettle();
+
+    expect(
+      e.enlace.abiertos.single.toString(),
+      'http://keycloak/realms/vetcat/login-actions/reset-credentials?client_id=vetcat-admin',
+    );
+  });
+
+  testWidgets('tras un fallo no conserva la contraseña', (tester) async {
+    await e.abrir(tester);
+    e.auth.errorAlIniciar = const ErrorDeApi(
+      tipo: TipoDeError.noAutenticado,
+      mensaje: 'Correo o contraseña incorrectos',
+    );
+
+    await e.entrar(tester, clave: 'secreto-que-no-debe-quedar');
+
+    final campo = tester.widget<EditableText>(
+      find.descendant(
+        of: find.byKey(claveContrasena),
+        matching: find.byType(EditableText),
+      ),
+    );
+    expect(campo.controller.text, isEmpty);
+  });
+
+  testWidgets('un 429 explica el límite sin revelar el correo', (tester) async {
+    await e.abrir(tester);
+    e.auth.errorAlIniciar = const ErrorDeApi(
+      tipo: TipoDeError.desconocido,
+      mensaje: 'Demasiadas peticiones',
+      codigoHttp: 429,
+    );
+
+    await e.entrar(tester);
+
+    expect(find.text(mensajeDeDemasiadosIntentos), findsOneWidget);
+    expect(find.textContaining('demo@vetcat.dev'), findsNothing);
+  });
+
   testWidgets('un login rechazado muestra el aviso único', (tester) async {
     await e.abrir(tester);
     e.auth.errorAlIniciar = const ErrorDeApi(

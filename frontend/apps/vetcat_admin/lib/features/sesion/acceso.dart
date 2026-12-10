@@ -11,6 +11,7 @@ const claveCorreo = Key('acceso-correo');
 const claveContrasena = Key('acceso-contrasena');
 const claveEntrar = Key('acceso-entrar');
 const claveError = Key('acceso-error');
+const claveRecuperar = Key('acceso-recuperar');
 
 /// Única pantalla de credenciales: formulario propio de VetCat contra la API
 /// (IDA-001, ADR-0013). No abre la página de Keycloak.
@@ -26,6 +27,9 @@ class _PantallaDeAccesoState extends ConsumerState<PantallaDeAcceso> {
   final _correo = TextEditingController();
   final _contrasena = TextEditingController();
 
+  /// Aviso del último intento (por ejemplo el 429); si es nulo se usa el genérico.
+  String? _aviso;
+
   @override
   void dispose() {
     _correo.dispose();
@@ -35,9 +39,30 @@ class _PantallaDeAccesoState extends ConsumerState<PantallaDeAcceso> {
 
   Future<void> _entrar() async {
     if (!(_formulario.currentState?.validate() ?? false)) return;
-    await ref
+    setState(() => _aviso = null);
+    final aviso = await ref
         .read(sesionProvider.notifier)
         .iniciar(_correo.text, _contrasena.text);
+    // No se conserva la contraseña si el intento falló.
+    if (aviso != null && mounted) {
+      _contrasena.clear();
+      setState(() => _aviso = aviso);
+    }
+  }
+
+  /// La recuperación sigue siendo el flujo de Keycloak (IDA-005): se abre su
+  /// página con el cliente público `vetcat-admin`.
+  void _recuperar() {
+    final emisor = ref
+        .read(emisorKeycloakProvider)
+        .replaceAll(RegExp(r'/+$'), '');
+    ref
+        .read(enlaceExternoProvider)
+        .abrir(
+          Uri.parse(
+            '$emisor/login-actions/reset-credentials?client_id=vetcat-admin',
+          ),
+        );
   }
 
   @override
@@ -45,6 +70,7 @@ class _PantallaDeAccesoState extends ConsumerState<PantallaDeAcceso> {
     final estado = ref.watch(sesionProvider);
     final cargando = estado is SesionCargando;
     final fallo = estado is SinSesion && estado.fallo;
+    final hayRecuperacion = ref.watch(emisorKeycloakProvider).isNotEmpty;
     return Scaffold(
       body: VetcatFondoDeOndas(
         child: Center(
@@ -76,7 +102,7 @@ class _PantallaDeAccesoState extends ConsumerState<PantallaDeAcceso> {
                         if (fallo) ...[
                           const SizedBox(height: VetcatEspaciado.m),
                           Text(
-                            mensajeDeAccesoFallido,
+                            _aviso ?? mensajeDeAccesoFallido,
                             key: claveError,
                             textAlign: TextAlign.center,
                             style: TextStyle(
@@ -132,6 +158,14 @@ class _PantallaDeAccesoState extends ConsumerState<PantallaDeAcceso> {
                                 )
                               : const Text('Entrar'),
                         ),
+                        if (hayRecuperacion) ...[
+                          const SizedBox(height: VetcatEspaciado.s),
+                          TextButton(
+                            key: claveRecuperar,
+                            onPressed: cargando ? null : _recuperar,
+                            child: const Text('¿Olvidaste tu contraseña?'),
+                          ),
+                        ],
                       ],
                     ),
                   ),

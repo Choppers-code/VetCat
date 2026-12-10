@@ -7,6 +7,7 @@ import '../datos/proveedores.dart';
 import '../datos/repositorio_de_sesion.dart';
 import 'autenticador.dart';
 import 'credencial.dart';
+import 'enlace_externo.dart';
 
 sealed class EstadoDeSesion {
   const EstadoDeSesion();
@@ -67,6 +68,18 @@ final autenticadorProvider = Provider<Autenticador>(
   (ref) => AutenticadorDeApi(ref.watch(repositorioDeAccesoProvider)),
 );
 
+/// URL pública de Keycloak (--dart-define=KEYCLOAK_EMISOR). Solo la usa el
+/// enlace de recuperación de contraseña: el login va contra la API (ADR-0013).
+const emisorKeycloakPorDefecto = String.fromEnvironment('KEYCLOAK_EMISOR');
+
+final emisorKeycloakProvider = Provider<String>(
+  (ref) => emisorKeycloakPorDefecto,
+);
+
+final enlaceExternoProvider = Provider<EnlaceExterno>(
+  (ref) => crearEnlaceExterno(),
+);
+
 final notificadorDeSesionProvider = Provider<NotificadorDeSesion>((ref) {
   final notificador = NotificadorDeSesion();
   ref.onDispose(notificador.dispose);
@@ -125,6 +138,12 @@ class ControladorDeSesion extends Notifier<EstadoDeSesion> {
         correo: correo.trim(),
         contrasena: contrasena,
       );
+    } on ErrorDeApi catch (error) {
+      _publicar(const SinSesion(fallo: true));
+      // El 429 se distingue del resto; nunca se revela si el correo existe.
+      return error.codigoHttp == 429
+          ? mensajeDeDemasiadosIntentos
+          : mensajeDeAccesoFallido;
     } on Object {
       // El mismo aviso para correo inexistente, contraseña mala o API caída:
       // el formulario nunca revela cuál fue.
