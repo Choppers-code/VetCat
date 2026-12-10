@@ -277,7 +277,12 @@ foreach ($u in $usuarios) {
             $actuales = @(Invoke-RestMethod -Uri "$base/users/$sub/role-mappings/realm" -Headers $auth | ForEach-Object { $_ } |
                 ForEach-Object { $_.name })
             $faltan = @($u.RolesRealm | Where-Object { $_ -notin $actuales } |
-                ForEach-Object { Invoke-RestMethod -Uri "$base/roles/$_" -Headers $auth })
+                ForEach-Object {
+                    $rol = Invoke-RestMethod -Uri "$base/roles/$_" -Headers $auth
+                    # Solo id y name: la descripción trae acentos y Windows PowerShell
+                    # 5.1 la envía con una codificación que Keycloak rechaza (400).
+                    @{ id = $rol.id; name = $rol.name }
+                })
             if ($faltan.Count -gt 0) {
                 Invoke-RestMethod -Method Post -Uri "$base/users/$sub/role-mappings/realm" -Headers $auth `
                     -ContentType 'application/json' -Body (ConvertTo-Json -InputObject $faltan -Depth 5) | Out-Null
