@@ -403,15 +403,19 @@ jobs:
           id=$(echo "$usuarios" | jq -r '.[0].id')
           api "$kc/admin/realms/vetcat/users/$id/role-mappings/realm" | jq -e 'map(.name) | index("super_admin")' >/dev/null \
             || falla "plataforma@vetcat.dev no tiene el rol super_admin."
-          # Inicia sesión con la contraseña de la demo y el token trae el rol.
-          acceso=$(curl -sf "$kc/realms/vetcat/protocol/openid-connect/token" \
+          # Inicia sesión con la contraseña de la demo.
+          curl -sf -o /dev/null "$kc/realms/vetcat/protocol/openid-connect/token" \
             -d grant_type=password -d client_id=admin-cli \
-            -d username=plataforma@vetcat.dev --data-urlencode "password=$VETCAT_DEMO_CONTRASENA" | jq -r .access_token) \
+            -d username=plataforma@vetcat.dev --data-urlencode "password=$VETCAT_DEMO_CONTRASENA" \
             || falla "plataforma@vetcat.dev no pudo iniciar sesión."
-          # La parte central del JWT viene en base64url sin relleno.
-          python3 -c 'import base64,sys; p=sys.argv[1].split(".")[1]; print(base64.urlsafe_b64decode(p + "=" * (-len(p) % 4)).decode())' "$acceso" \
+          # El token que verá la API es el de la consola (vetcat-admin), y ese
+          # cliente solo entra con PKCE. Keycloak genera uno de ejemplo para el
+          # usuario: la API lee el rol de realm_access.roles (ConversionDeRoles).
+          # admin-cli no sirve para esto: no copia los roles del realm al token.
+          consola=$(api "$kc/admin/realms/vetcat/clients?clientId=vetcat-admin" | jq -r '.[0].id')
+          api "$kc/admin/realms/vetcat/clients/$consola/evaluate-scopes/generate-example-access-token?userId=$id&scope=openid" \
             | jq -e '.realm_access.roles | index("super_admin")' >/dev/null \
-            || falla "El token de plataforma@vetcat.dev no trae super_admin."
+            || falla "El token de la consola para plataforma@vetcat.dev no trae super_admin."
           echo "plataforma@vetcat.dev: uno solo, super_admin y con sesión."
 
       - name: La cuenta de servicio rota se detecta (#656)
