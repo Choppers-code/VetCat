@@ -226,7 +226,9 @@ try {
     $destino = "$base/clients/$clienteId/scope-mappings/realm"
     $actuales = @(Invoke-RestMethod -Uri $destino -Headers $auth | ForEach-Object { $_ })
     $sobran = @($actuales | Where-Object { $_.name -ne 'super_admin' })
-    $faltan = if (@($actuales | Where-Object { $_.name -eq 'super_admin' }).Count) { @() } else { @($rol) }
+    # @() por fuera: en Windows PowerShell 5.1 un solo objeto no tiene .Count.
+    # Solo id y name: 5.1 codifica mal los acentos de la descripcion y Keycloak responde 400.
+    $faltan = @(if (-not @($actuales | Where-Object { $_.name -eq 'super_admin' }).Count) { @{ id = $rol.id; name = $rol.name } })
     if ($sobran.Count) {
         Invoke-RestMethod -Method Delete -Uri $destino -Headers $auth -ContentType 'application/json' `
             -Body (ConvertTo-JsonArreglo $sobran) | Out-Null
