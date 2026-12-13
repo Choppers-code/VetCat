@@ -5,6 +5,7 @@ import 'package:vetcat_ui/vetcat_ui.dart';
 
 import 'navegacion/router.dart';
 import 'sesion/pantallas_de_sesion.dart';
+import 'sesion/servidor.dart';
 
 /// Reintenta solo cuando el error puede cambiar: no hubo respuesta o fue 5xx.
 /// Un 403, 404 o 422 no cambia al repetir y la persona vería la rueda de más.
@@ -18,9 +19,23 @@ Duration? reintentar(int reintento, Object error) {
   return Duration(milliseconds: espera > 6400 ? 6400 : espera);
 }
 
-void main() => runApp(
-  ProviderScope(retry: reintentar, child: const VetcatApp()),
-);
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  Servidor? servidor;
+  try {
+    final guardado = await AlmacenDeServidorSeguro().leer();
+    if (guardado != null) servidor = Servidor.desdeTexto(guardado);
+  } on Object {
+    // Sin lectura se arranca con las direcciones de compilación.
+  }
+  runApp(
+    ProviderScope(
+      retry: reintentar,
+      overrides: [servidorInicialProvider.overrideWithValue(servidor)],
+      child: const VetcatApp(),
+    ),
+  );
+}
 
 class VetcatApp extends StatefulWidget {
   const VetcatApp({super.key});

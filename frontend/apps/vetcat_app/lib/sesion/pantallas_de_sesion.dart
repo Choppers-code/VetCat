@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:vetcat_ui/vetcat_ui.dart';
 
 import '../features/sesion/raiz_de_clinica.dart';
+import 'campo_de_servidor.dart';
 import 'controlador_de_sesion.dart';
 
 /// Mismo texto para cualquier fallo: no distingue si el correo existe.
@@ -91,6 +92,7 @@ class PantallaDeAcceso extends ConsumerWidget {
                   icon: const Icon(Icons.arrow_forward),
                   label: const Text('Iniciar sesión'),
                 ),
+                const CampoDeServidor(),
               ],
             ),
           ),
