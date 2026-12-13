@@ -13,6 +13,7 @@ String mensajeDeError(Object error) {
     TipoDeError.prohibido => 'No tienes permiso para hacer esto.',
     TipoDeError.conflicto || TipoDeError.entradaInvalida => error.mensaje,
     TipoDeError.noEncontrado => 'No se encontró lo que buscas.',
+    TipoDeError.demasiadasPeticiones ||
     TipoDeError.servidor ||
     TipoDeError.sinConexion ||
     TipoDeError.desconocido => ErrorDeApi.mensajePorTipo(error.tipo),

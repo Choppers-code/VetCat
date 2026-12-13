@@ -13,13 +13,18 @@ class AdaptadorFalso implements HttpClientAdapter {
   final List<Map<String, Object?>> cabeceras = [];
   final List<RequestOptions> peticiones = [];
 
-  void responder(int estado, Map<String, Object?> sobre) {
+  void responder(
+    int estado,
+    Map<String, Object?> sobre, {
+    Map<String, List<String>> cabecerasExtra = const {},
+  }) {
     _respuestas.add(
       (_) => ResponseBody.fromString(
         jsonEncode(sobre),
         estado,
         headers: {
           Headers.contentTypeHeader: [Headers.jsonContentType],
+          ...cabecerasExtra,
         },
       ),
     );
@@ -191,6 +196,41 @@ void main() {
             ),
           );
         },
+      );
+    });
+
+    test('429 trae el tipo y los segundos de Retry-After', () async {
+      red.responder(
+        429,
+        fallo('Demasiadas peticiones: espera un momento'),
+        cabecerasExtra: {
+          'retry-after': ['17'],
+        },
+      );
+
+      await expectLater(
+        llamar(),
+        throwsA(
+          isA<ErrorDeApi>()
+              .having((e) => e.tipo, 'tipo', TipoDeError.demasiadasPeticiones)
+              .having((e) => e.codigoHttp, 'codigoHttp', 429)
+              .having((e) => e.esperaEnSegundos, 'esperaEnSegundos', 17),
+        ),
+      );
+    });
+
+    test('429 sin Retry-After no inventa una espera', () async {
+      red.responder(429, fallo('Demasiadas peticiones'));
+
+      await expectLater(
+        llamar(),
+        throwsA(
+          isA<ErrorDeApi>().having(
+            (e) => e.esperaEnSegundos,
+            'esperaEnSegundos',
+            isNull,
+          ),
+        ),
       );
     });
 

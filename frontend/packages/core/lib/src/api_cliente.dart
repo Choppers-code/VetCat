@@ -191,6 +191,9 @@ class ApiCliente {
       DioExceptionType.badResponse => _errorDeSobre(
         e.response?.statusCode,
         e.response?.data,
+        esperaEnSegundos: int.tryParse(
+          e.response?.headers.value('retry-after') ?? '',
+        ),
       ),
       DioExceptionType.cancel || DioExceptionType.unknown => ErrorDeApi(
         tipo: TipoDeError.desconocido,
@@ -200,11 +203,16 @@ class ApiCliente {
   }
 
   /// Error a partir del código HTTP y, si lo hay, el mensaje del sobre.
-  ErrorDeApi _errorDeSobre(int? estado, Object? cuerpo) {
+  ErrorDeApi _errorDeSobre(
+    int? estado,
+    Object? cuerpo, {
+    int? esperaEnSegundos,
+  }) {
     final tipo = ErrorDeApi.tipoPorEstado(estado);
     return ErrorDeApi(
       tipo: tipo,
       codigoHttp: estado,
+      esperaEnSegundos: esperaEnSegundos,
       mensaje: _mensajeDelSobre(cuerpo) ?? ErrorDeApi.mensajePorTipo(tipo),
     );
   }
