@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:vetcat_core/vetcat_core.dart';
 
+import '../../sesion/servidor.dart';
 import 'almacen_de_clinica.dart';
 import 'repositorio_de_sesion.dart';
 import 'token_de_sesion.dart';
@@ -51,9 +52,13 @@ final almacenDeClinicaProvider = Provider<AlmacenDeClinica>(
   (ref) => AlmacenDeClinicaSeguro(),
 );
 
-final apiProvider = Provider<ApiCliente>(
-  (ref) => ApiCliente.desdeEntorno(tokens: ProveedorDeTokenDeSesion(ref)),
-);
+final apiProvider = Provider<ApiCliente>((ref) {
+  final tokens = ProveedorDeTokenDeSesion(ref);
+  final servidor = ref.watch(servidorProvider);
+  return servidor == null
+      ? ApiCliente.desdeEntorno(tokens: tokens)
+      : ApiCliente(urlBase: servidor.urlApi, tokens: tokens);
+});
 
 final repositorioDeSesionProvider = Provider<RepositorioDeSesion>(
   (ref) => RepositorioDeSesion(ref.watch(apiProvider)),

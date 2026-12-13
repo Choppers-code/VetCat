@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../features/sesion/controlador_de_clinica.dart';
 import 'almacen_de_tokens.dart';
 import 'autenticador.dart';
+import 'servidor.dart';
 import 'tokens_de_identidad.dart';
 
 sealed class EstadoDeSesion {
@@ -27,7 +28,7 @@ class ConSesion extends EstadoDeSesion {
 }
 
 final autenticadorProvider = Provider<Autenticador>(
-  (ref) => AutenticadorAppAuth(),
+  (ref) => AutenticadorAppAuth(emisor: ref.watch(servidorProvider)?.emisor),
 );
 final almacenProvider = Provider<AlmacenDeTokens>((ref) => AlmacenSeguro());
 
