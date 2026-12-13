@@ -46,6 +46,7 @@ Los correos que envía el sistema se ven en <http://localhost:8025>.
 | Síntoma | Qué hacer |
 |---|---|
 | El teléfono no conecta | Misma wifi; abre `http://DIRECCIÓN:8080` en el navegador del teléfono. Si no carga, el firewall bloquea o la red no permite equipos entre sí: usa la zona wifi de una laptop o de un celular |
+| El alta de una clínica dice «no está disponible» recién arrancado | Espera un minuto y repite: la primera vez puede tardar de más |
 | Cambiaste de red wifi | Vuelve a arrancar y escribe la dirección nueva en la app |
 | «Puerto en uso» | Cierra lo que use 8080, 8081, 8090 u 8025 |
 | Ver qué pasa | `docker logs vetcat` |
