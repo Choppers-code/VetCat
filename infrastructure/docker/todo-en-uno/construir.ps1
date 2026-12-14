@@ -4,11 +4,10 @@
     chip Apple), APK y los scripts para arrancar.
 
 .DESCRIPTION
-    Hace falta Docker Desktop encendido, Flutter y los puertos 5432, 8080, 9002,
-    8025 y 1025 libres (apaga el stack de desarrollo con `docker compose down`,
-    sin -v). Los datos de demo se generan en un proyecto de compose aparte
-    (`vetcatentrega`), que se borra al terminar; los volúmenes del equipo no se
-    tocan.
+    Hace falta Docker Desktop encendido y Flutter. Los datos de presentación se
+    generan en un proyecto de compose aparte (`vetcatentrega`), con puertos
+    propios (15432, 18080, 19002, 18025 y 11025), que se borra al terminar; los
+    volúmenes del equipo no se tocan.
 
 .PARAMETER Salida
     Carpeta donde queda la entrega. Por defecto, `Entrega-VetCat` junto al repo.
@@ -47,19 +46,27 @@ function Copy-Carpeta([string]$De, [string]$A) {
 
 if (Test-Path $trabajo) { Remove-Item -Recurse -Force $trabajo }
 New-Item -ItemType Directory -Force $contexto, (Join-Path $contexto 'datos'), $Salida | Out-Null
-Copy-Item (Join-Path $raiz 'infrastructure\docker\.env.example') $envDemo
+# Puertos propios, para construir sin apagar lo que ya esté usando 8080 y compañía.
+$puertos = @{ POSTGRES_PORT = 15432; KEYCLOAK_PORT = 18080; KEYCLOAK_MANAGEMENT_PORT = 19002
+    MAILPIT_UI_PORT = 18025; MAILPIT_SMTP_PORT = 11025 }
+$lineas = foreach ($linea in Get-Content (Join-Path $raiz 'infrastructure\docker\.env.example') -Encoding UTF8) {
+    $clave = ($linea -split '=')[0]
+    if ($puertos.ContainsKey($clave)) { "$clave=$($puertos[$clave])" }
+    else { $linea -replace 'localhost:8080', 'localhost:18080' -replace 'localhost:5432', 'localhost:15432' }
+}
+[IO.File]::WriteAllLines($envDemo, [string[]]$lineas, (New-Object Text.UTF8Encoding($false)))
 
-Write-Host '1/5 Datos de demo en un stack aparte' -ForegroundColor Cyan
+Write-Host '1/5 Datos de presentación en un stack aparte' -ForegroundColor Cyan
 $anterior = $env:COMPOSE_PROJECT_NAME
 $env:COMPOSE_PROJECT_NAME = $proyecto
 try {
     Remove-ProyectoDeDemo
     Invoke-Compose up -d keycloak; Assert-Ok 'levantar Keycloak y PostgreSQL'
     Invoke-Compose run --rm migraciones; Assert-Ok 'migrar el catálogo'
-    foreach ($script in 'sembrar-demo.ps1', 'cliente-bff-keycloak.ps1') {
-        powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $raiz "scripts\$script") -EnvFile $envDemo
-        Assert-Ok $script
-    }
+    powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $aqui 'presentacion\sembrar-presentacion.ps1') -EnvFile $envDemo -ComposeFile $compose
+    Assert-Ok 'cargar los datos de presentación'
+    powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $raiz 'scripts\cliente-bff-keycloak.ps1') -EnvFile $envDemo -Usuario 'admin.huellitas@vetcat.dev' -Clave 'admin*1234'
+    Assert-Ok 'cliente-bff-keycloak.ps1'
     Invoke-Compose stop keycloak
     # pg_dump escribe dentro del contenedor: pasar el volcado por PowerShell 5.1
     # cambiaría la codificación de los acentos.
