@@ -1,7 +1,7 @@
 # VetCat: cómo ejecutarlo
 
 Todo el sistema (base de datos, inicio de sesión, servidor, correo de pruebas y
-consola web) va en **una sola imagen de Docker**, con datos de demostración.
+consola web) va en **una sola imagen de Docker**, con datos inventados de tres clínicas.
 
 ## Qué hace falta
 
@@ -28,16 +28,28 @@ entrantes para Docker, hay que **permitirlas**.
 2. Abre la app, toca **Configurar servidor**, escribe la dirección y guarda.
 3. Toca **Iniciar sesión**.
 
-## 3. Usuarios de demostración
+## 3. Usuarios
 
-Contraseña de todos: `Demo-solo-local-2026`
+Todos los correos terminan en `@vetcat.dev`. La contraseña depende del rol:
 
-| Correo | Qué es | Dónde entrar |
-|---|---|---|
-| `plataforma@vetcat.dev` | Administrador de la plataforma | Consola web |
-| `dos.clinicas@vetcat.dev` | Administrador y veterinario (dos clínicas) | Consola web y app |
-| `recepcion@vetcat.dev` | Recepción | Consola web |
-| `cliente@vetcat.dev` | Dueño de mascota | App |
+| Rol | Contraseña |
+|---|---|
+| Administrador de clínica | `admin*1234` |
+| Veterinario | `doctor*1234` |
+| Recepción | `recepcion*1234` |
+| Cliente | `cliente*1234` |
+| Administrador de la plataforma | `plataforma*1234` |
+
+| Clínica (plan) | Administrador | Veterinario | Recepción | Cliente |
+|---|---|---|---|---|
+| Huellitas (Básico) | `admin.huellitas` | `admin.huellitas` | `recepcion.huellitas` | `cliente.huellitas` |
+| Familia Canina (Profesional) | `admin.familiacanina` | `vet.familiacanina` y `admin.huachivet` | `recepcion.familiacanina` | `cliente.familiacanina` |
+| HuachiVet (Premium) | `admin.huachivet` | `vet.huachivet` | `recepcion.huachivet` | `cliente.huachivet` |
+
+El administrador de la plataforma es `plataforma@vetcat.dev`.
+
+El plan Básico no incluye caja, inventario ni reportes, y el Profesional no
+incluye reportes ni visitas a domicilio: esas opciones no aparecen.
 
 Los correos que envía el sistema se ven en <http://localhost:8025>.
 
